@@ -399,80 +399,86 @@ export default function POSPage() {
         setLastOrder(orderData);
         loadData();
       }
-    } catch (err: any) {
-      setError(err.message || 'Failed to submit order');
-      console.error(err);
-    } finally {
-      setIsSubmitting(false);
+      setLastOrder(orderData);
+      loadData();
+    } else {
+      throw new Error('Order creation reported failure');
     }
+  } catch (err: any) {
+    setError(err.message || 'Failed to submit order');
+    console.error(err);
+  } finally {
+    setIsSubmitting(false);
   }
+}
 
-  const { subtotal, discountAmount, tax, total } = calculateTotals();
+const { subtotal, discountAmount, tax, total } = calculateTotals();
 
-  if (isLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-slate-950">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent"></div>
-          <p className="text-slate-400 font-medium">Loading POS...</p>
+if (isLoading) {
+  return (
+    <div className="flex h-screen items-center justify-center bg-slate-950">
+      <div className="flex flex-col items-center gap-4">
+        <div className="h-12 w-12 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent"></div>
+        <p className="text-slate-400 font-medium">Loading POS...</p>
+      </div>
+    </div>
+  );
+}
+
+return (
+  <div className="flex flex-col h-screen bg-slate-950 relative overflow-hidden">
+    {/* Background Gradient Orbs */}
+    <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-indigo-600/10 rounded-full blur-[100px] -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
+    <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-emerald-600/10 rounded-full blur-[100px] translate-x-1/2 translate-y-1/2 pointer-events-none" />
+
+    {/* Header - Floating Glass Bar */}
+    <header className="mx-2 mt-2 mb-2 md:mx-4 md:mt-4 bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl h-14 md:h-16 flex items-center justify-between px-3 md:px-6 shrink-0 shadow-2xl relative z-20 gap-4 overflow-x-auto scrollbar-hide">
+      <div className="flex items-center gap-3 md:gap-6 shrink-0">
+        <h1 className="text-lg md:text-xl font-bold text-white flex items-center gap-2 font-display shrink-0">
+          <span className="p-1.5 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg text-lg shadow-lg shadow-indigo-500/20">🏪</span>
+          <span className="bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400 hidden sm:inline">MAA POS</span>
+        </h1>
+
+        <div className="flex bg-slate-900/50 p-1 rounded-xl border border-white/5 shrink-0">
+          <button
+            onClick={() => setOrderType('dine_in')}
+            className={`px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-medium transition-all duration-300 ${orderType === 'dine_in' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+          >
+            Dine In
+          </button>
+          <button
+            onClick={() => setOrderType('takeaway')}
+            className={`px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-medium transition-all duration-300 ${orderType === 'takeaway' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+          >
+            Takeaway
+          </button>
         </div>
       </div>
-    );
-  }
 
-  return (
-    <div className="flex flex-col h-screen bg-slate-950 relative overflow-hidden">
-      {/* Background Gradient Orbs */}
-      <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-indigo-600/10 rounded-full blur-[100px] -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-      <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-emerald-600/10 rounded-full blur-[100px] translate-x-1/2 translate-y-1/2 pointer-events-none" />
+      <div className="flex items-center gap-3 md:gap-6 shrink-0">
+        <NightPricingBadge />
 
-      {/* Header - Floating Glass Bar */}
-      <header className="mx-2 mt-2 mb-2 md:mx-4 md:mt-4 bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl h-14 md:h-16 flex items-center justify-between px-3 md:px-6 shrink-0 shadow-2xl relative z-20 gap-4 overflow-x-auto scrollbar-hide">
-        <div className="flex items-center gap-3 md:gap-6 shrink-0">
-          <h1 className="text-lg md:text-xl font-bold text-white flex items-center gap-2 font-display shrink-0">
-            <span className="p-1.5 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg text-lg shadow-lg shadow-indigo-500/20">🏪</span>
-            <span className="bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400 hidden sm:inline">MAA POS</span>
-          </h1>
+        <div className="flex items-center gap-2 md:gap-4">
+          {orderType === 'dine_in' && (
+            <div className="relative group">
+              <select
+                value={selectedTable?.id || ''}
+                onChange={(e) => setSelectedTable(tables.find(t => t.id === e.target.value) || null)}
+                className="appearance-none bg-slate-900/50 border border-white/10 rounded-xl px-3 md:px-4 py-1.5 md:py-2 pl-8 md:pl-10 text-white text-xs md:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all hover:bg-slate-900/80 cursor-pointer w-28 md:w-auto"
+              >
+                <option value="">Table</option>
+                {tables.filter(t => t.status === 'free').map(table => (
+                  <option key={table.id} value={table.id}>Table {table.number}</option>
+                ))}
+              </select>
+              <span className="absolute left-2 md:left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-xs md:text-base">🪑</span>
+            </div>
+          )}
 
-          <div className="flex bg-slate-900/50 p-1 rounded-xl border border-white/5 shrink-0">
-            <button
-              onClick={() => setOrderType('dine_in')}
-              className={`px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-medium transition-all duration-300 ${orderType === 'dine_in' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
-            >
-              Dine In
-            </button>
-            <button
-              onClick={() => setOrderType('takeaway')}
-              className={`px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-medium transition-all duration-300 ${orderType === 'takeaway' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
-            >
-              Takeaway
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 md:gap-6 shrink-0">
-          <NightPricingBadge />
-
-          <div className="flex items-center gap-2 md:gap-4">
-            {orderType === 'dine_in' && (
-              <div className="relative group">
-                <select
-                  value={selectedTable?.id || ''}
-                  onChange={(e) => setSelectedTable(tables.find(t => t.id === e.target.value) || null)}
-                  className="appearance-none bg-slate-900/50 border border-white/10 rounded-xl px-3 md:px-4 py-1.5 md:py-2 pl-8 md:pl-10 text-white text-xs md:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all hover:bg-slate-900/80 cursor-pointer w-28 md:w-auto"
-                >
-                  <option value="">Table</option>
-                  {tables.filter(t => t.status === 'free').map(table => (
-                    <option key={table.id} value={table.id}>Table {table.number}</option>
-                  ))}
-                </select>
-                <span className="absolute left-2 md:left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-xs md:text-base">🪑</span>
-              </div>
-            )}
-
+          <div className="flex items-center bg-slate-900/50 border border-white/10 rounded-xl overflow-hidden hover:border-indigo-500 transition-colors group">
             <button
               onClick={() => setShowCustomerDialog(true)}
-              className="flex items-center gap-2 bg-slate-900/50 border border-white/10 rounded-xl px-3 md:px-4 py-1.5 md:py-2 text-white hover:bg-indigo-600 hover:border-indigo-500 hover:shadow-lg hover:shadow-indigo-500/20 transition-all duration-300 text-xs md:text-sm group"
+              className="flex items-center gap-2 px-3 md:px-4 py-1.5 md:py-2 text-white hover:bg-white/5 transition-colors text-xs md:text-sm"
             >
               <span className="group-hover:scale-110 transition-transform">👤</span>
               {selectedCustomer ? (
@@ -481,44 +487,109 @@ export default function POSPage() {
                 <span className="text-slate-300 group-hover:text-white hidden sm:inline">Add Customer</span>
               )}
             </button>
-
-            <button
-              onClick={handleLogout}
-              className="h-8 w-8 md:h-10 md:w-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl hover:bg-red-600 hover:text-white hover:shadow-lg hover:shadow-red-600/30 transition-all duration-300"
-              title="Logout"
-            >
-              🚪
-            </button>
+            {selectedCustomer && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedCustomer(null);
+                }}
+                className="px-2 py-1.5 md:py-2 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border-l border-white/10 transition-colors"
+                title="Remove Customer"
+              >
+                ✕
+              </button>
+            )}
           </div>
+
+          <button
+            onClick={handleLogout}
+            className="h-8 w-8 md:h-10 md:w-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl hover:bg-red-600 hover:text-white hover:shadow-lg hover:shadow-red-600/30 transition-all duration-300"
+            title="Logout"
+          >
+            🚪
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 p-3 bg-red-500/10 border border-red-500/20 backdrop-blur-md rounded-xl text-red-200 text-sm flex items-center gap-2 shadow-xl animate-in fade-in slide-in-from-top-2">
+          <span>🚫</span>
+          {error}
+          <button onClick={() => setError(null)} className="ml-2 hover:bg-red-500/20 rounded p-0.5 transition-colors">✕</button>
+        </div>
+      )}
+    </header>
+
+    {/* Main Content */}
+    <div className="flex flex-1 overflow-hidden px-0 pb-0 md:px-4 md:pb-4 gap-0 md:gap-4">
+      {/* Menu Grid - Left Side */}
+      <div className="flex-1 rounded-none md:rounded-2xl bg-slate-950 md:bg-white/5 md:backdrop-blur-md border-0 md:border border-white/10 overflow-hidden relative group">
+        {/* Inner shadow for depth */}
+        <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_40px_rgba(0,0,0,0.5)] z-10 rounded-2xl" />
+        <div className="h-full overflow-hidden p-0 z-0">
+          <MenuGrid
+            products={products}
+            categories={categories}
+            onAddToCart={addToCart}
+            getItemQuantity={(id) => cart.filter(i => i.productId === id).reduce((acc, item) => acc + item.quantity, 0)}
+          />
+        </div>
+      </div>
+
+      {/* Cart - Right Side (Desktop) */}
+      <div className="hidden lg:flex w-[400px] flex-col rounded-2xl overflow-hidden bg-slate-900/40 backdrop-blur-xl border border-white/10 shadow-2xl">
+        <Cart
+          items={cart}
+          onUpdateQuantity={updateQuantity}
+          onRemove={removeFromCart}
+          onToggleUnit={toggleItemUnit}
+          subtotal={subtotal}
+          discountAmount={discountAmount}
+          tax={tax}
+          total={total}
+        />
+
+        <OrderActions
+          onDiscount={() => setShowDiscountDialog(true)}
+          onHoldOrder={() => alert('Hold Order - Coming Soon')}
+          onViewHeldOrders={() => router.push('/pos/held-orders')}
+          onClearCart={clearCart}
+          onPay={() => checkCustomerAndProceed(() => setShowPaymentDialog(true))}
+          onSubmitOrder={() => checkCustomerAndProceed(() => handleSubmitOrder())}
+          isSubmitting={isSubmitting}
+          cartEmpty={cart.length === 0}
+          total={total}
+        />
+      </div>
+    </div>
+
+    {/* Mobile Cart Toggle Button */}
+    {cart.length > 0 && (
+      <div className="lg:hidden fixed bottom-4 left-4 right-4 z-40">
+        <button
+          onClick={() => setShowMobileCart(true)}
+          className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 rounded-2xl shadow-xl shadow-indigo-600/30 flex items-center justify-between font-bold backdrop-blur-md border border-white/10"
+        >
+          <div className="flex items-center gap-2">
+            <span className="bg-indigo-500 px-2 py-1 rounded text-sm">{cart.reduce((a, b) => a + b.quantity, 0)} items</span>
+            <span>View Cart</span>
+          </div>
+          <span>₹{total.toFixed(2)}</span>
+        </button>
+      </div>
+    )}
+
+    {/* Mobile Cart Overlay */}
+    {showMobileCart && (
+      <div className="lg:hidden fixed inset-0 z-50 bg-slate-950 flex flex-col animate-in slide-in-from-bottom duration-200">
+        <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900">
+          <h2 className="text-lg font-bold text-white">Current Order</h2>
+          <button onClick={() => setShowMobileCart(false)} className="p-2 text-slate-400 hover:text-white">
+            ✕
+          </button>
         </div>
 
-        {error && (
-          <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 p-3 bg-red-500/10 border border-red-500/20 backdrop-blur-md rounded-xl text-red-200 text-sm flex items-center gap-2 shadow-xl animate-in fade-in slide-in-from-top-2">
-            <span>🚫</span>
-            {error}
-            <button onClick={() => setError(null)} className="ml-2 hover:bg-red-500/20 rounded p-0.5 transition-colors">✕</button>
-          </div>
-        )}
-      </header>
-
-      {/* Main Content */}
-      <div className="flex flex-1 overflow-hidden px-0 pb-0 md:px-4 md:pb-4 gap-0 md:gap-4">
-        {/* Menu Grid - Left Side */}
-        <div className="flex-1 rounded-none md:rounded-2xl bg-slate-950 md:bg-white/5 md:backdrop-blur-md border-0 md:border border-white/10 overflow-hidden relative group">
-          {/* Inner shadow for depth */}
-          <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_40px_rgba(0,0,0,0.5)] z-10 rounded-2xl" />
-          <div className="h-full overflow-hidden p-0 z-0">
-            <MenuGrid
-              products={products}
-              categories={categories}
-              onAddToCart={addToCart}
-              getItemQuantity={(id) => cart.filter(i => i.productId === id).reduce((acc, item) => acc + item.quantity, 0)}
-            />
-          </div>
-        </div>
-
-        {/* Cart - Right Side (Desktop) */}
-        <div className="hidden lg:flex w-[400px] flex-col rounded-2xl overflow-hidden bg-slate-900/40 backdrop-blur-xl border border-white/10 shadow-2xl">
+        <div className="flex-1 overflow-auto">
           <Cart
             items={cart}
             onUpdateQuantity={updateQuantity}
@@ -529,158 +600,106 @@ export default function POSPage() {
             tax={tax}
             total={total}
           />
-
-          <OrderActions
-            onDiscount={() => setShowDiscountDialog(true)}
-            onHoldOrder={() => alert('Hold Order - Coming Soon')}
-            onViewHeldOrders={() => router.push('/pos/held-orders')}
-            onClearCart={clearCart}
-            onPay={() => checkCustomerAndProceed(() => setShowPaymentDialog(true))}
-            onSubmitOrder={() => checkCustomerAndProceed(() => handleSubmitOrder())}
-            isSubmitting={isSubmitting}
-            cartEmpty={cart.length === 0}
-            total={total}
-          />
         </div>
-      </div>
 
-      {/* Mobile Cart Toggle Button */}
-      {cart.length > 0 && (
-        <div className="lg:hidden fixed bottom-4 left-4 right-4 z-40">
-          <button
-            onClick={() => setShowMobileCart(true)}
-            className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 rounded-2xl shadow-xl shadow-indigo-600/30 flex items-center justify-between font-bold backdrop-blur-md border border-white/10"
-          >
-            <div className="flex items-center gap-2">
-              <span className="bg-indigo-500 px-2 py-1 rounded text-sm">{cart.reduce((a, b) => a + b.quantity, 0)} items</span>
-              <span>View Cart</span>
-            </div>
-            <span>₹{total.toFixed(2)}</span>
-          </button>
-        </div>
-      )}
-
-      {/* Mobile Cart Overlay */}
-      {showMobileCart && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-slate-950 flex flex-col animate-in slide-in-from-bottom duration-200">
-          <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900">
-            <h2 className="text-lg font-bold text-white">Current Order</h2>
-            <button onClick={() => setShowMobileCart(false)} className="p-2 text-slate-400 hover:text-white">
-              ✕
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-auto">
-            <Cart
-              items={cart}
-              onUpdateQuantity={updateQuantity}
-              onRemove={removeFromCart}
-              onToggleUnit={toggleItemUnit}
-              subtotal={subtotal}
-              discountAmount={discountAmount}
-              tax={tax}
-              total={total}
-            />
-          </div>
-
-          <OrderActions
-            onDiscount={() => setShowDiscountDialog(true)}
-            onHoldOrder={() => alert('Hold Order - Coming Soon')}
-            onViewHeldOrders={() => router.push('/pos/held-orders')}
-            onClearCart={() => { clearCart(); setShowMobileCart(false); }}
-            onPay={() => { setShowMobileCart(false); checkCustomerAndProceed(() => setShowPaymentDialog(true)); }}
-            onSubmitOrder={() => { setShowMobileCart(false); checkCustomerAndProceed(() => handleSubmitOrder()); }}
-            isSubmitting={isSubmitting}
-            cartEmpty={cart.length === 0}
-            total={total}
-          />
-        </div>
-      )}
-
-      {/* Dialogs */}
-      {showCustomerDialog && (
-        <CustomerSearchDialog
-          onSelect={(customer) => {
-            setSelectedCustomer(customer);
-            setShowCustomerDialog(false);
-            if (pendingAction) {
-              pendingAction();
-              setPendingAction(null);
-            }
-          }}
-          onSkip={() => {
-            setShowCustomerDialog(false);
-            if (pendingAction) {
-              pendingAction();
-              setPendingAction(null);
-            }
-          }}
-          onClose={() => {
-            setShowCustomerDialog(false);
-            setPendingAction(null); // Cancel pending action if closed without skip/select
-          }}
-        />
-      )}
-
-      {showDiscountDialog && (
-        <DiscountDialog
-          onApply={(type, value) => {
-            setDiscount({ type, value });
-            setShowDiscountDialog(false);
-          }}
-          onClose={() => setShowDiscountDialog(false)}
-          currentDiscount={discount}
-        />
-      )}
-
-      {showPaymentDialog && (
-        <PaymentDialog
+        <OrderActions
+          onDiscount={() => setShowDiscountDialog(true)}
+          onHoldOrder={() => alert('Hold Order - Coming Soon')}
+          onViewHeldOrders={() => router.push('/pos/held-orders')}
+          onClearCart={() => { clearCart(); setShowMobileCart(false); }}
+          onPay={() => { setShowMobileCart(false); checkCustomerAndProceed(() => setShowPaymentDialog(true)); }}
+          onSubmitOrder={() => { setShowMobileCart(false); checkCustomerAndProceed(() => handleSubmitOrder()); }}
+          isSubmitting={isSubmitting}
+          cartEmpty={cart.length === 0}
           total={total}
-          onConfirm={(method, cash, id) => {
-            setShowPaymentDialog(false);
-            handleSubmitOrder(method, cash, id);
-          }}
-          onClose={() => setShowPaymentDialog(false)}
         />
-      )}
+      </div>
+    )}
 
-      {showModifierDialog && selectedProductForModifiers && (
-        <ModifierDialog
-          product={selectedProductForModifiers}
-          onConfirm={(product, quantity, modifiers, notes) => {
-            addItemToCartState(product, quantity, modifiers, notes, (product as any)._tempUnit);
-          }}
-          onClose={() => {
-            setShowModifierDialog(false);
-            setSelectedProductForModifiers(null);
-          }}
-        />
-      )}
+    {/* Dialogs */}
+    {showCustomerDialog && (
+      <CustomerSearchDialog
+        onSelect={(customer) => {
+          setSelectedCustomer(customer);
+          setShowCustomerDialog(false);
+          if (pendingAction) {
+            pendingAction();
+            setPendingAction(null);
+          }
+        }}
+        onSkip={() => {
+          setShowCustomerDialog(false);
+          if (pendingAction) {
+            pendingAction();
+            setPendingAction(null);
+          }
+        }}
+        onClose={() => {
+          setShowCustomerDialog(false);
+          setPendingAction(null); // Cancel pending action if closed without skip/select
+        }}
+      />
+    )}
 
-      {showUnitDialog && selectedProductForUnit && (
-        <UnitSelectionDialog
-          product={selectedProductForUnit}
-          onSelect={(opt) => {
-            setShowUnitDialog(false);
-            const product = selectedProductForUnit;
-            setSelectedProductForUnit(null);
-            // Directly add to cart with chosen price and name
-            // (If modifiers are needed for cigarettes in future, we'd call checkModifiers here)
-            addItemToCartState(product, 1, [], '', opt.unit, opt.price, opt.name);
-          }}
-          onClose={() => {
-            setShowUnitDialog(false);
-            setSelectedProductForUnit(null);
-          }}
-        />
-      )}
+    {showDiscountDialog && (
+      <DiscountDialog
+        onApply={(type, value) => {
+          setDiscount({ type, value });
+          setShowDiscountDialog(false);
+        }}
+        onClose={() => setShowDiscountDialog(false)}
+        currentDiscount={discount}
+      />
+    )}
 
-      {lastOrder && (
-        <ReceiptDialog
-          order={lastOrder}
-          onClose={() => setLastOrder(null)}
-        />
-      )}
-    </div>
-  );
+    {showPaymentDialog && (
+      <PaymentDialog
+        total={total}
+        onConfirm={(method, cash, id) => {
+          setShowPaymentDialog(false);
+          handleSubmitOrder(method, cash, id);
+        }}
+        onClose={() => setShowPaymentDialog(false)}
+      />
+    )}
+
+    {showModifierDialog && selectedProductForModifiers && (
+      <ModifierDialog
+        product={selectedProductForModifiers}
+        onConfirm={(product, quantity, modifiers, notes) => {
+          addItemToCartState(product, quantity, modifiers, notes, (product as any)._tempUnit);
+        }}
+        onClose={() => {
+          setShowModifierDialog(false);
+          setSelectedProductForModifiers(null);
+        }}
+      />
+    )}
+
+    {showUnitDialog && selectedProductForUnit && (
+      <UnitSelectionDialog
+        product={selectedProductForUnit}
+        onSelect={(opt) => {
+          setShowUnitDialog(false);
+          const product = selectedProductForUnit;
+          setSelectedProductForUnit(null);
+          // Directly add to cart with chosen price and name
+          // (If modifiers are needed for cigarettes in future, we'd call checkModifiers here)
+          addItemToCartState(product, 1, [], '', opt.unit, opt.price, opt.name);
+        }}
+        onClose={() => {
+          setShowUnitDialog(false);
+          setSelectedProductForUnit(null);
+        }}
+      />
+    )}
+
+    {lastOrder && (
+      <ReceiptDialog
+        order={lastOrder}
+        onClose={() => setLastOrder(null)}
+      />
+    )}
+  </div>
+);
 }
