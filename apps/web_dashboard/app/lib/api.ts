@@ -25,7 +25,8 @@ export async function login(phone: string, pin: string, outletId: string) {
   const { data, error } = await supabase
     .from('staff')
     .select('*')
-    .eq('phone', phone.trim())
+    // Allow login by Phone OR Name
+    .or(`phone.eq.${phone.trim()},name.eq.${phone.trim()}`)
     .eq('pin', pin.trim()) // In prod, pin should be hashed. For now, matching legacy plaintext.
     .maybeSingle();
 
