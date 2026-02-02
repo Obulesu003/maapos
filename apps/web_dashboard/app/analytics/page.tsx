@@ -7,6 +7,10 @@ import PieChart from '../components/charts/PieChart';
 
 interface AnalyticsData {
   todaySales: number;
+  grossSales?: number;
+  netSales?: number;
+  totalTax?: number;
+  totalDiscount?: number;
   ordersToday: number;
   avgOrderValue: number;
   activeTables: number;
@@ -51,6 +55,10 @@ export default function AnalyticsPage() {
 
   const safeData = data || {
     todaySales: 0,
+    grossSales: 0,
+    netSales: 0,
+    totalTax: 0,
+    totalDiscount: 0,
     ordersToday: 0,
     avgOrderValue: 0,
     activeTables: 0,
@@ -77,8 +85,8 @@ export default function AnalyticsPage() {
                 key={p}
                 onClick={() => setPeriod(p)}
                 className={`px-4 py-2 rounded-lg font-medium transition ${period === p
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
                   }`}
               >
                 {p.charAt(0).toUpperCase() + p.slice(1)}
@@ -87,8 +95,8 @@ export default function AnalyticsPage() {
             <button
               onClick={() => setShowDatePicker(true)}
               className={`px-4 py-2 rounded-lg font-medium transition ${period === 'custom'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
                 }`}
             >
               From - To
@@ -151,21 +159,43 @@ export default function AnalyticsPage() {
           </div>
         ) : (
           <>
-            {/* Summary Cards */}
+            {/* Revenue Breakdown */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
               <SummaryCard
-                title="Total Sales"
-                value={`₹${safeData.todaySales.toLocaleString()}`}
+                title="Net Revenue"
+                value={`₹${safeData.netSales?.toLocaleString() ?? safeData.todaySales.toLocaleString()}`}
                 change={safeData.comparisons?.sales ?? 0}
                 icon="💰"
                 color="text-emerald-400"
               />
               <SummaryCard
+                title="Gross Sales"
+                value={`₹${safeData.grossSales?.toLocaleString() ?? '0'}`}
+                icon="📈"
+                color="text-blue-400"
+              />
+              <SummaryCard
+                title="Tax Collected"
+                value={`₹${safeData.totalTax?.toLocaleString() ?? '0'}`}
+                icon="🏛️"
+                color="text-purple-400"
+              />
+              <SummaryCard
+                title="Discounts Given"
+                value={`₹${safeData.totalDiscount?.toLocaleString() ?? '0'}`}
+                icon="🏷️"
+                color="text-red-400"
+              />
+            </div>
+
+            {/* Operational Metrics */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+              <SummaryCard
                 title="Total Orders"
                 value={safeData.ordersToday.toString()}
                 change={safeData.comparisons?.orders ?? 0}
                 icon="🧾"
-                color="text-blue-400"
+                color="text-slate-300"
               />
               <SummaryCard
                 title="Avg Order Value"
@@ -177,7 +207,7 @@ export default function AnalyticsPage() {
               <SummaryCard
                 title="Active Tables"
                 value={safeData.activeTables.toString()}
-                changeLabel="Occupied right now"
+                changeLabel="Occupied"
                 icon="🪑"
                 color="text-indigo-400"
               />

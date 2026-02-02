@@ -451,9 +451,9 @@ export async function createOrder(order: CreateOrderRequest) {
     p_table_id: order.tableId || null,
     p_staff_id: order.staffId,
     p_order_type: order.orderType,
-    p_subtotal: 0,
-    p_tax: 0,
-    p_total: 0,
+    p_subtotal: order.subtotal || 0,
+    p_tax: order.tax || 0,
+    p_total: order.total || 0,
     p_payment_method: 'cash',
     p_items: order.items.map(i => ({
       product_id: i.productId,
@@ -465,10 +465,12 @@ export async function createOrder(order: CreateOrderRequest) {
     }))
   };
 
-  // Auto-calculate totals for RPC
-  const subtotal = rpcParams.p_items.reduce((sum, i) => sum + i.total_price, 0);
-  rpcParams.p_subtotal = subtotal;
-  rpcParams.p_total = subtotal; // No tax logic mapped yet
+  // Fallback: If UI didn't send totals (legacy call), calculate them
+  if (rpcParams.p_total === 0) {
+    const rawSubtotal = rpcParams.p_items.reduce((sum, i) => sum + i.total_price, 0);
+    rpcParams.p_subtotal = rawSubtotal;
+    rpcParams.p_total = rawSubtotal;
+  }
 
   const { data, error } = await supabase.rpc('create_order_with_inventory', rpcParams);
 
@@ -478,7 +480,7 @@ export async function createOrder(order: CreateOrderRequest) {
     success: true,
     orderId: data, // RPC returns UUID
     orderNumber: 0, // Serial number not returned by RPC, might need fetch
-    total: subtotal
+    total: rpcParams.p_total
   };
 }
 
@@ -1208,6 +1210,12 @@ export async function getAnalytics(period: 'today' | 'week' | 'month' | 'custom'
 
   // A. Comparisons
   const totalSales = orders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+  const totalSubtotal = orders.reduce((sum, o) => sum + (Number(o.subtotal) || 0), 0);
+  const totalTax = orders.reduce((sum, o) => sum + (Number(o.tax_amount) || 0), 0);
+  // If discount column exists use it, else 0 (or infer?)
+  // Let's assume 'discount' column exists as per Order interface
+  const totalDiscount = orders.reduce((sum, o) => sum + (Number((o as any).discount) || 0), 0);
+
   const prevTotalSales = prevOrders?.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0) || 0;
 
   const orderCount = orders.length;
@@ -1333,7 +1341,11 @@ export async function getAnalytics(period: 'today' | 'week' | 'month' | 'custom'
     }));
 
   return {
-    todaySales: totalSales,
+    todaySales: totalSales, // Keep as Net (Total Collected)
+    grossSales: totalSubtotal,
+    netSales: totalSales,
+    totalTax,
+    totalDiscount,
     ordersToday: orderCount,
     avgOrderValue: avgOrderValue,
     activeTables: activeTables || 0,
@@ -1387,7 +1399,7 @@ export interface Modifier { id: string; name: string; price: number; isRequired?
 export type TableStatus = 'free' | 'occupied' | 'reserved' | 'dirty';
 export interface Table { id: string; number: string; capacity: number; status: TableStatus; currentOrderId?: string; section?: string; posX?: number; posY?: number; }
 export interface OrderItem { productId: string; productName: string; quantity: number; unitPrice: number; saleUnit?: 'pack' | 'piece'; modifiers?: Modifier[]; notes?: string; status?: 'pending' | 'preparing' | 'ready' | 'served'; }
-export interface CreateOrderRequest { outletId: string; tableId?: string; customerId?: string; staffId: string; orderType: 'dine_in' | 'takeaway' | 'delivery' | 'aggregator'; items: OrderItem[]; notes?: string; discountAmount?: number; discountType?: 'percentage' | 'fixed'; }
+export interface CreateOrderRequest { outletId: string; tableId?: string; customerId?: string; staffId: string; orderType: 'dine_in' | 'takeaway' | 'delivery' | 'aggregator'; items: OrderItem[]; notes?: string; discountAmount?: number; discountType?: 'percentage' | 'fixed'; subtotal?: number; tax?: number; total?: number; }
 export interface CreateOrderResponse { success: boolean; orderId: string; orderNumber: number; total: number; }
 export interface Order { id: string; orderNumber: number; tableId?: string; customerId?: string; orderType: string; status: string; items: OrderItem[]; subtotal: number; tax: number; discount: number; total: number; createdAt: string; }
 export interface KdsOrder { id: string; orderNumber: number; tableNumber?: string; items: KdsOrderItem[]; createdAt: string; priority: 'normal' | 'rush'; }
@@ -1405,7 +1417,7 @@ export interface CreateStockItemRequest { category: string; name: string; sku?: 
 export interface CreateStockCategoryRequest { name: string; type?: string; icon?: string; hasNightPricing?: boolean; }
 export interface InventoryReport { date: string; summary: { totalItems: number; totalSold: number; totalPurchased: number; totalWasted: number; lowStockCount: number; }; byCategory: Record<string, { count: number; totalStock: number }>; lowStockItems: { id: string; name: string; category: string; currentStock: number; minStock: number }[]; transactions: { id: string; type: string; quantity: number; notes?: string; createdAt: string }[]; }
 export interface AggregatorOrder { id: string; platform: 'swiggy' | 'zomato' | 'other'; externalOrderId: string; customerName: string; items: { name: string; quantity: number; price: number }[]; total: number; status: 'pending' | 'accepted' | 'preparing' | 'ready' | 'picked_up'; createdAt: string; }
-export interface AnalyticsData { totalRevenue: number; totalOrders: number; averageOrderValue: number; topProducts: { name: string; quantity: number; revenue: number }[]; }
+export interface AnalyticsData { totalRevenue: number; grossSales?: number; netSales?: number; totalTax?: number; totalDiscount?: number; totalOrders: number; averageOrderValue: number; topProducts: { name: string; quantity: number; revenue: number }[]; }
 export interface RolePermissions { [role: string]: string[]; }
 export interface OutletSettings { id: string; name: string; address: string; phone: string; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; }
 
