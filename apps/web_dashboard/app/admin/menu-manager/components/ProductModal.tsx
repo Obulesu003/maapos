@@ -23,6 +23,7 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
     const [description, setDescription] = useState(product?.description || '');
     const [isVeg, setIsVeg] = useState(product?.isVeg ?? true);
     const [kitchenStation, setKitchenStation] = useState(product?.kitchenStation || 'hot');
+    const [nightSurcharge, setNightSurcharge] = useState(product?.nightSurcharge?.toString() || '');
 
     // Image State
     const [imageFile, setImageFile] = useState<File | null>(null);
@@ -73,6 +74,7 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
             formData.append('isVeg', String(isVeg));
             formData.append('kitchenStation', kitchenStation);
             formData.append('description', description);
+            if (nightSurcharge) formData.append('nightSurcharge', nightSurcharge);
 
             if (imageFile) {
                 formData.append('image', imageFile);
@@ -259,6 +261,24 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
                                             </button>
                                         ))}
                                     </div>
+                                </div>
+                            </div>
+
+                            {/* Night Pricing Row */}
+                            <div className="bg-purple-500/10 border border-purple-500/20 p-4 rounded-xl">
+                                <label className="block text-sm font-medium text-purple-300 mb-1">Night Surcharge (₹)</label>
+                                <div className="flex gap-4 items-center">
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={nightSurcharge}
+                                        onChange={(e) => setNightSurcharge(e.target.value)}
+                                        className="w-full bg-slate-900 border border-purple-500/30 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-all"
+                                        placeholder="0.00"
+                                    />
+                                    <span className="text-xs text-purple-400 max-w-[200px]">
+                                        Extra amount added automatically from 12 AM to 6 AM.
+                                    </span>
                                 </div>
                             </div>
 

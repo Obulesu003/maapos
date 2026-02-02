@@ -55,6 +55,7 @@ export const products = pgTable('products', {
   imageUrl: text('image_url'),
   isAvailable: boolean('is_available').default(true),
   sortOrder: integer('sort_order').default(0),
+  nightSurchargeRs: decimal('night_surcharge_rs', { precision: 10, scale: 2 }).default('0'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });

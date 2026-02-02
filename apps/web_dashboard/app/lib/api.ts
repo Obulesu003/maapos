@@ -98,7 +98,7 @@ export async function getProducts() {
     imageUrl: p.image_url,
     pricePerPiece: p.price_per_piece || 0,
     piecesPerPack: p.pieces_per_pack || 1,
-    nightSurcharge: p.night_surcharge_rs || 0,
+    nightSurcharge: parseFloat(p.night_surcharge_rs || '0'),
     packVariations: p.pack_variations || [],
     modifiers: [],
   })) as Product[];
@@ -116,9 +116,10 @@ export async function createProduct(data: Partial<Product> | FormData) {
       is_veg: data.get('isVeg') === 'true',
       kitchen_station: data.get('kitchenStation') || 'hot',
       description: data.get('description'),
-      image_url: data.get('imageUrl'), // Assuming image upload handled separately or URL passed
+      image_url: data.get('imageUrl'),
       price_per_piece: data.get('pricePerPiece') ? parseFloat(data.get('pricePerPiece') as string) : null,
-      pieces_per_pack: data.get('piecesPerPack') ? parseInt(data.get('piecesPerPack') as string) : 1
+      pieces_per_pack: data.get('piecesPerPack') ? parseInt(data.get('piecesPerPack') as string) : 1,
+      night_surcharge_rs: data.get('nightSurcharge') ? parseFloat(data.get('nightSurcharge') as string) : 0
     };
   } else {
     const p = data as Partial<Product>;
@@ -131,7 +132,8 @@ export async function createProduct(data: Partial<Product> | FormData) {
       description: p.description,
       image_url: p.imageUrl,
       price_per_piece: p.pricePerPiece,
-      pieces_per_pack: p.piecesPerPack
+      pieces_per_pack: p.piecesPerPack,
+      night_surcharge_rs: p.nightSurcharge
     };
   }
 
@@ -154,7 +156,8 @@ export async function createProduct(data: Partial<Product> | FormData) {
     kitchenStation: newProd.kitchen_station,
     imageUrl: newProd.image_url,
     pricePerPiece: newProd.price_per_piece,
-    piecesPerPack: newProd.pieces_per_pack
+    piecesPerPack: newProd.pieces_per_pack,
+    nightSurcharge: parseFloat(newProd.night_surcharge_rs || '0')
   };
 
   return { success: true, product: mapped };
@@ -168,6 +171,14 @@ export async function updateProduct(id: string, data: Partial<Product> | FormDat
     if (data.price) updates.price = data.price;
     if (data.isVeg !== undefined) updates.is_veg = data.isVeg;
     if (data.isAvailable !== undefined) updates.is_available = data.isAvailable;
+    if (data.nightSurcharge !== undefined) updates.night_surcharge_rs = data.nightSurcharge;
+  } else {
+    // Handle FormData update
+    if (data.has('name')) updates.name = data.get('name');
+    if (data.has('price')) updates.price = parseFloat(data.get('price') as string);
+    if (data.has('isVeg')) updates.is_veg = data.get('isVeg') === 'true';
+    if (data.has('isAvailable')) updates.is_available = data.get('isAvailable') === 'true';
+    if (data.has('nightSurcharge')) updates.night_surcharge_rs = parseFloat(data.get('nightSurcharge') as string);
   }
 
   const { data: updated, error } = await supabase
