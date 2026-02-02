@@ -76,6 +76,7 @@ export async function getProducts() {
   const { data, error } = await supabase
     .from('products')
     .select('*, categories(name)')
+    .neq('is_archived', true) // Filter out archived products
     .order('sort_order', { ascending: true });
 
   if (error) throw error;
@@ -178,7 +179,12 @@ export async function updateProduct(id: string, data: Partial<Product> | FormDat
 }
 
 export async function deleteProduct(id: string) {
-  const { error } = await supabase.from('products').delete().eq('id', id);
+  // Soft Delete: Mark as archived instead of removing
+  const { error } = await supabase
+    .from('products')
+    .update({ is_archived: true })
+    .eq('id', id);
+
   if (error) throw error;
   return { success: true };
 }
