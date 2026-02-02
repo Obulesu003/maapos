@@ -25,12 +25,14 @@ export async function login(phone: string, pin: string, outletId: string) {
   const { data, error } = await supabase
     .from('staff')
     .select('*')
-    .eq('phone', phone)
-    .eq('pin', pin) // In prod, pin should be hashed. For now, matching legacy plaintext.
+    .eq('phone', phone.trim())
+    .eq('pin', pin.trim()) // In prod, pin should be hashed. For now, matching legacy plaintext.
     .single();
 
   if (error || !data) {
-    throw new Error('Invalid Phone or PIN');
+    console.error('Login Error:', error);
+    // If connection failed, error.message will say so.
+    throw new Error(error?.message || 'Invalid Phone or PIN');
   }
 
   // Determine user role and construct user object
