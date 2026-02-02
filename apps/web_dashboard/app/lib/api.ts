@@ -529,7 +529,7 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
 // Customers
 export async function getCustomers(search?: string) {
   let q = supabase.from('customers').select('*');
-  if (search) q = q.ilike('phone', `%${search}%`);
+  if (search) q = q.or(`name.ilike.%${search}%,phone.ilike.%${search}%`);
 
   const { data, error } = await q;
   if (error) throw error;
