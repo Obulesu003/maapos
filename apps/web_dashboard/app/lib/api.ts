@@ -27,7 +27,7 @@ export async function login(phone: string, pin: string, outletId: string) {
     .select('*')
     .eq('phone', phone.trim())
     .eq('pin', pin.trim()) // In prod, pin should be hashed. For now, matching legacy plaintext.
-    .single();
+    .maybeSingle();
 
   if (error || !data) {
     console.error('Login Error:', error);
