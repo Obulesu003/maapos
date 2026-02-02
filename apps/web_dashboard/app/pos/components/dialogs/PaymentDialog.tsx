@@ -21,7 +21,7 @@ export default function PaymentDialog({ total, onConfirm, onClose }: PaymentDial
   const paymentMethods = [
     { id: 'cash' as PaymentMethod, label: 'Cash', icon: '💵', color: 'emerald' },
     { id: 'card' as PaymentMethod, label: 'Card', icon: '💳', color: 'blue' },
-    { id: 'upi' as PaymentMethod, label: 'UPI', icon: '📱', color: 'purple' },
+    { id: 'upi' as PaymentMethod, label: 'UPI (Verified)', icon: '📱', color: 'purple' },
     { id: 'split' as PaymentMethod, label: 'Split', icon: '✂️', color: 'amber' },
   ];
 
