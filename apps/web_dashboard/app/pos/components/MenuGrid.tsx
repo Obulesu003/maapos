@@ -129,6 +129,11 @@ interface ProductCardProps {
 }
 
 function ProductCard({ product, quantity, onClick }: ProductCardProps) {
+  const [imgError, setImgError] = useState(false);
+
+  // Reset error state if product changes (though distinct keys should handle this, safety check)
+  // actually key={product.id} handles it.
+
   return (
     <motion.button
       layout
@@ -144,11 +149,13 @@ function ProductCard({ product, quantity, onClick }: ProductCardProps) {
     >
       {/* Image Container */}
       <div className="aspect-[4/3] bg-slate-900/50 relative overflow-hidden">
-        {product.imageUrl ? (
+        {product.imageUrl && !imgError ? (
           <img
             src={`${product.imageUrl.startsWith('/uploads') ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071') : ''}${product.imageUrl}`}
             alt={product.name}
             className="w-full h-full object-cover"
+            onError={() => setImgError(true)}
+            loading="lazy"
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-4xl bg-gradient-to-br from-slate-800 to-slate-900">
