@@ -537,22 +537,6 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
   return { success: true };
 }
 
-// Customers
-export async function getCustomers(search?: string) {
-  let q = supabase.from('customers').select('*');
-  if (search) q = q.or(`name.ilike.%${search}%,phone.ilike.%${search}%`);
-
-  const { data, error } = await q;
-  if (error) throw error;
-
-  return data.map((c: any) => ({
-    id: c.id,
-    name: c.name,
-    phone: c.phone,
-    loyaltyPoints: c.loyalty_points
-  })) as Customer[];
-}
-
 export async function saveCustomer(customer: Partial<Customer>) {
   const { data, error } = await supabase.from('customers').upsert({
     phone: customer.phone,
@@ -1395,6 +1379,41 @@ export interface User {
   role: 'waiter' | 'captain' | 'manager' | 'admin';
   phone: string;
   outletId: string;
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  loyaltyPoints: number;
+  totalOrders: number;
+  totalSpent: number;
+  lastOrderDate?: string;
+}
+
+export async function getCustomers() {
+  const { data, error } = await supabase
+    .from('customers')
+    .select('*')
+    .order('last_visit', { ascending: false });
+
+  if (error) {
+    console.error('Failed to fetch customers:', error);
+    throw error;
+  }
+
+  // Map snake_case to camelCase
+  return data.map((c: any) => ({
+    id: c.id,
+    name: c.name || 'Unknown',
+    phone: c.phone,
+    email: c.email,
+    loyaltyPoints: c.loyalty_points || 0,
+    totalOrders: c.total_visits || 0,
+    totalSpent: parseFloat(c.total_spent || '0'),
+    lastOrderDate: c.last_visit
+  })) as Customer[];
 }
 
 export interface Product {

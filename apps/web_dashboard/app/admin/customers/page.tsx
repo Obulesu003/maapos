@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { getCustomers, Customer } from '../../lib/api';
+import { calculateCustomerMetrics } from './analyticsHelper';
 
 export default function CustomersPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -33,15 +34,13 @@ export default function CustomersPage() {
   }
 
   const filteredCustomers = customers.filter(c => {
-    return !searchQuery || 
+    return !searchQuery ||
       c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       c.phone.includes(searchQuery) ||
       c.email?.toLowerCase().includes(searchQuery.toLowerCase());
   });
 
-  const totalCustomers = customers.length;
-  const totalLoyaltyPoints = customers.reduce((sum, c) => sum + c.loyaltyPoints, 0);
-  const totalRevenue = customers.reduce((sum, c) => sum + c.totalSpent, 0);
+  const metrics = useMemo(() => calculateCustomerMetrics(customers), [customers]);
 
   if (isLoading) {
     return (
@@ -56,24 +55,62 @@ export default function CustomersPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-3xl font-bold text-white">Customer List</h1>
-          <p className="text-slate-400 mt-1">{totalCustomers} registered customers</p>
+          <h1 className="text-3xl font-bold text-white">Customer Insights</h1>
+          <p className="text-slate-400 mt-1">CRM Dashboard</p>
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-          <p className="text-slate-500 text-sm">Total Customers</p>
-          <p className="text-2xl font-bold text-white">{totalCustomers}</p>
+      <div className="flex flex-col lg:flex-row gap-6 mb-6">
+        {/* Metrics Grid */}
+        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <p className="text-slate-500 text-sm">Total Revenue</p>
+            <p className="text-2xl font-bold text-emerald-400">₹{metrics.totalRevenue.toLocaleString()}</p>
+            <div className="h-1 w-full bg-slate-800 mt-2 rounded-full overflow-hidden">
+              <div className="h-full bg-emerald-500" style={{ width: '100%' }}></div>
+            </div>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <p className="text-slate-500 text-sm">Avg Order Value (AOV)</p>
+            <p className="text-2xl font-bold text-indigo-400">₹{Math.round(metrics.aov).toLocaleString()}</p>
+            <p className="text-xs text-slate-400 mt-1">Per visit average</p>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <p className="text-slate-500 text-sm">Retention Rate</p>
+            <p className="text-2xl font-bold text-blue-400">{Math.round(metrics.retentionRate)}%</p>
+            <div className="h-1 w-full bg-slate-800 mt-2 rounded-full overflow-hidden">
+              <div className="h-full bg-blue-500" style={{ width: `${metrics.retentionRate}%` }}></div>
+            </div>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <p className="text-slate-500 text-sm">Churn Risk (30d+)</p>
+            <p className="text-2xl font-bold text-orange-400">{metrics.churnRisk}</p>
+            <p className="text-xs text-slate-400 mt-1">Customers inactive</p>
+          </div>
         </div>
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-          <p className="text-slate-500 text-sm">Total Loyalty Points</p>
-          <p className="text-2xl font-bold text-indigo-400">{totalLoyaltyPoints.toLocaleString()}</p>
-        </div>
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-          <p className="text-slate-500 text-sm">Total Revenue</p>
-          <p className="text-2xl font-bold text-emerald-400">₹{totalRevenue.toLocaleString()}</p>
+
+        {/* Top Spenders Sidebar */}
+        <div className="w-full lg:w-80 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col">
+          <h3 className="text-white font-bold mb-3 flex items-center gap-2">
+            <span>🏆</span> Top Spenders
+          </h3>
+          <div className="space-y-3 flex-1 overflow-y-auto max-h-[160px] custom-scrollbar">
+            {metrics.topSpenders.map((c, i) => (
+              <div key={c.id} className="flex items-center justify-between text-sm">
+                <div className="flex items-center gap-2">
+                  <span className={`w-5 h-5 flex items-center justify-center rounded-full text-xs font-bold ${i === 0 ? 'bg-yellow-500/20 text-yellow-500' : 'bg-slate-800 text-slate-400'}`}>
+                    {i + 1}
+                  </span>
+                  <span className="text-slate-300 truncate max-w-[120px]">{c.name}</span>
+                </div>
+                <span className="text-emerald-400 font-medium">₹{c.totalSpent.toLocaleString()}</span>
+              </div>
+            ))}
+            {metrics.topSpenders.length === 0 && <p className="text-slate-500 text-xs">No data yet</p>}
+          </div>
         </div>
       </div>
 
