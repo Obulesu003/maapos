@@ -459,6 +459,7 @@ export async function createOrder(order: CreateOrderRequest) {
     p_outlet_id: order.outletId,
     p_table_id: order.tableId || null,
     p_staff_id: order.staffId,
+    p_customer_id: order.customerId || null, // Pass Customer ID to backend
     p_order_type: order.orderType,
     p_subtotal: order.subtotal || 0,
     p_tax: order.tax || 0,
