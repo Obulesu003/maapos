@@ -1,0 +1,1510 @@
+/**
+ * API Client for MAA POS Backend - Supabase Edition
+ * Handles direct DB interaction via Supabase SDK
+ */
+
+import { supabase } from './supabaseClient';
+
+// Helper to handle Supabase errors consistently
+const handleResponse = <T>(data: T | null, error: any, context: string): T => {
+  if (error) {
+    console.error(`[Supabase Error] ${context}:`, error);
+    throw new Error(error.message || `Failed to ${context}`);
+  }
+  if (data === null) {
+    // Some queries might return null if not found, usually expected to throw if single()
+    return null as unknown as T;
+  }
+  return data as T;
+};
+
+// ==========================================
+// Auth
+// ==========================================
+export async function login(phone: string, pin: string, outletId: string) {
+  const { data, error } = await supabase
+    .from('staff')
+    .select('*')
+    .eq('phone', phone)
+    .eq('pin', pin) // In prod, pin should be hashed. For now, matching legacy plaintext.
+    .single();
+
+  if (error || !data) {
+    throw new Error('Invalid Phone or PIN');
+  }
+
+  // Determine user role and construct user object
+  const user: User = {
+    id: data.id,
+    name: data.name,
+    role: data.role as any,
+    phone: data.phone,
+    outletId: data.outlet_id || outletId, // Fallback
+  };
+
+  // Persist to local storage manually to match legacy behavior
+  if (typeof window !== 'undefined') {
+    localStorage.setItem('maa_token', 'supabase-session');
+    localStorage.setItem('maa_user', JSON.stringify(user));
+  }
+
+  return {
+    success: true,
+    token: 'supabase-session',
+    user,
+    expiresIn: 86400 * 7
+  };
+}
+
+export async function verifyPin(pin: string, action: string) {
+  // Simple verification against any staff member? Or current user?
+  // For now, check if ANY active staff has this pin
+  const { data } = await supabase
+    .from('staff')
+    .select('id')
+    .eq('pin', pin)
+    .eq('is_active', true)
+    .maybeSingle();
+
+  return { success: !!data };
+}
+
+// ==========================================
+// Products & Menu
+// ==========================================
+export async function getProducts() {
+  const { data, error } = await supabase
+    .from('products')
+    .select('*, categories(name)')
+    .order('sort_order', { ascending: true });
+
+  if (error) throw error;
+
+  // Map snake_case DB to camelCase Interface
+  return data.map((p: any) => ({
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    price: parseFloat(p.price),
+    categoryId: p.category_id,
+    categoryName: p.categories?.name, // Mapped from join
+    isVeg: p.is_veg,
+    isAvailable: p.is_available,
+    kitchenStation: p.kitchen_station,
+    imageUrl: p.image_url,
+    pricePerPiece: p.price_per_piece || 0,
+    piecesPerPack: p.pieces_per_pack || 1,
+    nightSurcharge: p.night_surcharge_rs || 0,
+    packVariations: p.pack_variations || [],
+    modifiers: [],
+  })) as Product[];
+}
+
+export async function createProduct(data: Partial<Product> | FormData) {
+  // Parsing FormData manually since Supabase expects JSON object
+  let productData: any = {};
+
+  if (data instanceof FormData) {
+    productData = {
+      name: data.get('name'),
+      price: parseFloat(data.get('price') as string),
+      category_id: data.get('categoryId'),
+      is_veg: data.get('isVeg') === 'true',
+      kitchen_station: data.get('kitchenStation') || 'hot',
+      description: data.get('description'),
+      image_url: data.get('imageUrl'), // Assuming image upload handled separately or URL passed
+      price_per_piece: data.get('pricePerPiece') ? parseFloat(data.get('pricePerPiece') as string) : null,
+      pieces_per_pack: data.get('piecesPerPack') ? parseInt(data.get('piecesPerPack') as string) : 1
+    };
+  } else {
+    const p = data as Partial<Product>;
+    productData = {
+      name: p.name,
+      price: p.price,
+      category_id: p.categoryId,
+      is_veg: p.isVeg,
+      kitchen_station: p.kitchenStation,
+      description: p.description,
+      image_url: p.imageUrl,
+      price_per_piece: p.pricePerPiece,
+      pieces_per_pack: p.piecesPerPack
+    };
+  }
+
+  const { data: newProd, error } = await supabase
+    .from('products')
+    .insert(productData)
+    .select()
+    .single();
+
+  if (error) throw error;
+
+  // Map back
+  const mapped: Product = {
+    id: newProd.id,
+    name: newProd.name,
+    price: newProd.price,
+    categoryId: newProd.category_id,
+    isVeg: newProd.is_veg,
+    isAvailable: newProd.is_available,
+    kitchenStation: newProd.kitchen_station,
+    imageUrl: newProd.image_url,
+    pricePerPiece: newProd.price_per_piece,
+    piecesPerPack: newProd.pieces_per_pack
+  };
+
+  return { success: true, product: mapped };
+}
+
+export async function updateProduct(id: string, data: Partial<Product> | FormData) {
+  // Similar parsing ... simplification for speed
+  let updates: any = {};
+  if (!(data instanceof FormData)) {
+    if (data.name) updates.name = data.name;
+    if (data.price) updates.price = data.price;
+    if (data.isVeg !== undefined) updates.is_veg = data.isVeg;
+    if (data.isAvailable !== undefined) updates.is_available = data.isAvailable;
+  }
+
+  const { data: updated, error } = await supabase
+    .from('products')
+    .update(updates)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return { success: true, product: updated as any };
+}
+
+export async function deleteProduct(id: string) {
+  const { error } = await supabase.from('products').delete().eq('id', id);
+  if (error) throw error;
+  return { success: true };
+}
+
+// ==========================================
+// Recipes
+// ==========================================
+export interface RecipeItem {
+  recipeId: string;
+  ingredientId: string;
+  ingredientName: string;
+  ingredientUnit: string;
+  quantity: number;
+}
+
+export async function getProductRecipe(productId: string) {
+  // Join recipes with stock_items
+  const { data, error } = await supabase
+    .from('recipes')
+    .select('id, quantity, stock_item_id, stock_items (name, unit)')
+    .eq('product_id', productId);
+
+  if (error) throw error;
+
+  return data.map((r: any) => ({
+    recipeId: r.id,
+    ingredientId: r.stock_item_id,
+    ingredientName: r.stock_items?.name || 'Unknown',
+    ingredientUnit: r.stock_items?.unit || 'unit',
+    quantity: parseFloat(r.quantity)
+  })) as RecipeItem[];
+}
+
+export async function saveProductRecipe(productId: string, ingredients: { ingredientId: string; quantity: number }[]) {
+  // Delete existing
+  await supabase.from('recipes').delete().eq('product_id', productId);
+
+  // Insert new
+  const inserts = ingredients.map(i => ({
+    product_id: productId,
+    ingredient_id: i.ingredientId, // renamed in schema to ingredient_id, mapped to stock_items
+    quantity: i.quantity
+  }));
+
+  if (inserts.length > 0) {
+    const { error } = await supabase.from('recipes').insert(inserts);
+    if (error) throw error;
+  }
+
+  return { success: true, ingredientCount: inserts.length };
+}
+
+// ==========================================
+// Modifiers
+// ==========================================
+export interface ModifierGroup {
+  id: string;
+  name: string;
+  minSelect: number;
+  maxSelect: number;
+  options?: ModifierOption[];
+}
+
+export interface ModifierOption {
+  id: string;
+  groupId: string;
+  name: string;
+  price: number;
+}
+
+export async function getModifierGroups() {
+  const { data, error } = await supabase.from('modifier_groups').select('*, modifier_options(*)');
+  if (error) throw error;
+
+  return data.map((g: any) => ({
+    id: g.id,
+    name: g.name,
+    minSelect: g.min_select,
+    maxSelect: g.max_select,
+    options: g.modifier_options?.map((o: any) => ({
+      id: o.id,
+      groupId: o.group_id,
+      name: o.name,
+      price: parseFloat(o.price)
+    })) || []
+  })) as ModifierGroup[];
+}
+
+export async function createModifierGroup(data: { name: string; minSelect: number; maxSelect: number }) {
+  const { data: group, error } = await supabase.from('modifier_groups').insert({
+    name: data.name,
+    min_select: data.minSelect,
+    max_select: data.maxSelect
+  }).select().single();
+
+  if (error) throw error;
+  return { success: true, group: { id: group.id, name: group.name, minSelect: group.min_select, maxSelect: group.max_select } };
+}
+
+export async function addModifierOption(data: { groupId: string; name: string; price: number }) {
+  const { data: opt, error } = await supabase.from('modifier_options').insert({
+    group_id: data.groupId,
+    name: data.name,
+    price: data.price
+  }).select().single();
+
+  if (error) throw error;
+  return { success: true, option: { id: opt.id, groupId: opt.group_id, name: opt.name, price: opt.price } };
+}
+
+export async function getModifierOptions(groupId: string) {
+  const { data, error } = await supabase.from('modifier_options').select('*').eq('group_id', groupId);
+  if (error) throw error;
+  return data.map((o: any) => ({ id: o.id, groupId: o.group_id, name: o.name, price: o.price })) as ModifierOption[];
+}
+
+export async function linkModifier(productId: string, groupId: string) {
+  const { error } = await supabase.from('product_modifiers').insert({
+    product_id: productId,
+    group_id: groupId
+  });
+  if (error) throw error;
+  return { success: true, message: 'Linked' };
+}
+
+export async function getProductModifiers(productId: string) {
+  // Complex join
+  const { data, error } = await supabase
+    .from('product_modifiers')
+    .select(`
+            group_id,
+            modifier_groups (
+                id, name, min_select, max_select,
+                modifier_options ( id, group_id, name, price )
+            )
+        `)
+    .eq('product_id', productId);
+
+  if (error) throw error;
+
+  return data.map((pm: any) => {
+    const g = pm.modifier_groups;
+    return {
+      id: g.id,
+      name: g.name,
+      minSelect: g.min_select,
+      maxSelect: g.max_select,
+      options: g.modifier_options?.map((o: any) => ({
+        id: o.id,
+        groupId: o.group_id,
+        name: o.name,
+        price: parseFloat(o.price)
+      }))
+    };
+  }) as ModifierGroup[];
+}
+
+// ==========================================
+// Categories
+// ==========================================
+export async function getCategories() {
+  const { data, error } = await supabase.from('categories').select('*').order('sort_order', { ascending: true });
+  if (error) throw error;
+  return data.map((c: any) => ({
+    id: c.id,
+    name: c.name,
+    icon: c.icon,
+    sortOrder: c.sort_order,
+    isActive: c.is_active
+  })) as Category[];
+}
+
+export async function createCategory(name: string) {
+  const { data, error } = await supabase.from('categories').insert({ name, sort_order: 99 }).select().single();
+  if (error) throw error;
+  return { success: true, category: data };
+}
+
+export async function updateCategory(id: string, data: { name?: string; sortOrder?: number; isActive?: boolean }) {
+  const updates: any = {};
+  if (data.name) updates.name = data.name;
+  if (data.sortOrder !== undefined) updates.sort_order = data.sortOrder;
+  if (data.isActive !== undefined) updates.is_active = data.isActive;
+
+  const { data: res, error } = await supabase.from('categories').update(updates).eq('id', id).select().single();
+  if (error) throw error;
+  return { success: true, category: { id: res.id, name: res.name } };
+}
+
+export async function deleteCategory(id: string) {
+  const { error } = await supabase.from('categories').delete().eq('id', id);
+  if (error) throw error;
+  return { success: true };
+}
+
+// Bulk Ops - simplified
+export async function bulkCreateProducts(products: any[]) {
+  const dbProds = products.map(p => ({
+    name: p.name,
+    price: p.price,
+    category_id: p.categoryId,
+    is_veg: p.isVeg !== undefined ? p.isVeg : true,
+    price_per_piece: p.pricePerPiece,
+    pieces_per_pack: p.piecesPerPack,
+    image_url: p.imageUrl || p.image_url,
+    kitchen_station: p.kitchenStation || 'bar',
+    is_available: p.isAvailable !== undefined ? p.isAvailable : true
+  }));
+
+  const { data: createdProds, error } = await supabase.from('products').insert(dbProds).select();
+  if (error) throw error;
+
+  // Create recipes for items that have recipeIngredientId
+  const recipesToInsert: any[] = [];
+  createdProds.forEach((prod: any) => {
+    // Find the original input product by name to get its recipeIngredientId
+    const original = products.find(p => p.name === prod.name);
+    if (original && original.recipeIngredientId) {
+      recipesToInsert.push({
+        product_id: prod.id,
+        ingredient_id: original.recipeIngredientId,
+        quantity: original.recipeQuantity || 1
+      });
+    }
+  });
+
+  if (recipesToInsert.length > 0) {
+    await supabase.from('recipes').insert(recipesToInsert);
+  }
+
+  return { success: true, count: createdProds.length, products: createdProds };
+}
+
+export async function bulkUpdateProductStatus(productIds: string[], isAvailable: boolean) {
+  const { error, count } = await supabase.from('products').update({ is_available: isAvailable }).in('id', productIds);
+  if (error) throw error;
+  return { success: true, updatedCount: count || 0 };
+}
+
+// ==========================================
+// Tables
+// ==========================================
+export async function getTables() {
+  const { data, error } = await supabase.from('tables').select('*').order('name');
+  if (error) throw error;
+  // Map
+  return data.map((t: any) => ({
+    id: t.id,
+    number: t.name,
+    capacity: t.capacity,
+    status: t.status,
+    currentOrderId: t.current_order_id,
+    section: t.section
+  })) as Table[];
+}
+
+export async function updateTableStatus(tableId: string, status: TableStatus) {
+  const { data, error } = await supabase.from('tables').update({ status }).eq('id', tableId).select().single();
+  if (error) throw error;
+  return data as unknown as Table;
+}
+
+// ==========================================
+// Orders (RPC)
+// ==========================================
+export async function createOrder(order: CreateOrderRequest) {
+  // Map request to RPC params
+  const rpcParams = {
+    p_outlet_id: order.outletId,
+    p_table_id: order.tableId || null,
+    p_staff_id: order.staffId,
+    p_order_type: order.orderType,
+    p_subtotal: 0,
+    p_tax: 0,
+    p_total: 0,
+    p_payment_method: 'cash',
+    p_items: order.items.map(i => ({
+      product_id: i.productId,
+      product_name: i.productName,
+      quantity: i.quantity,
+      unit_price: i.unitPrice,
+      total_price: i.unitPrice * i.quantity,
+      sale_unit: i.saleUnit || 'piece'
+    }))
+  };
+
+  // Auto-calculate totals for RPC
+  const subtotal = rpcParams.p_items.reduce((sum, i) => sum + i.total_price, 0);
+  rpcParams.p_subtotal = subtotal;
+  rpcParams.p_total = subtotal; // No tax logic mapped yet
+
+  const { data, error } = await supabase.rpc('create_order_with_inventory', rpcParams);
+
+  if (error) throw error;
+
+  return {
+    success: true,
+    orderId: data, // RPC returns UUID
+    orderNumber: 0, // Serial number not returned by RPC, might need fetch
+    total: subtotal
+  };
+}
+
+export async function getOrders(filters?: { status?: string; date?: string }) {
+  let q = supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false });
+  if (filters?.status) q = q.eq('status', filters.status);
+  // Date filter: basic 'today' logic if needed
+
+  const { data, error } = await q;
+  if (error) throw error;
+
+  // Map snake_case
+  return data.map((o: any) => ({
+    id: o.id,
+    orderNumber: o.order_number,
+    status: o.status,
+    total: parseFloat(o.total_amount),
+    createdAt: o.created_at,
+    items: o.order_items.map((i: any) => ({
+      productName: i.product_name,
+      quantity: i.quantity,
+      unitPrice: i.unit_price
+    }))
+  })) as Order[];
+}
+
+// KDS - Stubbed for now
+export async function getKdsOrders(station?: string) {
+  return [] as KdsOrder[];
+}
+
+export async function updateKdsOrderStatus(orderId: string, itemId: string, status: string) {
+  return { success: true };
+}
+
+// Customers
+export async function getCustomers(search?: string) {
+  let q = supabase.from('customers').select('*');
+  if (search) q = q.ilike('phone', `%${search}%`);
+
+  const { data, error } = await q;
+  if (error) throw error;
+
+  return data.map((c: any) => ({
+    id: c.id,
+    name: c.name,
+    phone: c.phone,
+    loyaltyPoints: c.loyalty_points
+  })) as Customer[];
+}
+
+export async function saveCustomer(customer: Partial<Customer>) {
+  const { data, error } = await supabase.from('customers').upsert({
+    phone: customer.phone,
+    name: customer.name
+  }).select().single();
+  if (error) throw error;
+  return data as unknown as Customer;
+}
+
+// Discounts - Stubbed
+export async function getDiscounts() {
+  return [] as Discount[];
+}
+
+// Staff
+export async function getStaff() {
+  const { data, error } = await supabase.from('staff').select('*');
+  if (error) throw error;
+  return data as unknown as Staff[];
+}
+
+// Shifts - Stubbed
+// Shifts - Implemented
+export async function getActiveShift(outletId: string) {
+  const { data, error } = await supabase
+    .from('shifts')
+    .select('*, staff(name)')
+    .eq('outlet_id', outletId)
+    .eq('status', 'open')
+    .maybeSingle();
+
+  if (error && error.code !== 'PGRST116') console.error('Error fetching shift:', error);
+  if (!data) return null;
+
+  return {
+    id: data.id,
+    staffId: data.staff_id,
+    staffName: data.staff?.name,
+    outletId: data.outlet_id,
+    openedAt: data.opened_at,
+    openingCash: data.opening_cash,
+    status: 'open'
+  } as Shift;
+}
+
+export async function openShift(data: { staffId: string, outletId: string, openingCash: number }) {
+  const { data: shift, error } = await supabase.from('shifts').insert({
+    staff_id: data.staffId,
+    outlet_id: data.outletId,
+    opening_cash: data.openingCash,
+    status: 'open',
+    opened_at: new Date().toISOString()
+  }).select().single();
+
+  if (error) throw error;
+  return shift as any;
+}
+
+export async function closeShift(shiftId: string, cash: number) {
+  const { data: shift, error } = await supabase.from('shifts').update({
+    closed_at: new Date().toISOString(),
+    actual_cash: cash,
+    status: 'closed'
+  }).eq('id', shiftId).select().single();
+
+  if (error) throw error;
+  return shift as any;
+}
+
+
+// ==========================================
+// Stock / Inventory
+// ==========================================
+
+export async function getStockItems() {
+  const { data, error } = await supabase
+    .from('stock_items')
+    .select('*, variants:stock_variants(*)')
+    .eq('is_active', true) // Filter soft-deleted items
+    .order('name');
+  if (error) throw error;
+
+  return data.map((i: any) => ({
+    id: i.id,
+    name: i.name,
+    category: i.category,
+    currentStock: i.current_stock,
+    minStock: i.min_stock,
+    unit: i.unit,
+    pricePerPiece: i.price_per_piece,
+    piecesPerPack: i.pieces_per_pack,
+    sellPrice: i.sell_price,
+    costPrice: i.cost_price || 0,
+    nightSurchargePct: i.night_surcharge_rs || 0,
+    sku: i.sku,
+    status: (i.current_stock <= (i.min_stock || 5)) ? (i.current_stock <= (i.min_stock || 5) * 0.2 ? 'critical' : 'low') : 'ok',
+    variants: i.variants?.map((v: any) => ({
+      id: v.id,
+      stockItemId: v.stock_item_id,
+      name: v.name,
+      piecesPerPack: v.pieces_per_pack,
+      sellPrice: v.sell_price,
+      currentStock: v.current_stock,
+      isActive: v.is_active
+    })) || []
+  })) as StockItem[];
+}
+
+export async function createStockItem(data: CreateStockItemRequest) {
+  const dbData = {
+    name: data.name,
+    category: data.category,
+    sell_price: data.sellPrice,
+    cost_price: data.costPrice,
+    current_stock: data.currentStock,
+    price_per_piece: data.pricePerPiece,
+    pieces_per_pack: data.piecesPerPack,
+    min_stock: data.minStock,
+    night_surcharge_rs: data.nightSurchargePct,
+    sku: data.sku,
+    unit: data.unit || 'pc',
+    type: data.type || 'sellable'
+  };
+
+  const { data: item, error } = await supabase.from('stock_items').insert(dbData).select().single();
+  if (error) throw error;
+
+  let createdVariants: any[] = [];
+  if (data.variants && data.variants.length > 0) {
+    const variantsData = data.variants.map(v => ({
+      stock_item_id: item.id,
+      name: v.name,
+      pieces_per_pack: v.piecesPerPack || 1, // Ensure mapping
+      sell_price: v.sellPrice || 0,
+      current_stock: v.currentStock || 0
+    }));
+
+    const { data: variants, error: vError } = await supabase.from('stock_variants').insert(variantsData).select();
+    if (vError) console.error('Failed to create variants:', vError); // Don't block main item creation
+    else createdVariants = variants;
+  }
+
+  // Auto-sync for Cigarettes (handle common typos)
+  const isCigaretteCat = ['Cigarettes', 'Cigerretes', 'Cigarretes', 'Cigarette'].includes(data.category);
+  if (isCigaretteCat) {
+    // Fire and forget
+    await syncCigarettesToMenu(item, createdVariants);
+  }
+
+  return { success: true, item: item as any, variants: createdVariants };
+}
+
+// Helper to auto-create Menu Products for Cigarettes
+// Helper to auto-create Menu Products for Cigarettes (Consolidated Version)
+async function syncCigarettesToMenu(item: any, variants: any[]) {
+  try {
+    // 1. Get/Create "Cigarettes" Menu Category
+    let { data: cat } = await supabase.from('categories')
+      .select('id')
+      .in('name', ['Cigarettes', 'Cigerretes', 'Cigarretes'])
+      .maybeSingle();
+
+    if (!cat) {
+      const { data: newCat } = await supabase.from('categories').insert({ name: 'Cigarettes', sort_order: 99 }).select('id').single();
+      cat = newCat;
+    }
+    if (!cat) return;
+
+    // 2. Prepare Consolidated Data
+    const packVariations = (variants || []).map(v => ({
+      name: v.name.toLowerCase().includes('10') ? '10 Pack' : '20 Pack',
+      price: v.sell_price,
+      piecesPerPack: v.pieces_per_pack || 10
+    }));
+
+    // Clean brand name from "20 Pack" or "10 Pack" etc.
+    const cleanName = item.name.replace(/ \d+ pack/i, '').replace(/ pack of \d+/i, '').replace(/ pack/i, '').replace(/ \d+s/i, '').trim();
+
+    const productData = {
+      name: cleanName,
+      price: item.sell_price,
+      category_id: cat.id,
+      is_available: true,
+      kitchen_station: 'bar',
+      is_veg: true,
+      price_per_piece: item.price_per_piece,
+      pieces_per_pack: item.pieces_per_pack || 20,
+      image_url: item.image_url,
+      night_surcharge_rs: item.night_surcharge_rs || 0,
+      pack_variations: packVariations
+    };
+
+    // Find if a consolidated product already exists (matching cleanName)
+    const { data: existing } = await supabase.from('products').select('id').eq('name', cleanName).maybeSingle();
+
+    let prodId;
+    if (existing) {
+      await supabase.from('products').update(productData).eq('id', existing.id);
+      prodId = existing.id;
+    } else {
+      const { data: prod } = await supabase.from('products').insert(productData).select('id').single();
+      prodId = prod?.id;
+    }
+
+    if (prodId) {
+      // Ensure Recipe exists (standard 1 unit of stock item)
+      const { data: rect } = await supabase.from('recipes').select('id').eq('product_id', prodId).maybeSingle();
+      if (!rect) {
+        await supabase.from('recipes').insert({
+          product_id: prodId,
+          ingredient_id: item.id,
+          quantity: 1
+        });
+      }
+    }
+
+    // 3. CLEANUP: Deactivate any OLD variant-specific cards (e.g., "Brand 10 Pack")
+    if (variants && variants.length > 0) {
+      const variantNames = variants.map(v => `${item.name} ${v.name}`);
+      await supabase.from('products').update({ is_available: false }).in('name', variantNames);
+    }
+    // Also cleanup old (Loose) cards
+    await supabase.from('products').update({ is_available: false }).ilike('name', `${item.name} (Loose)%`);
+
+  } catch (err) {
+    console.error('Failed to sync consolidated cigarettes:', err);
+  }
+}
+
+
+
+export interface StockCategory {
+  id: string;
+  name: string;
+  type: 'sellable' | 'ingredient' | 'both';
+  icon?: string;
+  hasNightPricing: boolean;
+}
+
+// Placeholder exports to satisfy interfaces
+// Real implementation for Ingredients
+export async function getIngredients() {
+  const { data, error } = await supabase
+    .from('stock_items')
+    .select('*')
+    .eq('type', 'ingredient')
+    .eq('is_active', true)
+    .order('name');
+
+  if (error) throw error;
+
+  return data.map((i: any) => ({
+    id: i.id,
+    name: i.name,
+    category: i.category,
+    unit: i.unit,
+    currentStock: i.current_stock,
+    minStock: i.min_stock,
+    costPerUnit: i.cost_price
+  })) as Ingredient[];
+}
+
+export async function createIngredient(data: any) {
+  // reusing createStockItem but ensuring type is ingredient
+  const result = await createStockItem({
+    ...data,
+    type: 'ingredient',
+    sellPrice: 0,
+    pricePerPiece: 0,
+    piecesPerPack: 1
+  });
+  return { success: true, ingredient: result.item };
+}
+export async function updateStock(id: string, qty: number, reason: string) { return { success: true }; }
+// Real implementation for Stock Categories
+export async function getStockCategories() {
+  const { data, error } = await supabase.from('stock_categories').select('*').order('name');
+  if (error) throw error;
+  return data.map((c: any) => ({
+    id: c.id,
+    name: c.name,
+    type: c.type,
+    icon: c.icon,
+    hasNightPricing: c.has_night_pricing
+  })) as StockCategory[];
+}
+
+export async function createStockCategory(data: CreateStockCategoryRequest) {
+  const { data: cat, error } = await supabase.from('stock_categories').insert({
+    name: data.name,
+    type: data.type || 'both',
+    icon: data.icon,
+    has_night_pricing: data.hasNightPricing
+  }).select().single();
+
+  if (error) throw error;
+
+  return {
+    success: true,
+    category: {
+      id: cat.id,
+      name: cat.name,
+      type: cat.type,
+      icon: cat.icon,
+      hasNightPricing: cat.has_night_pricing
+    } as StockCategory
+  };
+}
+export async function restockItem(data: { stockItemId: string, variantId?: string, quantity: number, notes?: string }) {
+  // 1. Log the transaction
+  const { error: txError } = await supabase.from('inventory_transactions').insert({
+    stock_item_id: data.stockItemId,
+    variant_id: data.variantId,
+    type: 'purchase', // Restock counts as purchase/inward
+    quantity: data.quantity,
+    notes: data.notes
+  });
+  if (txError) throw txError;
+
+  // 2. Update the stock count
+  if (data.variantId) {
+    // Update variant stock
+    const { error } = await supabase.rpc('increment_variant_stock', {
+      p_variant_id: data.variantId,
+      p_qty: data.quantity
+    });
+    // Fallback if RPC missing: fetch, add, update (less safe but works for MVP)
+    if (error) {
+      // Manual update
+      const { data: v } = await supabase.from('stock_variants').select('current_stock').eq('id', data.variantId).single();
+      if (v) {
+        await supabase.from('stock_variants').update({ current_stock: (v.current_stock || 0) + data.quantity }).eq('id', data.variantId);
+      }
+    }
+  } else {
+    // Update main item stock
+    const { error: rpcError } = await supabase.rpc('increment_stock', {
+      p_item_id: data.stockItemId,
+      p_qty: data.quantity
+    });
+    if (rpcError) {
+      // Manual fallback
+      const { data: i } = await supabase.from('stock_items').select('current_stock').eq('id', data.stockItemId).single();
+      if (i) {
+        await supabase.from('stock_items').update({ current_stock: (i.current_stock || 0) + data.quantity }).eq('id', data.stockItemId);
+      }
+    }
+  }
+
+  return { success: true };
+}
+export async function getInventoryReport() { return {} as InventoryReport; }
+export async function updateStockItem(id: string, data: any) {
+  const dbData = {
+    name: data.name,
+    category: data.category,
+    sell_price: data.sellPrice,
+    cost_price: data.costPrice,
+    current_stock: data.currentStock,
+    price_per_piece: data.pricePerPiece,
+    pieces_per_pack: data.piecesPerPack,
+    min_stock: data.minStock,
+    night_surcharge_rs: data.nightSurchargePct,
+    sku: data.sku,
+    unit: data.unit || 'pc'
+  };
+
+  const { error } = await supabase.from('stock_items').update(dbData).eq('id', id);
+  if (error) throw error;
+
+  // Handle variants if provided
+  if (data.variants && Array.isArray(data.variants)) {
+    // Strategy: Delete existing and re-create (simplest for now) or Upsert.
+    // Given we don't have IDs easily mapped in the form for existing vs new, delete-insert is safer but destructive to logs if we had them linked.
+    // Better: Upsert by name + stock_item_id?
+    // Let's stick to simplest: Update main details first.
+    // For specific variant stock updates, we might need more logic, but user is likely editing definition.
+    // Actually, let's just delete all variants for this item and re-add them.
+    await supabase.from('stock_variants').delete().eq('stock_item_id', id);
+
+    if (data.variants.length > 0) {
+      const variantsData = data.variants.map((v: any) => ({
+        stock_item_id: id,
+        name: v.name,
+        pieces_per_pack: v.piecesPerPack || 1,
+        sell_price: v.sellPrice || 0,
+        current_stock: v.currentStock || 0
+      }));
+      await supabase.from('stock_variants').insert(variantsData);
+    }
+  }
+
+  // Handle auto-sync for name/price updates if it's a cigarette
+  const isCigaretteCat = ['Cigarettes', 'Cigerretes', 'Cigarretes', 'Cigarette'].includes(data.category);
+  if (isCigaretteCat) {
+    try {
+      // Find linked products via recipes
+      const { data: linkedProducts } = await supabase
+        .from('recipes')
+        .select('product_id, quantity')
+        .eq('ingredient_id', id);
+
+      if (linkedProducts && linkedProducts.length > 0) {
+        for (const lp of linkedProducts) {
+          // Calculate new product price based on recipe quantity (ratio)
+          let newPrice = data.sellPrice;
+          let newProdName = data.name;
+
+          if (lp.quantity < 1) {
+            // It's a "Loose" or partial item
+            newPrice = data.pricePerPiece || (data.sellPrice / (data.piecesPerPack || 20));
+            newProdName = `${data.name} (Loose)`;
+          }
+
+          await supabase.from('products').update({
+            name: newProdName,
+            price: newPrice
+          }).eq('id', lp.product_id);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to sync stock update to menu:', err);
+    }
+  }
+
+  return { success: true };
+}
+export async function deleteStockItem(id: string) {
+  try {
+    // 1. Get the item details first (need the name for name-based cleanup)
+    const { data: item } = await supabase.from('stock_items').select('name').eq('id', id).single();
+
+    // 2. Find linked products via recipes (Standard Sync)
+    const { data: linkedProducts } = await supabase
+      .from('recipes')
+      .select('product_id')
+      .eq('ingredient_id', id);
+
+    const productIds = new Set<string>();
+    if (linkedProducts) linkedProducts.forEach(p => productIds.add(p.product_id));
+
+    // 3. Proactive Cleanup for Cigarettes (Name-based Sync)
+    // Sometimes Loose variants lose their recipe link during consolidation, 
+    // or we want to be extra sure everything related to "Marlboro Gold" is gone.
+    if (item?.name) {
+      const { data: namedProducts } = await supabase
+        .from('products')
+        .select('id')
+        .ilike('name', `%${item.name}%`);
+
+      if (namedProducts) namedProducts.forEach(p => productIds.add(p.id));
+    }
+
+    if (productIds.size > 0) {
+      const idsArray = Array.from(productIds);
+      // Soft-delete these products (set is_available to false)
+      await supabase.from('products').update({ is_available: false }).in('id', idsArray);
+
+      // Remove the recipe links
+      await supabase.from('recipes').delete().in('product_id', idsArray);
+    }
+
+    // 4. Soft delete the stock item itself
+    const { error } = await supabase.from('stock_items').update({ is_active: false }).eq('id', id);
+    if (error) throw error;
+
+    return { success: true };
+  } catch (err) {
+    console.error('Failed to delete stock item and sync:', err);
+    throw err;
+  }
+}
+export async function logWastage(data: { stockItemId: string, quantity: number, reason: string, staffId?: string }) {
+  const { error } = await supabase.from('inventory_transactions').insert({
+    stock_item_id: data.stockItemId,
+    type: 'wastage',
+    quantity: -data.quantity, // deduction
+    notes: data.reason,
+    staff_id: data.staffId
+  });
+
+  if (error) throw error;
+
+  // Update stock
+  const { error: updateError } = await supabase.rpc('increment_stock', {
+    p_item_id: data.stockItemId,
+    p_qty: -data.quantity
+  });
+
+  if (updateError) {
+    // Manual fallback
+    const { data: i } = await supabase.from('stock_items').select('current_stock').eq('id', data.stockItemId).single();
+    if (i) {
+      await supabase.from('stock_items').update({ current_stock: (i.current_stock || 0) - data.quantity }).eq('id', data.stockItemId);
+    }
+  }
+
+  return { success: true };
+}
+
+export async function getWastageLog() {
+  const { data, error } = await supabase
+    .from('inventory_transactions')
+    .select('*, stock_items(name, unit)')
+    .eq('type', 'wastage')
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+
+  return data.map((t: any) => ({
+    id: t.id,
+    stockItemId: t.stock_item_id,
+    itemName: t.stock_items?.name || 'Unknown',
+    quantity: Math.abs(t.quantity), // show positive in log
+    reason: t.notes,
+    date: t.created_at,
+    unit: t.stock_items?.unit
+  })) as WastageLog[];
+}
+export async function getPurchaseOrders() {
+  const { data, error } = await supabase
+    .from('purchase_orders')
+    .select('*, items:purchase_order_items(*)')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.warn('Purchase orders table might be missing', error);
+    return [] as PurchaseOrder[];
+  }
+
+  return data.map((p: any) => ({
+    id: p.id,
+    supplierId: p.supplier_id || 'unknown',
+    supplierName: p.supplier_name,
+    status: p.status,
+    totalAmount: p.total_amount,
+    createdAt: p.created_at,
+    items: p.items?.map((i: any) => ({
+      ingredientId: i.stock_item_id,
+      quantity: i.quantity,
+      unitCost: i.unit_cost
+    })) || []
+  })) as PurchaseOrder[];
+}
+
+export async function createPurchaseOrder(data: any) {
+  // 1. Create Header
+  const { data: po, error } = await supabase.from('purchase_orders').insert({
+    supplier_name: data.supplierName,
+    status: 'ordered',
+    total_amount: data.totalAmount,
+    outlet_id: data.outletId // specific to current outlet
+  }).select().single();
+
+  if (error) throw error;
+
+  // 2. Create Items
+  if (data.items && data.items.length > 0) {
+    const items = data.items.map((i: any) => ({
+      purchase_order_id: po.id,
+      stock_item_id: i.ingredientId,
+      quantity: i.quantity,
+      unit_cost: i.unitCost
+    }));
+    const { error: itemsError } = await supabase.from('purchase_order_items').insert(items);
+    if (itemsError) console.error('Failed to create PO items', itemsError);
+  }
+
+  return po as any;
+}
+export async function getAggregatorOrders() { return [] as AggregatorOrder[]; }
+export async function updateAggregatorOrderStatus(id: string, st: string) { return { success: true }; }
+export async function getAnalytics(period: 'today' | 'week' | 'month' | 'custom', customStart?: Date, customEnd?: Date) {
+  const now = new Date();
+  let startDate = new Date();
+  let endDate = new Date(); // End of current period
+  let prevStartDate = new Date(); // Start of previous period (for comparison)
+  let prevEndDate = new Date();   // End of previous period
+
+  // 1. Determine Date Ranges
+  if (period === 'today') {
+    startDate.setHours(0, 0, 0, 0);
+    endDate.setHours(23, 59, 59, 999);
+
+    // Compare with Yesterday
+    prevStartDate.setDate(startDate.getDate() - 1);
+    prevStartDate.setHours(0, 0, 0, 0);
+    prevEndDate.setDate(prevStartDate.getDate());
+    prevEndDate.setHours(23, 59, 59, 999);
+
+  } else if (period === 'week') {
+    startDate.setDate(now.getDate() - 7);
+    startDate.setHours(0, 0, 0, 0);
+
+    // Compare with Previous Week
+    prevStartDate.setDate(startDate.getDate() - 7);
+    prevStartDate.setHours(0, 0, 0, 0);
+    prevEndDate.setDate(startDate.getDate() - 1);
+    prevEndDate.setHours(23, 59, 59, 999);
+
+  } else if (period === 'month') {
+    startDate.setDate(1); // Start of current month
+    startDate.setHours(0, 0, 0, 0);
+
+    // Compare with Previous Month
+    prevStartDate.setMonth(startDate.getMonth() - 1);
+    prevStartDate.setDate(1);
+    prevStartDate.setHours(0, 0, 0, 0);
+    // End of prev month is Start of current month - 1ms
+    prevEndDate = new Date(startDate.getTime() - 1);
+
+  } else if (period === 'custom' && customStart && customEnd) {
+    startDate = new Date(customStart);
+    endDate = new Date(customEnd);
+    endDate.setHours(23, 59, 59, 999); // Ensure full end day
+
+    // Compare with same duration before
+    const duration = endDate.getTime() - startDate.getTime();
+    prevEndDate = new Date(startDate.getTime() - 1);
+    prevStartDate = new Date(prevEndDate.getTime() - duration);
+  }
+
+  const startIso = startDate.toISOString();
+  const endIso = endDate.toISOString();
+  const prevStartIso = prevStartDate.toISOString();
+  const prevEndIso = prevEndDate.toISOString();
+
+  // 2. Fetch Current & Previous Period Data
+  // CURRENT Data
+  const { data: orders, error: ordersError } = await supabase
+    .from('orders')
+    .select('*, order_items(*), staff(name)') // Join staff
+    .gte('created_at', startIso)
+    .lte('created_at', endIso)
+    .neq('status', 'cancelled');
+
+  if (ordersError) throw ordersError;
+
+  // PREVIOUS Data (Only need aggregation, strictly speaking, but fetching allows easy processing)
+  const { data: prevOrders, error: prevError } = await supabase
+    .from('orders')
+    .select('total_amount, id')
+    .gte('created_at', prevStartIso)
+    .lte('created_at', prevEndIso)
+    .neq('status', 'cancelled');
+
+  if (prevError) throw prevError;
+
+  // 3. Fetch Active Tables
+  const { count: activeTables, error: tablesError } = await supabase
+    .from('tables')
+    .select('*', { count: 'exact', head: true })
+    .neq('status', 'vacant');
+
+  if (tablesError) throw tablesError;
+
+  // Fetch Categories and Products for mapping (Optimization: Fetch only needed if not stored in order items)
+  // Logic: sales by category requires linking items -> products -> categories.
+  // We'll assume we can infer category from product_name or do a quick fetch.
+  // Better: Fetch all products to create a lookup map.
+  const { data: allProducts } = await supabase.from('products').select('id, name, category:categories(name)');
+  const productCategoryMap = new Map<string, string>(); // ID -> Category Name
+  const productNameCategoryMap = new Map<string, string>(); // Name -> Category Name (fallback)
+
+  if (allProducts) {
+    allProducts.forEach((p: any) => {
+      const catName = p.category?.name || 'Unknown';
+      productCategoryMap.set(p.id, catName);
+      productNameCategoryMap.set(p.name, catName);
+    });
+  }
+
+  // ==========================================
+  // AGGREGATION LOGIC
+  // ==========================================
+
+  // A. Comparisons
+  const totalSales = orders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+  const prevTotalSales = prevOrders?.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0) || 0;
+
+  const orderCount = orders.length;
+  const prevOrderCount = prevOrders?.length || 0;
+
+  const avgOrderValue = orderCount > 0 ? Math.round(totalSales / orderCount) : 0;
+  const prevAvgOrderValue = prevOrderCount > 0 ? Math.round(prevTotalSales / prevOrderCount) : 0;
+
+  // Helper for % change
+  const calcChange = (curr: number, prev: number) => {
+    if (prev === 0) return curr > 0 ? 100 : 0;
+    return Math.round(((curr - prev) / prev) * 100);
+  };
+
+  const changes = {
+    sales: calcChange(totalSales, prevTotalSales),
+    orders: calcChange(orderCount, prevOrderCount),
+    avgValue: calcChange(avgOrderValue, prevAvgOrderValue)
+  };
+
+  // B. Grouping
+  const paymentMethodStats: Record<string, number> = {};
+  const hourlyStats: Record<string, number> = {};
+  const itemSales: Record<string, number> = {};
+  const categorySales: Record<string, number> = {};
+  const staffSales: Record<string, { count: number; sales: number; name: string }> = {};
+
+  // Initialize hourly slots if 'today'
+  if (period === 'today') {
+    for (let i = 9; i <= 23; i++) {
+      const h = i > 12 ? i - 12 : i;
+      const suffix = i >= 12 && i < 24 ? 'pm' : 'am';
+      // Logic fix: 12pm, 1pm... 11pm. 12am is 0.
+      // Simple label: "9am", "10am"... "11pm"
+      hourlyStats[`${h}${suffix}`] = 0;
+    }
+  }
+
+  orders.forEach(order => {
+    const amount = Number(order.total_amount) || 0;
+
+    // Payment Methods
+    const method = order.payment_method || 'Unknown';
+    paymentMethodStats[method] = (paymentMethodStats[method] || 0) + 1;
+
+    // Staff Performance
+    const staffId = order.staff_id || 'unknown';
+    // Access joined staff name safely
+    const staffName = (order as any).staff?.name || 'Unknown Staff';
+
+    if (!staffSales[staffId]) {
+      staffSales[staffId] = { count: 0, sales: 0, name: staffName };
+    }
+    staffSales[staffId].count++;
+    staffSales[staffId].sales += amount;
+
+    // Hourly Trend
+    const orderDate = new Date(order.created_at);
+    if (period === 'today') {
+      let hour = orderDate.getHours();
+      const suffix = hour >= 12 ? 'pm' : 'am';
+      hour = hour % 12;
+      hour = hour ? hour : 12; // the hour '0' should be '12'
+      const label = `${hour}${suffix}`;
+      // Only update if initialized (to keep 9am-11pm range) or add new
+      hourlyStats[label] = (hourlyStats[label] || 0) + amount;
+    } else {
+      const dateLabel = orderDate.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+      hourlyStats[dateLabel] = (hourlyStats[dateLabel] || 0) + amount;
+    }
+
+    // Items & Categories
+    if (order.order_items) {
+      order.order_items.forEach((item: any) => {
+        const itemName = item.product_name;
+        const qty = item.quantity || 1;
+
+        // Item Sales
+        itemSales[itemName] = (itemSales[itemName] || 0) + qty;
+
+        // Category Sales (Revenue based? or Qty? Usually Revenue is better for categories)
+        // We know unit_price from order_items
+        const lineTotal = (Number(item.total_price) || 0);
+
+        // Find Category
+        const catName = productCategoryMap.get(item.product_id) || productNameCategoryMap.get(itemName) || 'Other';
+        categorySales[catName] = (categorySales[catName] || 0) + lineTotal;
+      });
+    }
+  });
+
+  // Formating for Output
+
+  // 1. Hourly Chart
+  const hourlySales = Object.entries(hourlyStats).map(([label, value]) => ({ label, value }));
+
+  // 2. Payment Methods
+  const methodColors: Record<string, string> = { 'cash': '#10b981', 'card': '#3b82f6', 'upi': '#8b5cf6', 'other': '#64748b' };
+  const paymentMethods = Object.entries(paymentMethodStats).map(([label, count]) => ({
+    label: label.charAt(0).toUpperCase() + label.slice(1),
+    value: count,
+    color: methodColors[label.toLowerCase()] || methodColors['other']
+  }));
+
+  // 3. Top Items (Top 5)
+  const topItems = Object.entries(itemSales)
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, 5)
+    .map(([label, value]) => ({ label, value }));
+
+  // 4. Category Sales
+  const categoryPerformance = Object.entries(categorySales)
+    .sort(([, a], [, b]) => b - a)
+    .map(([label, value]) => ({ label, value }));
+
+  // 5. Staff Performance
+  const staffPerformance = Object.values(staffSales)
+    .sort((a, b) => b.sales - a.sales)
+    .map(s => ({
+      name: s.name,
+      orders: s.count,
+      sales: s.sales
+    }));
+
+  return {
+    todaySales: totalSales,
+    ordersToday: orderCount,
+    avgOrderValue: avgOrderValue,
+    activeTables: activeTables || 0,
+    hourlySales,
+    paymentMethods,
+    topItems,
+    categoryPerformance,
+    staffPerformance,
+    comparisons: changes
+  };
+}
+export async function getRolePermissions() { return {} as RolePermissions; }
+export async function getOutletSettings(id: string) { return {} as OutletSettings; }
+export async function updateOutletSettings(st: any) { return {} as OutletSettings; }
+
+
+// ==========================================
+// Types (Re-exported)
+// ==========================================
+// ... (User, Product, Category, etc. are defined via file content re-write)
+// We need to keep the interfaces to avoid breaking app
+
+export interface User {
+  id: string;
+  name: string;
+  role: 'waiter' | 'captain' | 'manager' | 'admin';
+  phone: string;
+  outletId: string;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  description?: string;
+  price: number;
+  categoryId: string;
+  categoryName?: string;
+  isVeg: boolean;
+  isAvailable: boolean;
+  kitchenStation: 'hot' | 'cold' | 'bar' | 'prep';
+  imageUrl?: string;
+  modifiers?: Modifier[];
+  pricePerPiece?: number;
+  piecesPerPack?: number;
+  nightSurcharge?: number;
+  packVariations?: { name: string; price: number; piecesPerPack: number }[];
+}
+
+export interface Category { id: string; name: string; sortOrder?: number; isActive?: boolean; }
+export interface Modifier { id: string; name: string; price: number; isRequired?: boolean; type?: string; groupName?: string; stockItemId?: string; variantId?: string; }
+export type TableStatus = 'free' | 'occupied' | 'reserved' | 'dirty';
+export interface Table { id: string; number: string; capacity: number; status: TableStatus; currentOrderId?: string; section?: string; posX?: number; posY?: number; }
+export interface OrderItem { productId: string; productName: string; quantity: number; unitPrice: number; saleUnit?: 'pack' | 'piece'; modifiers?: Modifier[]; notes?: string; status?: 'pending' | 'preparing' | 'ready' | 'served'; }
+export interface CreateOrderRequest { outletId: string; tableId?: string; customerId?: string; staffId: string; orderType: 'dine_in' | 'takeaway' | 'delivery' | 'aggregator'; items: OrderItem[]; notes?: string; discountAmount?: number; discountType?: 'percentage' | 'fixed'; }
+export interface CreateOrderResponse { success: boolean; orderId: string; orderNumber: number; total: number; }
+export interface Order { id: string; orderNumber: number; tableId?: string; customerId?: string; orderType: string; status: string; items: OrderItem[]; subtotal: number; tax: number; discount: number; total: number; createdAt: string; }
+export interface KdsOrder { id: string; orderNumber: number; tableNumber?: string; items: KdsOrderItem[]; createdAt: string; priority: 'normal' | 'rush'; }
+export interface KdsOrderItem { id: string; productName: string; quantity: number; modifiers?: string[]; notes?: string; station: string; status: 'pending' | 'preparing' | 'ready'; }
+export interface Customer { id: string; name: string; phone: string; email?: string; loyaltyPoints: number; totalOrders: number; totalSpent: number; }
+export interface Discount { id: string; name: string; type: 'percentage' | 'fixed'; value: number; isActive: boolean; }
+export interface Staff { id: string; name: string; phone: string; role: string; isActive: boolean; outletId: string; }
+export interface Shift { id: string; staffId: string; staffName: string; outletId: string; openedAt: string; closedAt?: string; openingCash: number; closingCash?: number; status: 'open' | 'closed'; }
+export interface Ingredient { id: string; name: string; category: string; unit: string; currentStock: number; minStock: number; costPerUnit: number; }
+export interface WastageLog { id: string; stockItemId: string; itemName: string; quantity: number; reason: string; date: string; unit?: string; staffName?: string; }
+export interface PurchaseOrder { id: string; supplierId: string; supplierName: string; items: { ingredientId: string; quantity: number; unitCost: number }[]; status: 'draft' | 'ordered' | 'received' | 'cancelled'; totalAmount: number; createdAt: string; }
+export interface StockVariant { id: string; stockItemId: string; name: string; quantityInPack: number; piecesPerPack?: number; priceMultiplier: number; sellPrice?: number; currentStock: number; sku?: string; isActive: boolean; }
+export interface StockItem { id: string; outletId: string; category: string; name: string; sku?: string; description?: string; unit: string; piecesPerPack?: number; currentStock: number; minStock: number; costPrice: number; pricePerPiece?: number; sellPrice: number; nightSurchargePct: number; imageUrl?: string; isActive: boolean; variants: StockVariant[]; totalStock: number; status: 'ok' | 'low' | 'critical'; }
+export interface CreateStockItemRequest { category: string; name: string; sku?: string; description?: string; unit?: string; piecesPerPack?: number; currentStock?: number; minStock?: number; costPrice?: number; sellPrice: number; pricePerPiece?: number; nightSurchargePct?: number; imageUrl?: string; type?: string; variants?: { name: string; quantityInPack?: number; piecesPerPack?: number; sellPrice?: number; priceMultiplier?: number; currentStock?: number; sku?: string; }[]; }
+export interface CreateStockCategoryRequest { name: string; type?: string; icon?: string; hasNightPricing?: boolean; }
+export interface InventoryReport { date: string; summary: { totalItems: number; totalSold: number; totalPurchased: number; totalWasted: number; lowStockCount: number; }; byCategory: Record<string, { count: number; totalStock: number }>; lowStockItems: { id: string; name: string; category: string; currentStock: number; minStock: number }[]; transactions: { id: string; type: string; quantity: number; notes?: string; createdAt: string }[]; }
+export interface AggregatorOrder { id: string; platform: 'swiggy' | 'zomato' | 'other'; externalOrderId: string; customerName: string; items: { name: string; quantity: number; price: number }[]; total: number; status: 'pending' | 'accepted' | 'preparing' | 'ready' | 'picked_up'; createdAt: string; }
+export interface AnalyticsData { totalRevenue: number; totalOrders: number; averageOrderValue: number; topProducts: { name: string; quantity: number; revenue: number }[]; }
+export interface RolePermissions { [role: string]: string[]; }
+export interface OutletSettings { id: string; name: string; address: string; phone: string; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; }
+
+// Utility to fix missing images, consolidate brands, and sync surge prices
+// Utility to fix missing images, consolidate brands, and sync surge prices
+export async function bulkFixItemImages() {
+  const { PRODUCT_DATABASE } = await import('./product_db');
+
+  // 1. Get products, active stock, and recipes
+  const [
+    { data: prods, error: pErr },
+    { data: activeStock, error: sErr },
+    { data: recipes, error: rErr }
+  ] = await Promise.all([
+    supabase.from('products').select('*'),
+    supabase.from('stock_items').select('*').eq('is_active', true),
+    supabase.from('recipes').select('*')
+  ]);
+
+  if (pErr || sErr || rErr) throw (pErr || sErr || rErr);
+
+  const activeStockMap = new Map(activeStock.map(s => [s.id, s]));
+  const deactivations = new Set<string>();
+  const reActivations = new Set<string>();
+  const updates: any[] = [];
+  const groupMap = new Map<string, any[]>();
+
+  for (const p of prods) {
+    const brandData = PRODUCT_DATABASE.find((db: any) => p.name.toLowerCase().includes(db.brand.toLowerCase()));
+
+    if (brandData) {
+      // Find matching variant
+      const variant = (brandData.variants as string[]).find(v => p.name.toLowerCase().includes(v.toLowerCase())) || 'Regular';
+      const groupKey = `${brandData.brand} ${variant}`;
+
+      const list = groupMap.get(groupKey) || [];
+      list.push({ product: p, brandData, variant });
+      groupMap.set(groupKey, list);
+    } else {
+      // Non-cigarette orphan check
+      if (p.is_available) {
+        const productRecipes = recipes.filter(r => r.product_id === p.id);
+        if (productRecipes.length > 0) {
+          const hasInactiveIngredient = productRecipes.some(r => !activeStockMap.has(r.ingredient_id));
+          if (hasInactiveIngredient) deactivations.add(p.id);
+        }
+      }
+    }
+  }
+
+  for (const [key, members] of groupMap.entries()) {
+    // Sort shortest name first to pick the "cleanest" candidate
+    members.sort((a, b) => a.product.name.length - b.product.name.length);
+    const mainMember = members.find(m => !m.product.name.toLowerCase().includes('10')) || members[0];
+    const mainProduct = mainMember.product;
+    const brandData = mainMember.brandData;
+    const variant = mainMember.variant;
+
+    const variations: any[] = [];
+    const mainRecipe = recipes.find(r => r.product_id === mainProduct.id);
+    const linkedStock = mainRecipe ? activeStockMap.get(mainRecipe.ingredient_id) : null;
+
+    // Force normalized name (e.g. "Marlboro Gold")
+    const cleanName = key.trim();
+
+    // Box image from DB
+    const targetImg = (brandData.images as any)?.[variant] || brandData.images?.default;
+
+    for (const m of members) {
+      if (m.product.id === mainProduct.id) continue;
+
+      const p = m.product;
+      const pieces = p.name.includes('10') ? 10 : (p.name.toLowerCase().includes('loose') ? 1 : 20);
+
+      if (pieces > 1) {
+        variations.push({
+          name: p.name.includes('10') ? '10 Pack' : '20 Pack',
+          price: p.price,
+          piecesPerPack: pieces
+        });
+      }
+      if (p.is_available) deactivations.add(p.id);
+    }
+
+    updates.push(supabase.from('products').update({
+      name: cleanName,
+      pack_variations: variations,
+      image_url: targetImg,
+      night_surcharge_rs: linkedStock?.night_surcharge_rs || 0,
+      price_per_piece: linkedStock?.price_per_piece || mainProduct.price_per_piece,
+      is_available: true
+    }).eq('id', mainProduct.id));
+
+    reActivations.add(mainProduct.id);
+  }
+
+  if (updates.length > 0) await Promise.all(updates);
+  if (deactivations.size > 0) await supabase.from('products').update({ is_available: false }).in('id', Array.from(deactivations));
+  if (reActivations.size > 0) await supabase.from('products').update({ is_available: true }).in('id', Array.from(reActivations));
+
+  return { success: true, fixedCount: updates.length, cleanedCount: deactivations.size, recoveredCount: reActivations.size };
+}

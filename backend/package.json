@@ -1,0 +1,47 @@
+{
+  "name": "backend",
+  "version": "2.0.0",
+  "description": "Azure Functions Backend - Enterprise Edition",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node dist/server.js",
+    "dev": "nodemon src/server.ts",
+    "build": "tsc",
+    "generate": "drizzle-kit generate",
+    "migrate": "drizzle-kit push",
+    "seed": "npx ts-node src/scripts/seedUsers.ts",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@azure/functions": "^4.11.0",
+    "@codegenie/serverless-express": "^4.17.1",
+    "@types/bcrypt": "^6.0.0",
+    "azure-function-express": "^1.1.0",
+    "azure-functions-core-tools": "^4.6.0",
+    "bcrypt": "^5.1.1",
+    "cors": "^2.8.6",
+    "dotenv": "^17.2.3",
+    "drizzle-orm": "^0.30.0",
+    "express": "^5.2.1",
+    "multer": "^2.0.2",
+    "pg": "^8.17.2",
+    "pg-connection-string": "^2.10.1",
+    "serverless-http": "^4.0.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3",
+    "zod": "^3.23.0"
+  },
+  "main": "dist/server.js",
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.0.0",
+    "@types/node": "^20.19.30",
+    "@types/pg": "^8.10.0",
+    "drizzle-kit": "^0.21.0",
+    "jest": "^30.2.0",
+    "nodemon": "^3.1.11"
+  }
+}

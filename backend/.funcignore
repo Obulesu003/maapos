@@ -1,0 +1,12 @@
+.git
+.vscode
+local.settings.json
+test
+node_modules
+.env
+.env.*
+backend_build_error.txt
+build_log.txt
+deploy.bat
+deploy_settings.bat
+deploy_fix.bat

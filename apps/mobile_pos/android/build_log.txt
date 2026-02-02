@@ -1,0 +1,154 @@
+> Task :gradle:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :gradle:compileKotlin UP-TO-DATE
+> Task :gradle:compileJava NO-SOURCE
+> Task :gradle:compileGroovy NO-SOURCE
+> Task :gradle:pluginDescriptors UP-TO-DATE
+> Task :gradle:processResources UP-TO-DATE
+> Task :gradle:classes UP-TO-DATE
+> Task :gradle:jar UP-TO-DATE
+> Task :app:DebugMinSdkCheck
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :app:compileFlutterBuildDebug
+lib/main.dart:8:27: Error: Type 'ConsumerWidget' not found.
+class PetpoojaApp extends ConsumerWidget {
+                          ^^^^^^^^^^^^^^
+lib/main.dart:12:3: Error: Type 'Widget' not found.
+  Widget build(BuildContext context, WidgetRef ref) {
+  ^^^^^^
+lib/main.dart:12:16: Error: Type 'BuildContext' not found.
+  Widget build(BuildContext context, WidgetRef ref) {
+               ^^^^^^^^^^^^
+lib/main.dart:12:38: Error: Type 'WidgetRef' not found.
+  Widget build(BuildContext context, WidgetRef ref) {
+                                     ^^^^^^^^^
+lib/main.dart:5:16: Error: Couldn't find constructor 'ProviderScope'.
+  runApp(const ProviderScope(child: PetpoojaApp()));
+               ^^^^^^^^^^^^^
+lib/main.dart:5:3: Error: Method not found: 'runApp'.
+  runApp(const ProviderScope(child: PetpoojaApp()));
+  ^^^^^^
+lib/main.dart:12:16: Error: 'BuildContext' isn't a type.
+  Widget build(BuildContext context, WidgetRef ref) {
+               ^^^^^^^^^^^^
+lib/main.dart:12:38: Error: 'WidgetRef' isn't a type.
+  Widget build(BuildContext context, WidgetRef ref) {
+                                     ^^^^^^^^^
+lib/main.dart:13:12: Error: The method 'MaterialApp' isn't defined for the type 'PetpoojaApp'.
+ - 'PetpoojaApp' is from 'package:mobile_pos/main.dart' ('lib/main.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'MaterialApp'.
+    return MaterialApp(
+           ^^^^^^^^^^^
+lib/main.dart:15:18: Error: The getter 'ThemeMode' isn't defined for the type 'PetpoojaApp'.
+ - 'PetpoojaApp' is from 'package:mobile_pos/main.dart' ('lib/main.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'ThemeMode'.
+      themeMode: ThemeMode.dark,
+                 ^^^^^^^^^
+lib/core/theme/app_theme.dart:58:18: Error: The argument type 'CardTheme' can't be assigned to the parameter type 'CardThemeData?'.
+ - 'CardTheme' is from 'package:flutter/src/material/card_theme.dart' ('/F:/flutter_windows_3.38.7-stable/flutter/packages/flutter/lib/src/material/card_theme.dart').
+ - 'CardThemeData' is from 'package:flutter/src/material/card_theme.dart' ('/F:/flutter_windows_3.38.7-stable/flutter/packages/flutter/lib/src/material/card_theme.dart').
+      cardTheme: CardTheme(
+                 ^
+lib/features/auth/login_screen.dart:20:1: Error: Directives must appear before any declarations.
+Try moving the directive before any declarations.
+import '../../core/services/auth_service.dart';
+^^^^^^
+lib/features/auth/login_screen.dart:165:23: Error: No named parameter with the name 'fullWidth'.
+                      fullWidth: true,
+                      ^^^^^^^^^
+lib/core/widgets/maa_button.dart:12:9: Context: Found this candidate, but the arguments don't match.
+  const MaaButton({
+        ^^^^^^^^^
+lib/features/billing/billing_screen.dart:282:77: Error: Member not found: 'GoogleFonts.mono'.
+                    Text('₹${total.toStringAsFixed(0)}', style: GoogleFonts.mono(color: AppTheme.kSuccess, fontSize: 28, fontWeight: FontWeight.bold)),
+                                                                            ^^^^
+lib/features/billing/billing_screen.dart:260:21: Error: The getter 'loyaltyDiscount' isn't defined for the type 'CartPanel'.
+ - 'CartPanel' is from 'package:mobile_pos/features/billing/billing_screen.dart' ('lib/features/billing/billing_screen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'loyaltyDiscount'.
+                if (loyaltyDiscount > 0) ...[
+                    ^^^^^^^^^^^^^^^
+lib/features/billing/billing_screen.dart:265:32: Error: The getter 'subtotal' isn't defined for the type 'CartPanel'.
+ - 'CartPanel' is from 'package:mobile_pos/features/billing/billing_screen.dart' ('lib/features/billing/billing_screen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'subtotal'.
+                      Text('₹${subtotal.toStringAsFixed(0)}', style: const TextStyle(color: Colors.white70)),
+                               ^^^^^^^^
+lib/features/billing/billing_screen.dart:273:33: Error: The getter 'loyaltyDiscount' isn't defined for the type 'CartPanel'.
+ - 'CartPanel' is from 'package:mobile_pos/features/billing/billing_screen.dart' ('lib/features/billing/billing_screen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'loyaltyDiscount'.
+                      Text('-₹${loyaltyDiscount.toStringAsFixed(0)}', style: const TextStyle(color: Colors.amber)),
+                                ^^^^^^^^^^^^^^^
+lib/features/billing/customer_search_dialog.dart:119:8: Error: Expected ',' before this.
+import 'add_customer_dialog.dart';
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+lib/features/billing/customer_search_dialog.dart:119:34: Error: Expected ']' before this.
+import 'add_customer_dialog.dart';
+                                 ^
+lib/features/billing/customer_search_dialog.dart:119:1: Error: The getter 'import' isn't defined for the type '_CustomerSearchDialogState'.
+ - '_CustomerSearchDialogState' is from 'package:mobile_pos/features/billing/customer_search_dialog.dart' ('lib/features/billing/customer_search_dialog.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'import'.
+import 'add_customer_dialog.dart';
+^^^^^^
+lib/features/billing/customer_search_dialog.dart:119:8: Error: A value of type 'String' can't be assigned to a variable of type 'Widget'.
+ - 'Widget' is from 'package:flutter/src/widgets/framework.dart' ('/F:/flutter_windows_3.38.7-stable/flutter/packages/flutter/lib/src/widgets/framework.dart').
+import 'add_customer_dialog.dart';
+       ^
+lib/core/widgets/cart_item_card.dart:35:34: Error: Member not found: 'GoogleFonts.mono'.
+              style: GoogleFonts.mono(
+                                 ^^^^
+lib/core/widgets/cart_item_card.dart:80:32: Error: Member not found: 'GoogleFonts.mono'.
+            style: GoogleFonts.mono(
+                               ^^^^
+lib/core/providers/sync_provider.dart:69:70: Error: A value of type 'StreamSubscription<ConnectivityResult>' can't be assigned to a variable of type 'StreamSubscription<List<ConnectivityResult>>?'.
+ - 'StreamSubscription' is from 'dart:async'.
+ - 'ConnectivityResult' is from 'package:connectivity_plus_platform_interface/src/enums.dart' ('/C:/Users/boss/AppData/Local/Pub/Cache/hosted/pub.dev/connectivity_plus_platform_interface-1.2.4/lib/src/enums.dart').
+ - 'List' is from 'dart:core'.
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen((dynamic event) {
+                                                                     ^
+lib/core/database/database.g.dart:6:7: Error: Class 'Orders with TableInfo<$OrdersTable, Order>' inherits multiple members named 'tableName' with incompatible signatures.
+Try adding a declaration of 'tableName' to 'Orders with TableInfo<$OrdersTable, Order>'.
+class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
+      ^
+lib/core/database/tables.dart:15:18: Context: This is one of the overridden members.
+  TextColumn get tableName => text().nullable()();
+                 ^^^^^^^^^
+/C:/Users/boss/AppData/Local/Pub/Cache/hosted/pub.dev/drift-2.30.1/lib/src/dsl/table.dart:26:15: Context: This is one of the overridden members.
+  String? get tableName => null;
+              ^^^^^^^^^
+lib/core/database/tables.dart:15:18: Error: The return type of the method 'Orders.tableName' is 'Column<String>', which does not match the return type, 'String?', of the overridden method, 'Table.tableName'.
+ - 'Column' is from 'package:drift/src/dsl/dsl.dart' ('/C:/Users/boss/AppData/Local/Pub/Cache/hosted/pub.dev/drift-2.30.1/lib/src/dsl/dsl.dart').
+Change to a subtype of 'String?'.
+  TextColumn get tableName => text().nullable()();
+                 ^
+/C:/Users/boss/AppData/Local/Pub/Cache/hosted/pub.dev/drift-2.30.1/lib/src/dsl/table.dart:26:15: Context: This is the overridden method ('tableName').
+  String? get tableName => null;
+              ^
+Target kernel_snapshot_program failed: Exception
+
+
+> Task :app:compileFlutterBuildDebug FAILED
+
+[Incubating] Problems report is available at: file:///E:/Code%20and%20Use%20cases/maa/apps/mobile_pos/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileFlutterBuildDebug'.
+> Process 'command 'F:\flutter_windows_3.38.7-stable\flutter\bin\flutter.bat'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 27s
+6 actionable tasks: 2 executed, 4 up-to-date

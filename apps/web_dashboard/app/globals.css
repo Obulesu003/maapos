@@ -1,0 +1,90 @@
+@tailwind base;
+/* Cache bust: 1 */
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Slate-950 */
+  --color-background: #020617;
+  /* Slate-900 */
+  --color-surface: #0f172a;
+  /* Indigo-500 */
+  --color-primary: #6366f1;
+}
+
+body {
+  @apply bg-slate-950 text-white font-sans;
+}
+
+/* Dark theme for all dropdowns */
+select {
+  color-scheme: dark;
+  background-color: #1e293b;
+  /* slate-800 */
+}
+
+select option {
+  background-color: #1e293b;
+  /* slate-800 */
+  color: white;
+}
+
+/* Custom Scrollbar matching Surface */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #334155;
+  /* slate-600 */
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+  /* slate-500 */
+}
+
+/* Glassmorphism Utility */
+.glass-panel {
+  @apply bg-slate-900/80 backdrop-blur-md border border-white/5;
+}
+
+/* Toast Animation */
+@keyframes slide-in {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.animate-slide-in {
+  animation: slide-in 0.3s ease-out;
+}
+
+/* Pulse animation for alerts */
+@keyframes pulse-gentle {
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.7;
+  }
+}
+
+.animate-pulse-gentle {
+  animation: pulse-gentle 2s ease-in-out infinite;
+}

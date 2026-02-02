@@ -1,0 +1,21 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "DefaultEndpointsProtocol=https;AccountName=maapos;AccountKey=mdE7wSnClCNaGatx7ucd23UPohFKSVCPkxaEBaqaV94ZIFZDLUqL2tfBlj/X9PHZtB/uyN/Yz05q+AStr3nAoQ==;EndpointSuffix=core.windows.net",
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "NODE_ENV": "production",
+    "DATABASE_URL": "postgres://maapos:@ccesseR831@maapos.postgres.database.azure.com:5432/maapos_production?sslmode=require",
+    "POSTGRES_HOST": "maapos.postgres.database.azure.com",
+    "POSTGRES_PORT": "5432",
+    "POSTGRES_USER": "maapos",
+    "POSTGRES_PASSWORD": "@ccesseR831",
+    "POSTGRES_DATABASE": "maapos_production",
+    "POSTGRES_SSL": "true",
+    "JWT_SECRET": "4c32c71c540dc8c0ad44d4702ad1eddfd36e2914a1638534aa9af04482c161033b681755ab55a5c20c72a9dae8631f1c76c1fe9950a7812b20625d7df7dcce0b",
+    "JWT_EXPIRY": "7d",
+    "AZURE_STORAGE_CONNECTION_STRING": "DefaultEndpointsProtocol=https;AccountName=maapos;AccountKey=mdE7wSnClCNaGatx7ucd23UPohFKSVCPkxaEBaqaV94ZIFZDLUqL2tfBlj/X9PHZtB/uyN/Yz05q+AStr3nAoQ==;EndpointSuffix=core.windows.net",
+    "AZURE_CONTAINER_IMAGES": "menu-images",
+    "AZURE_CONTAINER_INVOICES": "invoices",
+    "AZURE_CONTAINER_REPORTS": "reports"
+  }
+}
