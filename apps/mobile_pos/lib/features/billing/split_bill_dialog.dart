@@ -100,7 +100,7 @@ class _SplitBillDialogState extends ConsumerState<SplitBillDialog> {
     double perPerson = widget.totalAmount / splitCount;
     // UPI String for Paytm Soundbox
     // REPLACE 'merchant.id@paytm' with your actual Soundbox VPA
-    String upiData = "upi://pay?pa=merchant.id@paytm&pn=MaaRestaurant&am=${perPerson.toStringAsFixed(2)}&tn=BillPayment";
+    String upiData = "upi://pay?pa=paytm.s1zbjqx@pty&pn=MaaRestaurant&am=${perPerson.toStringAsFixed(2)}&tn=BillPayment";
 
     return Container(
       padding: const EdgeInsets.all(24),
