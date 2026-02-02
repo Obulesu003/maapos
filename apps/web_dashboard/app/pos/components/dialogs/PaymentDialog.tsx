@@ -169,14 +169,14 @@ export default function PaymentDialog({ total, onConfirm, onClose }: PaymentDial
               {/* UPI QR Code */}
               <div className="w-48 h-48 mb-2">
                 <QRCode
-                  value={`upi://pay?pa=akl12@ybl&pn=Urban%20Feast&am=${total.toFixed(2)}&cu=INR`}
+                  value={`upi://pay?pa=paytm.s1zbjqx@pty&pn=Urban%20Feast&am=${total.toFixed(2)}&cu=INR`}
                   size={192}
                   viewBox={`0 0 256 256`}
                   style={{ height: "100%", width: "100%" }}
                 />
               </div>
               <p className="text-slate-900 font-bold mt-2 text-lg">₹{total.toFixed(2)}</p>
-              <p className="text-slate-500 text-xs font-mono bg-slate-100 px-2 py-1 rounded">akl12@ybl</p>
+              <p className="text-slate-500 text-xs font-mono bg-slate-100 px-2 py-1 rounded">paytm.s1zbjqx@pty</p>
             </div>
           )}
 
