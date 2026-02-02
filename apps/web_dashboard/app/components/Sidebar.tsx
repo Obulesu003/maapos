@@ -51,19 +51,21 @@ const navItems: NavItem[] = [
 export default function Sidebar() {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [role, setRole] = useState<string | null>(null);
+  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
 
   useEffect(() => {
     const userStr = localStorage.getItem('maa_user');
     if (userStr) {
       try {
-        const user = JSON.parse(userStr);
-        setRole(user.role);
+        const parsedUser = JSON.parse(userStr);
+        setUser(parsedUser);
       } catch (e) {
         console.error('Error parsing user', e);
       }
     }
   }, []);
+
+  const role = user?.role || null;
 
   // Helper function for permission checking
   function checkPermission(userRole: string | null, permission?: string): boolean {
@@ -150,12 +152,15 @@ export default function Sidebar() {
       <div className="p-4 border-t border-slate-800">
         <div className={`flex items-center gap-3 ${isCollapsed ? 'justify-center' : ''}`}>
           <div className="w-9 h-9 bg-slate-800 rounded-full flex items-center justify-center border border-slate-700">
-            <span className="text-indigo-400 font-bold text-sm">U</span>
+            <span className="text-indigo-400 font-bold text-sm">
+              {user?.name?.substring(0, 1).toUpperCase() || 'U'}
+            </span>
           </div>
 
           {!isCollapsed && (
             <div className="flex-1 overflow-hidden">
-              <p className="text-sm font-medium text-white truncate">Current User</p>
+              <p className="text-sm font-medium text-white truncate">{user?.name || 'Guest'}</p>
+              <p className="text-xs text-slate-500 truncate capitalize">{user?.role || 'No Role'}</p>
               <button
                 onClick={() => {
                   localStorage.removeItem('maa_token');
