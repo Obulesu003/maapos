@@ -63,7 +63,7 @@ export default function Sidebar() {
         console.error('Error parsing user', e);
       }
     }
-  }, []);
+  }, [pathname]); // Re-run check on navigation (e.g. login -> dashboard)
 
   const role = user?.role || null;
 

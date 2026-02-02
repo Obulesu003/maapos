@@ -24,6 +24,9 @@ export default function LoginPage() {
       const res = await login(phone, pin, '11111111-1111-1111-1111-111111111111');
 
       if (res.success) {
+        // Force refresh to ensure cookies/auth headers are picked up by Server Components/Middleware immediately
+        router.refresh();
+
         // Redirect based on role
         if (res.user.role === 'waiter' || res.user.role === 'captain') {
           router.push('/pos');
