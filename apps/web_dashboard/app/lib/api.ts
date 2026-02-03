@@ -538,15 +538,6 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
   return { success: true };
 }
 
-export async function saveCustomer(customer: Partial<Customer>) {
-  const { data, error } = await supabase.from('customers').upsert({
-    phone: customer.phone,
-    name: customer.name,
-    outlet_id: customer.outletId
-  }, { onConflict: 'phone' }).select().single();
-  if (error) throw error;
-  return data as unknown as Customer;
-}
 
 // Discounts - Stubbed
 export async function getDiscounts() {
@@ -1495,24 +1486,19 @@ export interface Customer {
 }
 
 export async function getCustomers(query?: string) {
-  let builder = supabase
+  // Fetch latest 100 customers (filtering client-side for robustness)
+  const { data, error } = await supabase
     .from('customers')
     .select('*')
-    .order('last_visit', { ascending: false });
-
-  if (query) {
-    builder = builder.or(`name.ilike.%${query}%,phone.ilike.%${query}%`);
-  }
-
-  const { data, error } = await builder;
+    .order('created_at', { ascending: false })
+    .limit(100);
 
   if (error) {
     console.error('Failed to fetch customers:', error);
     throw error;
   }
 
-  // Map snake_case to camelCase
-  return data.map((c: any) => ({
+  let mappedCustomers = data.map((c: any) => ({
     id: c.id,
     name: c.name || 'Unknown',
     phone: c.phone,
@@ -1521,10 +1507,68 @@ export async function getCustomers(query?: string) {
     totalOrders: c.total_visits || 0,
     totalSpent: parseFloat(c.total_spent || '0'),
     lastOrderDate: c.last_visit,
-    tier: c.tier || 'Bronze'
+    tier: c.tier || 'Bronze',
+    outletId: c.outlet_id
   })) as Customer[];
+
+  // Client-side Filter
+  if (query) {
+    const q = query.toLowerCase();
+    mappedCustomers = mappedCustomers.filter(c =>
+      c.name.toLowerCase().includes(q) ||
+      c.phone.includes(q)
+    );
+  }
+
+  return mappedCustomers;
 }
 
+export async function saveCustomer(customer: Partial<Customer>) {
+  // Try to Upsert
+  const { data, error } = await supabase.from('customers').upsert({
+    phone: customer.phone,
+    name: customer.name,
+    outlet_id: customer.outletId
+  }, { onConflict: 'phone' }).select().single();
+
+  if (error) {
+    // If error is unique constraint violation (duplicate key), fetch existing
+    if (error.code === '23505') {
+      const { data: existing, error: fetchError } = await supabase
+        .from('customers')
+        .select('*')
+        .eq('phone', customer.phone!)
+        .single();
+
+      if (fetchError) throw fetchError;
+
+      // Map and return existing
+      return {
+        id: existing.id,
+        name: existing.name,
+        phone: existing.phone,
+        loyaltyPoints: existing.loyalty_points || 0,
+        totalOrders: existing.total_visits || 0,
+        totalSpent: parseFloat(existing.total_spent || '0'),
+        tier: existing.tier || 'Bronze',
+        outletId: existing.outlet_id
+      } as Customer;
+    }
+    throw error;
+  }
+
+  // Map returned data
+  return {
+    id: data.id,
+    name: data.name,
+    phone: data.phone,
+    loyaltyPoints: data.loyalty_points || 0,
+    totalOrders: data.total_visits || 0,
+    totalSpent: parseFloat(data.total_spent || '0'),
+    tier: data.tier || 'Bronze',
+    outletId: data.outlet_id
+  } as Customer;
+}
 export interface Product {
   id: string;
   name: string;
