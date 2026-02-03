@@ -202,7 +202,7 @@ export default function POSPage() {
     addItemToCartState(product, 1, [], '', explicitUnit);
   }
 
-  function addItemToCartState(product: Product, quantity = 1, selectedModifiers: Modifier[] = [], notes = '', explicitUnit?: 'pack' | 'piece', explicitPrice?: number, explicitUnitName?: string) {
+  function addItemToCartState(product: Product, quantity = 1, selectedModifiers: Modifier[] = [], notes = '', explicitUnit?: 'pack' | 'piece', explicitPrice?: number, explicitUnitName?: string, piecesPerPack?: number) {
     // Determine default sale unit
     let defaultUnit = explicitUnit || 'pack';
     let unitName = explicitUnitName || (defaultUnit === 'pack' ? 'Pack' : 'Piece');
@@ -258,6 +258,7 @@ export default function POSPage() {
         unitPrice,
         saleUnit: defaultUnit as 'pack' | 'piece',
         unitName, // Custom field for consolidated UI
+        piecesPerPack: piecesPerPack || product.piecesPerPack, // Store for inventory logic
         modifiers: selectedModifiers,
         notes
       } as any]);
@@ -682,7 +683,7 @@ export default function POSPage() {
             setSelectedProductForUnit(null);
             // Directly add to cart with chosen price and name
             // (If modifiers are needed for cigarettes in future, we'd call checkModifiers here)
-            addItemToCartState(product, 1, [], '', opt.unit, opt.price, opt.name);
+            addItemToCartState(product, 1, [], '', opt.unit, opt.price, opt.name, opt.pieces);
           }}
           onClose={() => {
             setShowUnitDialog(false);

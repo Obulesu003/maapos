@@ -67,21 +67,42 @@ export default function UnitSelectionDialog({ product, onSelect, onClose }: Unit
                         </button>
                     ))}
 
-                    {/* Piece Option */}
+                    {/* Piece Options (Variant-Aware) */}
                     {product.pricePerPiece && product.pricePerPiece > 0 && (
-                        <button
-                            onClick={() => onSelect({ name: 'Loose / Piece', price: product.pricePerPiece!, unit: 'piece', pieces: 1 })}
-                            className="w-full group relative bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex items-center justify-between hover:bg-emerald-500/20 hover:border-emerald-500 transition-all"
-                        >
-                            <div className="flex items-center gap-3">
-                                <div className="text-xl">🚬</div>
-                                <div className="text-left">
-                                    <span className="block font-bold text-white">Loose</span>
-                                    <span className="text-xs text-slate-400">Single piece</span>
+                        <>
+                            {/* Default Loose */}
+                            <button
+                                onClick={() => onSelect({ name: 'Loose / Piece', price: product.pricePerPiece!, unit: 'piece', pieces: product.piecesPerPack || 20 })}
+                                className="w-full group relative bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex items-center justify-between hover:bg-emerald-500/20 hover:border-emerald-500 transition-all"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className="text-xl">🚬</div>
+                                    <div className="text-left">
+                                        <span className="block font-bold text-white">Loose</span>
+                                        <span className="text-xs text-slate-400">Single piece (standard)</span>
+                                    </div>
                                 </div>
-                            </div>
-                            <span className="font-bold text-white text-lg">₹{product.pricePerPiece}</span>
-                        </button>
+                                <span className="font-bold text-white text-lg">₹{product.pricePerPiece}</span>
+                            </button>
+
+                            {/* Variant Loose (if multiple packs like 10, 20 coexist) */}
+                            {variations.length > 0 && variations.map((v, i) => (
+                                <button
+                                    key={`loose-${i}`}
+                                    onClick={() => onSelect({ name: `Loose (from ${v.name})`, price: product.pricePerPiece!, unit: 'piece', pieces: v.piecesPerPack })}
+                                    className="w-full group relative bg-slate-800 border border-white/5 rounded-2xl p-4 flex items-center justify-between hover:bg-slate-700 transition-all opacity-80"
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <div className="text-sm">🚬</div>
+                                        <div className="text-left">
+                                            <span className="block font-bold text-slate-300 text-sm">Loose ({v.name})</span>
+                                            <span className="text-[10px] text-slate-500">Deduct from {v.name}</span>
+                                        </div>
+                                    </div>
+                                    <span className="font-bold text-slate-400 text-sm">₹{product.pricePerPiece}</span>
+                                </button>
+                            ))}
+                        </>
                     )}
                 </div>
 

@@ -227,7 +227,7 @@ export const stockItems = pgTable('stock_items', {
   description: text('description'),
   unit: varchar('unit', { length: 20 }).notNull().default('pc'), // pc, kg, L, cup
   piecesPerPack: integer('pieces_per_pack').default(1), // 10, 20 for cigarettes
-  currentStock: integer('current_stock').default(0),
+  currentStock: decimal('current_stock', { precision: 10, scale: 3 }).default('0'),
   minStock: integer('min_stock').default(5),
   costPrice: decimal('cost_price', { precision: 10, scale: 2 }).default('0'),
   pricePerPiece: decimal('price_per_piece', { precision: 10, scale: 2 }), // Base price per single piece
@@ -249,7 +249,7 @@ export const stockVariants = pgTable('stock_variants', {
   quantityInPack: integer('quantity_in_pack').default(1), // 10, 20 for cigarettes
   priceMultiplier: decimal('price_multiplier', { precision: 5, scale: 2 }).default('1.00'), // 1.9 for 20pc (discount)
   sellPrice: decimal('sell_price', { precision: 10, scale: 2 }), // Override price (optional)
-  currentStock: integer('current_stock').default(0),
+  currentStock: decimal('current_stock', { precision: 10, scale: 3 }).default('0'),
   sku: varchar('sku', { length: 50 }),
   isActive: boolean('is_active').default(true),
   createdAt: timestamp('created_at').defaultNow(),
