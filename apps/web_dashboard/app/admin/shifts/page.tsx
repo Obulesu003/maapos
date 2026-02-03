@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getActiveShift, openShift, closeShift, Shift } from '../../lib/api';
+import { getActiveShift, getShiftHistory, openShift, closeShift, Shift } from '../../lib/api';
 
 export default function ShiftsPage() {
   const [activeShift, setActiveShift] = useState<Shift | null>(null);
@@ -21,37 +21,15 @@ export default function ShiftsPage() {
       setIsLoading(true);
       const userStr = localStorage.getItem('maa_user');
       const user = userStr ? JSON.parse(userStr) : null;
-      
+
       if (user?.outletId) {
-        const shift = await getActiveShift(user.outletId);
+        const [shift, history] = await Promise.all([
+          getActiveShift(user.outletId),
+          getShiftHistory(user.outletId)
+        ]);
         setActiveShift(shift);
+        setShiftHistory(history);
       }
-      
-      // Mock history for demo
-      setShiftHistory([
-        {
-          id: '1',
-          staffId: '1',
-          staffName: 'John Manager',
-          outletId: '1',
-          openedAt: new Date(Date.now() - 24 * 60 * 60000).toISOString(),
-          closedAt: new Date(Date.now() - 16 * 60 * 60000).toISOString(),
-          openingCash: 5000,
-          closingCash: 12500,
-          status: 'closed'
-        },
-        {
-          id: '2',
-          staffId: '2',
-          staffName: 'Jane Captain',
-          outletId: '1',
-          openedAt: new Date(Date.now() - 48 * 60 * 60000).toISOString(),
-          closedAt: new Date(Date.now() - 40 * 60 * 60000).toISOString(),
-          openingCash: 5000,
-          closingCash: 15200,
-          status: 'closed'
-        },
-      ]);
     } catch (error) {
       console.error('Failed to load shift data:', error);
     } finally {
@@ -63,13 +41,13 @@ export default function ShiftsPage() {
     try {
       const userStr = localStorage.getItem('maa_user');
       const user = userStr ? JSON.parse(userStr) : null;
-      
+
       const shift = await openShift({
         outletId: user?.outletId || '',
         staffId: user?.id || '',
         openingCash: parseFloat(openingCash)
       });
-      
+
       setActiveShift(shift);
       setShowOpenDialog(false);
       setOpeningCash('');
@@ -80,7 +58,7 @@ export default function ShiftsPage() {
 
   async function handleCloseShift() {
     if (!activeShift) return;
-    
+
     try {
       await closeShift(activeShift.id, parseFloat(closingCash));
       setActiveShift(null);

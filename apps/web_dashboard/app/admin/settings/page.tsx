@@ -1,41 +1,59 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-
-interface OutletSettings {
-  name: string;
-  address: string;
-  phone: string;
-  email: string;
-  taxRate: number;
-  currency: string;
-  printerEnabled: boolean;
-  kdsEnabled: boolean;
-  aggregatorEnabled: boolean;
-}
+import { getOutletSettings, updateOutletSettings, OutletSettings } from '../../lib/api';
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<OutletSettings>({
+    id: '', // Added id as it is in the interface
     name: 'Main Outlet',
     address: '123 Restaurant Street, City',
     phone: '9876543210',
-    email: 'outlet@restaurant.com',
+    email: '',
     taxRate: 5,
     currency: 'INR',
     printerEnabled: true,
     kdsEnabled: true,
     aggregatorEnabled: false,
+    timezone: 'Asia/Kolkata', // Default
+    serviceChargeRate: 0 // Default
   });
+
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<'general' | 'pos' | 'integrations'>('general');
 
-  function handleSave() {
+  useEffect(() => {
+    loadSettings();
+  }, []);
+
+  async function loadSettings() {
+    const userStr = localStorage.getItem('maa_user');
+    const user = userStr ? JSON.parse(userStr) : {};
+    const outletId = user.outletId || 'default-outlet-id';
+
+    try {
+      const data = await getOutletSettings(outletId);
+      if (data) setSettings(data);
+    } catch (e) {
+      console.error('Failed to load settings', e);
+    }
+  }
+
+  async function handleSave() {
     setIsSaving(true);
-    // Simulate API call
-    setTimeout(() => {
-      setIsSaving(false);
+    const userStr = localStorage.getItem('maa_user');
+    const user = userStr ? JSON.parse(userStr) : {};
+    const outletId = user.outletId || 'default-outlet-id';
+
+    try {
+      await updateOutletSettings(outletId, settings);
       alert('Settings saved successfully!');
-    }, 1000);
+    } catch (e) {
+      console.error(e);
+      alert('Failed to save settings');
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   const tabs = [
@@ -58,11 +76,10 @@ export default function SettingsPage() {
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all ${
-              activeTab === tab.id
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all ${activeTab === tab.id
                 ? 'bg-indigo-600 text-white'
                 : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-            }`}
+              }`}
           >
             <span>{tab.icon}</span>
             {tab.label}
@@ -75,7 +92,7 @@ export default function SettingsPage() {
         {activeTab === 'general' && (
           <div className="space-y-6">
             <h2 className="text-lg font-bold text-white mb-4">General Settings</h2>
-            
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
                 <label className="block text-sm text-slate-400 mb-1">Outlet Name</label>
@@ -153,7 +170,7 @@ export default function SettingsPage() {
 
             <div className="space-y-4 pt-4 border-t border-slate-800">
               <h3 className="font-medium text-white">Features</h3>
-              
+
               <div className="flex items-center justify-between p-4 bg-slate-800 rounded-lg">
                 <div>
                   <p className="text-white font-medium">Printer Integration</p>
@@ -161,13 +178,11 @@ export default function SettingsPage() {
                 </div>
                 <button
                   onClick={() => setSettings({ ...settings, printerEnabled: !settings.printerEnabled })}
-                  className={`w-12 h-6 rounded-full transition-all ${
-                    settings.printerEnabled ? 'bg-emerald-500' : 'bg-slate-600'
-                  }`}
+                  className={`w-12 h-6 rounded-full transition-all ${settings.printerEnabled ? 'bg-emerald-500' : 'bg-slate-600'
+                    }`}
                 >
-                  <div className={`w-5 h-5 bg-white rounded-full transition-transform ${
-                    settings.printerEnabled ? 'translate-x-6' : 'translate-x-1'
-                  }`}></div>
+                  <div className={`w-5 h-5 bg-white rounded-full transition-transform ${settings.printerEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}></div>
                 </button>
               </div>
 
@@ -178,13 +193,11 @@ export default function SettingsPage() {
                 </div>
                 <button
                   onClick={() => setSettings({ ...settings, kdsEnabled: !settings.kdsEnabled })}
-                  className={`w-12 h-6 rounded-full transition-all ${
-                    settings.kdsEnabled ? 'bg-emerald-500' : 'bg-slate-600'
-                  }`}
+                  className={`w-12 h-6 rounded-full transition-all ${settings.kdsEnabled ? 'bg-emerald-500' : 'bg-slate-600'
+                    }`}
                 >
-                  <div className={`w-5 h-5 bg-white rounded-full transition-transform ${
-                    settings.kdsEnabled ? 'translate-x-6' : 'translate-x-1'
-                  }`}></div>
+                  <div className={`w-5 h-5 bg-white rounded-full transition-transform ${settings.kdsEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}></div>
                 </button>
               </div>
             </div>

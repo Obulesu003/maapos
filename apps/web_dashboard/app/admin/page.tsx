@@ -91,6 +91,13 @@ export default function AdminDashboard() {
       color: 'from-cyan-500 to-sky-600'
     },
     {
+      href: '/admin/stock-reports',
+      label: 'Stock Reports',
+      icon: '📊',
+      desc: 'View detailed sales and restock logs',
+      color: 'from-blue-500 to-indigo-600'
+    },
+    {
       href: '/admin/settings',
       label: 'Settings',
       icon: '⚙️',

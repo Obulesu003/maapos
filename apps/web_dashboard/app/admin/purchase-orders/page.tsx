@@ -11,6 +11,10 @@ export default function PurchaseOrdersPage() {
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Form State
+  const [newPoSupplier, setNewPoSupplier] = useState('');
+  const [newPoItems, setNewPoItems] = useState<{ ingredientId: string; quantity: number; unitCost: number }[]>([]);
+
   useEffect(() => {
     loadData();
   }, []);
@@ -174,33 +178,134 @@ export default function PurchaseOrdersPage() {
       {/* Add PO Modal */}
       {showAddForm && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-900 rounded-2xl w-full max-w-lg border border-slate-800">
+          <div className="bg-slate-900 rounded-2xl w-full max-w-2xl border border-slate-800 flex flex-col max-h-[90vh]">
             <div className="p-4 border-b border-slate-800 flex items-center justify-between">
               <h2 className="text-lg font-bold text-white">Create Purchase Order</h2>
               <button onClick={() => setShowAddForm(false)} className="text-slate-500 hover:text-white">✕</button>
             </div>
-            <div className="p-4 space-y-4">
+
+            <div className="p-4 space-y-4 flex-1 overflow-y-auto">
               <div>
-                <label className="block text-sm text-slate-400 mb-1">Supplier</label>
-                <select className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white">
-                  <option>Fresh Farms</option>
-                  <option>Metro Wholesale</option>
-                  <option>Local Vendor</option>
-                </select>
+                <label className="block text-sm text-slate-400 mb-1">Supplier Name</label>
+                <input
+                  type="text"
+                  value={newPoSupplier}
+                  onChange={(e) => setNewPoSupplier(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+                  placeholder="e.g. Metro Wholesale"
+                />
               </div>
+
               <div>
-                <label className="block text-sm text-slate-400 mb-1">Add Items</label>
-                <p className="text-slate-500 text-center py-4">
-                  Items form coming soon - requires multi-step UI
-                </p>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-sm text-slate-400">Items</label>
+                  <button
+                    onClick={() => setNewPoItems([...newPoItems, { ingredientId: '', quantity: 1, unitCost: 0 }])}
+                    className="text-indigo-400 text-sm hover:text-indigo-300"
+                  >
+                    + Add Item
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {newPoItems.map((item, idx) => (
+                    <div key={idx} className="flex gap-2">
+                      <select
+                        value={item.ingredientId}
+                        onChange={(e) => {
+                          const newItems = [...newPoItems];
+                          newItems[idx].ingredientId = e.target.value;
+                          setNewPoItems(newItems);
+                        }}
+                        className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-white text-sm"
+                      >
+                        <option value="">Select Ingredient</option>
+                        {ingredients.map(ing => (
+                          <option key={ing.id} value={ing.id}>{ing.name} ({ing.unit})</option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        value={item.quantity}
+                        onChange={(e) => {
+                          const newItems = [...newPoItems];
+                          newItems[idx].quantity = parseFloat(e.target.value);
+                          setNewPoItems(newItems);
+                        }}
+                        className="w-20 bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-white text-sm"
+                        placeholder="Qty"
+                      />
+                      <input
+                        type="number"
+                        value={item.unitCost}
+                        onChange={(e) => {
+                          const newItems = [...newPoItems];
+                          newItems[idx].unitCost = parseFloat(e.target.value);
+                          setNewPoItems(newItems);
+                        }}
+                        className="w-24 bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-white text-sm"
+                        placeholder="Cost"
+                      />
+                      <button
+                        onClick={() => {
+                          const newItems = newPoItems.filter((_, i) => i !== idx);
+                          setNewPoItems(newItems);
+                        }}
+                        className="text-red-400 hover:text-red-300 px-2"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                  {newPoItems.length === 0 && (
+                    <div className="text-center py-4 bg-slate-800/50 rounded-lg border border-dashed border-slate-700">
+                      <p className="text-slate-500 text-sm">No items added</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex justify-between items-center pt-2 border-t border-slate-800/50">
+                <span className="text-slate-400">Total Amount:</span>
+                <span className="text-emerald-400 font-bold text-xl">
+                  ₹{newPoItems.reduce((sum, item) => sum + (item.quantity * item.unitCost), 0).toLocaleString()}
+                </span>
               </div>
             </div>
+
             <div className="p-4 border-t border-slate-800 flex gap-2">
-              <button onClick={() => setShowAddForm(false)} className="flex-1 py-2 bg-slate-800 rounded-lg text-white">
+              <button
+                onClick={() => setShowAddForm(false)}
+                className="flex-1 py-2 bg-slate-800 rounded-lg text-white"
+              >
                 Cancel
               </button>
-              <button className="flex-1 py-2 bg-indigo-600 rounded-lg text-white">
-                Create PO
+              <button
+                onClick={async () => {
+                  try {
+                    const userStr = localStorage.getItem('maa_user');
+                    const user = userStr ? JSON.parse(userStr) : {};
+
+                    await createPurchaseOrder({
+                      supplierName: newPoSupplier,
+                      totalAmount: newPoItems.reduce((sum, item) => sum + (item.quantity * item.unitCost), 0),
+                      outletId: user.outletId || 'default',
+                      items: newPoItems
+                    });
+
+                    loadData();
+                    setShowAddForm(false);
+                    setNewPoSupplier('');
+                    setNewPoItems([]);
+                  } catch (e) {
+                    console.error(e);
+                    alert('Failed to create order');
+                  }
+                }}
+                disabled={!newPoSupplier || newPoItems.length === 0}
+                className="flex-1 py-2 bg-indigo-600 rounded-lg text-white disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Create Order
               </button>
             </div>
           </div>

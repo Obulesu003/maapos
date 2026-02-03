@@ -1,30 +1,47 @@
 'use client';
 
-import { useState } from 'react';
-
-// Mock customer data
-const mockCustomers = [
-  { id: 'c1', name: 'Rahul Kumar', phone: '9876543210', tier: 'Gold', points: 450, totalSpent: 12500, visits: 28, lastVisit: '2026-01-25' },
-  { id: 'c2', name: 'Priya Sharma', phone: '9876543211', tier: 'Silver', points: 220, totalSpent: 8200, visits: 15, lastVisit: '2026-01-24' },
-  { id: 'c3', name: 'Amit Patel', phone: '9876543212', tier: 'Bronze', points: 80, totalSpent: 3400, visits: 8, lastVisit: '2026-01-20' },
-  { id: 'c4', name: 'Sneha Gupta', phone: '9876543213', tier: 'Gold', points: 680, totalSpent: 18900, visits: 42, lastVisit: '2026-01-26' },
-  { id: 'c5', name: 'Vikram Singh', phone: '9876543214', tier: 'Bronze', points: 45, totalSpent: 1800, visits: 4, lastVisit: '2026-01-15' },
-];
+import { useState, useEffect } from 'react';
+import { getCustomers, Customer } from '../lib/api';
 
 export default function CRMPage() {
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTier, setSelectedTier] = useState<string>('all');
 
-  const filteredCustomers = mockCustomers.filter(c => {
+  useEffect(() => {
+    async function loadData() {
+      try {
+        setIsLoading(true);
+        const data = await getCustomers();
+        setCustomers(data);
+      } catch (e) {
+        console.error('Failed to load customers', e);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadData();
+  }, []);
+
+  const filteredCustomers = customers.filter(c => {
     const matchesSearch = c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          c.phone.includes(searchQuery);
-    const matchesTier = selectedTier === 'all' || c.tier.toLowerCase() === selectedTier;
+      c.phone.includes(searchQuery);
+    const matchesTier = selectedTier === 'all' || (c.tier && c.tier.toLowerCase() === selectedTier);
     return matchesSearch && matchesTier;
   });
 
-  const totalCustomers = mockCustomers.length;
-  const avgSpent = mockCustomers.reduce((sum, c) => sum + c.totalSpent, 0) / totalCustomers;
-  const totalPoints = mockCustomers.reduce((sum, c) => sum + c.points, 0);
+  const totalCustomers = customers.length;
+  const avgSpent = totalCustomers > 0 ? customers.reduce((sum, c) => sum + (c.totalSpent || 0), 0) / totalCustomers : 0;
+  const totalPoints = customers.reduce((sum, c) => sum + (c.loyaltyPoints || 0), 0);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-900 p-8">
@@ -42,7 +59,7 @@ export default function CRMPage() {
           <SummaryCard title="Total Customers" value={totalCustomers.toString()} icon="👥" />
           <SummaryCard title="Avg Spend" value={`₹${avgSpent.toFixed(0)}`} icon="💰" />
           <SummaryCard title="Points Issued" value={totalPoints.toLocaleString()} icon="⭐" />
-          <SummaryCard title="Gold Members" value={mockCustomers.filter(c => c.tier === 'Gold').length.toString()} icon="🥇" />
+          <SummaryCard title="Gold Members" value={customers.filter(c => c.tier === 'Gold').length.toString()} icon="🥇" />
         </div>
 
         {/* Filters */}
@@ -94,12 +111,12 @@ export default function CRMPage() {
                   </td>
                   <td className="px-6 py-4 text-slate-300">{customer.phone}</td>
                   <td className="px-6 py-4">
-                    <TierBadge tier={customer.tier} />
+                    <TierBadge tier={customer.tier || 'Bronze'} />
                   </td>
-                  <td className="px-6 py-4 text-amber-400 font-semibold">{customer.points}</td>
-                  <td className="px-6 py-4 text-green-400">₹{customer.totalSpent.toLocaleString()}</td>
-                  <td className="px-6 py-4 text-slate-300">{customer.visits}</td>
-                  <td className="px-6 py-4 text-slate-400">{customer.lastVisit}</td>
+                  <td className="px-6 py-4 text-amber-400 font-semibold">{customer.loyaltyPoints}</td>
+                  <td className="px-6 py-4 text-green-400">₹{(customer.totalSpent || 0).toLocaleString()}</td>
+                  <td className="px-6 py-4 text-slate-300">{customer.totalOrders}</td>
+                  <td className="px-6 py-4 text-slate-400">{customer.lastOrderDate ? new Date(customer.lastOrderDate).toLocaleDateString() : '-'}</td>
                   <td className="px-6 py-4">
                     <button className="text-indigo-400 hover:text-indigo-300">View</button>
                   </td>
@@ -107,6 +124,11 @@ export default function CRMPage() {
               ))}
             </tbody>
           </table>
+          {customers.length === 0 && (
+            <div className="p-8 text-center text-slate-400">
+              No customers found. Add a customer via POS first.
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -41,12 +41,36 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
 
     try {
       setIsLoading(true);
-      const customer = await saveCustomer(newCustomer);
+
+      // Get outletId from session
+      let outletId = '';
+      try {
+        const userStr = localStorage.getItem('maa_user');
+        if (userStr) {
+          const user = JSON.parse(userStr);
+          outletId = user.outletId;
+        }
+      } catch (e) {
+        console.error('Error parsing user for outletId', e);
+      }
+
+      if (!outletId) {
+        alert('System Error: You are not logged into a valid Outlet. Please logout and login again.');
+        setIsLoading(false);
+        return;
+      }
+
+      if (!newCustomer.phone) {
+        alert('Phone number is required');
+        setIsLoading(false);
+        return;
+      }
+
+      const customer = await saveCustomer({ ...newCustomer, outletId });
       onSelect(customer);
     } catch (error: any) {
       console.error('Failed to add customer:', error);
-      alert('Failed to save customer. Please check console for details. ' + (error.message || ''));
-    } finally {
+      alert('Failed to save customer: ' + (error.message || 'Unknown error'));
       setIsLoading(false);
     }
   }

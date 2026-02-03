@@ -42,6 +42,7 @@ const navItems: NavItem[] = [
       { href: '/admin/wastage', label: 'Wastage', icon: '🗑️' },
       { href: '/admin/purchase-orders', label: 'Purchase Orders', icon: '📋' },
       { href: '/admin/customers', label: 'Customers', icon: '👤' },
+      { href: '/admin/stock-reports', label: 'Stock Reports', icon: '📊' },
       { href: '/admin/settings', label: 'Settings', icon: '⚙️' },
     ]
   },

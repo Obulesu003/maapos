@@ -541,8 +541,9 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
 export async function saveCustomer(customer: Partial<Customer>) {
   const { data, error } = await supabase.from('customers').upsert({
     phone: customer.phone,
-    name: customer.name
-  }).select().single();
+    name: customer.name,
+    outlet_id: customer.outletId
+  }, { onConflict: 'phone' }).select().single();
   if (error) throw error;
   return data as unknown as Customer;
 }
@@ -554,9 +555,66 @@ export async function getDiscounts() {
 
 // Staff
 export async function getStaff() {
-  const { data, error } = await supabase.from('staff').select('*');
+  const { data, error } = await supabase.from('staff').select('*').order('name');
   if (error) throw error;
-  return data as unknown as Staff[];
+
+  return data.map((s: any) => ({
+    id: s.id,
+    name: s.name,
+    phone: s.phone || '',
+    role: s.role,
+    isActive: s.is_active,
+    outletId: s.outlet_id
+  })) as Staff[];
+}
+
+export async function createStaff(data: { name: string; phone: string; role: string; pin: string; outletId: string }) {
+  const { data: staff, error } = await supabase.from('staff').insert({
+    name: data.name,
+    phone: data.phone,
+    role: data.role,
+    pin: data.pin,
+    outlet_id: data.outletId,
+    is_active: true
+  }).select().single();
+
+  if (error) throw error;
+
+  return {
+    id: staff.id,
+    name: staff.name,
+    phone: staff.phone,
+    role: staff.role,
+    isActive: staff.is_active,
+    outletId: staff.outlet_id
+  } as Staff;
+}
+
+export async function updateStaff(id: string, data: Partial<Staff> & { pin?: string }) {
+  const updatePayload: any = {};
+  if (data.name) updatePayload.name = data.name;
+  if (data.phone) updatePayload.phone = data.phone;
+  if (data.role) updatePayload.role = data.role;
+  if (data.isActive !== undefined) updatePayload.is_active = data.isActive;
+  if (data.pin) updatePayload.pin = data.pin;
+
+  const { data: staff, error } = await supabase
+    .from('staff')
+    .update(updatePayload)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+
+  return {
+    id: staff.id,
+    name: staff.name,
+    phone: staff.phone,
+    role: staff.role,
+    isActive: staff.is_active,
+    outletId: staff.outlet_id
+  } as Staff;
 }
 
 // Shifts - Stubbed
@@ -598,13 +656,39 @@ export async function openShift(data: { staffId: string, outletId: string, openi
 
 export async function closeShift(shiftId: string, cash: number) {
   const { data: shift, error } = await supabase.from('shifts').update({
-    closed_at: new Date().toISOString(),
-    actual_cash: cash,
-    status: 'closed'
+    closing_cash: cash,
+    status: 'closed',
+    closed_at: new Date().toISOString()
   }).eq('id', shiftId).select().single();
 
   if (error) throw error;
   return shift as any;
+}
+
+export async function getShiftHistory(outletId: string) {
+  const { data, error } = await supabase
+    .from('shifts')
+    .select('*, staff(name)')
+    .eq('outlet_id', outletId)
+    .eq('status', 'closed')
+    .order('closed_at', { ascending: false });
+
+  if (error) {
+    console.error('Error fetching shift history:', error);
+    return [];
+  }
+
+  return data.map((s: any) => ({
+    id: s.id,
+    staffId: s.staff_id,
+    staffName: s.staff?.name,
+    outletId: s.outlet_id,
+    openedAt: s.opened_at,
+    closedAt: s.closed_at,
+    openingCash: s.opening_cash,
+    closingCash: s.closing_cash,
+    status: s.status
+  })) as Shift[];
 }
 
 
@@ -644,6 +728,21 @@ export async function getStockItems() {
       isActive: v.is_active
     })) || []
   })) as StockItem[];
+}
+
+export async function getInventoryReport(date?: string) {
+  // We'll call the Express backend for the complex report generation
+  // Since we are moving to Supabase, we might eventually migrate this to an RPC
+  // but for now, the Express backend has the logic.
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071';
+  const response = await fetch(`${baseUrl}/api/inventory/getInventoryReport?date=${date || ''}`, {
+    headers: {
+      'Authorization': `Bearer ${localStorage.getItem('maa_token')}`
+    }
+  });
+
+  if (!response.ok) throw new Error('Failed to fetch inventory report');
+  return await response.json();
 }
 
 export async function createStockItem(data: CreateStockItemRequest) {
@@ -889,7 +988,7 @@ export async function restockItem(data: { stockItemId: string, variantId?: strin
 
   return { success: true };
 }
-export async function getInventoryReport() { return {} as InventoryReport; }
+
 export async function updateStockItem(id: string, data: any) {
   const dbData = {
     name: data.name,
@@ -1391,13 +1490,21 @@ export interface Customer {
   totalOrders: number;
   totalSpent: number;
   lastOrderDate?: string;
+  tier?: string;
+  outletId?: string;
 }
 
-export async function getCustomers() {
-  const { data, error } = await supabase
+export async function getCustomers(query?: string) {
+  let builder = supabase
     .from('customers')
     .select('*')
     .order('last_visit', { ascending: false });
+
+  if (query) {
+    builder = builder.or(`name.ilike.%${query}%,phone.ilike.%${query}%`);
+  }
+
+  const { data, error } = await builder;
 
   if (error) {
     console.error('Failed to fetch customers:', error);
@@ -1413,7 +1520,8 @@ export async function getCustomers() {
     loyaltyPoints: c.loyalty_points || 0,
     totalOrders: c.total_visits || 0,
     totalSpent: parseFloat(c.total_spent || '0'),
-    lastOrderDate: c.last_visit
+    lastOrderDate: c.last_visit,
+    tier: c.tier || 'Bronze'
   })) as Customer[];
 }
 
@@ -1445,9 +1553,32 @@ export interface CreateOrderResponse { success: boolean; orderId: string; orderN
 export interface Order { id: string; orderNumber: number; tableId?: string; customerId?: string; orderType: string; status: string; items: OrderItem[]; subtotal: number; tax: number; discount: number; total: number; createdAt: string; }
 export interface KdsOrder { id: string; orderNumber: number; tableNumber?: string; items: KdsOrderItem[]; createdAt: string; priority: 'normal' | 'rush'; }
 export interface KdsOrderItem { id: string; productName: string; quantity: number; modifiers?: string[]; notes?: string; station: string; status: 'pending' | 'preparing' | 'ready'; }
-export interface Customer { id: string; name: string; phone: string; email?: string; loyaltyPoints: number; totalOrders: number; totalSpent: number; }
 export interface Discount { id: string; name: string; type: 'percentage' | 'fixed'; value: number; isActive: boolean; }
 export interface Staff { id: string; name: string; phone: string; role: string; isActive: boolean; outletId: string; }
+
+export interface InventoryTransaction {
+  id: string;
+  type: 'sale' | 'purchase' | 'wastage' | 'adjustment';
+  quantity: number;
+  notes?: string;
+  createdAt: string;
+  itemName?: string;
+}
+
+export interface InventoryReport {
+  date: string;
+  summary: {
+    totalItems: number;
+    totalSold: number;
+    totalPurchased: number;
+    totalWasted: number;
+    lowStockCount: number;
+  };
+  byCategory: Record<string, { count: number; totalStock: number }>;
+  lowStockItems: any[];
+  transactions: InventoryTransaction[];
+}
+
 export interface Shift { id: string; staffId: string; staffName: string; outletId: string; openedAt: string; closedAt?: string; openingCash: number; closingCash?: number; status: 'open' | 'closed'; }
 export interface Ingredient { id: string; name: string; category: string; unit: string; currentStock: number; minStock: number; costPerUnit: number; }
 export interface WastageLog { id: string; stockItemId: string; itemName: string; quantity: number; reason: string; date: string; unit?: string; staffName?: string; }
@@ -1456,11 +1587,11 @@ export interface StockVariant { id: string; stockItemId: string; name: string; q
 export interface StockItem { id: string; outletId: string; category: string; name: string; sku?: string; description?: string; unit: string; piecesPerPack?: number; currentStock: number; minStock: number; costPrice: number; pricePerPiece?: number; sellPrice: number; nightSurchargePct: number; imageUrl?: string; isActive: boolean; variants: StockVariant[]; totalStock: number; status: 'ok' | 'low' | 'critical'; }
 export interface CreateStockItemRequest { category: string; name: string; sku?: string; description?: string; unit?: string; piecesPerPack?: number; currentStock?: number; minStock?: number; costPrice?: number; sellPrice: number; pricePerPiece?: number; nightSurchargePct?: number; imageUrl?: string; type?: string; variants?: { name: string; quantityInPack?: number; piecesPerPack?: number; sellPrice?: number; priceMultiplier?: number; currentStock?: number; sku?: string; }[]; }
 export interface CreateStockCategoryRequest { name: string; type?: string; icon?: string; hasNightPricing?: boolean; }
-export interface InventoryReport { date: string; summary: { totalItems: number; totalSold: number; totalPurchased: number; totalWasted: number; lowStockCount: number; }; byCategory: Record<string, { count: number; totalStock: number }>; lowStockItems: { id: string; name: string; category: string; currentStock: number; minStock: number }[]; transactions: { id: string; type: string; quantity: number; notes?: string; createdAt: string }[]; }
+
 export interface AggregatorOrder { id: string; platform: 'swiggy' | 'zomato' | 'other'; externalOrderId: string; customerName: string; items: { name: string; quantity: number; price: number }[]; total: number; status: 'pending' | 'accepted' | 'preparing' | 'ready' | 'picked_up'; createdAt: string; }
 export interface AnalyticsData { totalRevenue: number; grossSales?: number; netSales?: number; totalTax?: number; totalDiscount?: number; totalOrders: number; averageOrderValue: number; topProducts: { name: string; quantity: number; revenue: number }[]; }
 export interface RolePermissions { [role: string]: string[]; }
-export interface OutletSettings { id: string; name: string; address: string; phone: string; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; }
+export interface OutletSettings { id: string; name: string; address: string; phone: string; email: string; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; printerEnabled: boolean; kdsEnabled: boolean; aggregatorEnabled: boolean; }
 
 // Utility to fix missing images, consolidate brands, and sync surge prices
 // Utility to fix missing images, consolidate brands, and sync surge prices

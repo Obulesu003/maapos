@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getStaff, Staff } from '../../lib/api';
+import { getStaff, createStaff, updateStaff, Staff } from '../../lib/api';
 
 export default function StaffManagerPage() {
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -22,20 +22,67 @@ export default function StaffManagerPage() {
       setStaff(data);
     } catch (error) {
       console.error('Failed to load staff:', error);
-      // Mock data
-      setStaff([
-        { id: '1', name: 'John Manager', phone: '9876543210', role: 'manager', isActive: true, outletId: '1' },
-        { id: '2', name: 'Jane Captain', phone: '9876543211', role: 'captain', isActive: true, outletId: '1' },
-        { id: '3', name: 'Mike Waiter', phone: '9876543212', role: 'waiter', isActive: true, outletId: '1' },
-        { id: '4', name: 'Sarah Waiter', phone: '9876543213', role: 'waiter', isActive: false, outletId: '1' },
-      ]);
     } finally {
       setIsLoading(false);
     }
   }
 
+  async function handleSaveStaff(e: React.FormEvent) {
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    const formData = new FormData(form);
+
+    // Manual extraction since we need specific types
+    const name = formData.get('name') as string;
+    const phone = formData.get('phone') as string;
+    const role = formData.get('role') as string;
+    const pin = formData.get('pin') as string;
+
+    // Get current user outlet ID (fallback to first found or local storage)
+    const userStr = localStorage.getItem('maa_user');
+    const user = userStr ? JSON.parse(userStr) : {};
+    const outletId = user.outletId || 'default-outlet-id';
+
+    try {
+      if (editingStaff) {
+        await updateStaff(editingStaff.id, {
+          name,
+          phone,
+          role,
+          // Only update PIN if provided
+          ...(pin ? { pin } : {})
+        });
+      } else {
+        if (!pin) {
+          alert('PIN is required for new staff');
+          return;
+        }
+        await createStaff({ name, phone, role, pin, outletId });
+      }
+
+      // Refresh list
+      await loadStaff();
+      setShowAddForm(false);
+      setEditingStaff(null);
+    } catch (error) {
+      console.error('Failed to save staff:', error);
+      alert('Failed to save staff');
+    }
+  }
+
+  async function toggleStaffStatus(member: Staff) {
+    if (!confirm(`Are you sure you want to ${member.isActive ? 'deactivate' : 'activate'} ${member.name}?`)) return;
+    try {
+      await updateStaff(member.id, { isActive: !member.isActive });
+      loadStaff();
+    } catch (e) {
+      console.error(e);
+      alert('Failed to update status');
+    }
+  }
+
   const filteredStaff = staff.filter(s => {
-    const matchesSearch = !searchQuery || 
+    const matchesSearch = !searchQuery ||
       s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       s.phone.includes(searchQuery);
     const matchesRole = !selectedRole || s.role === selectedRole;
@@ -106,9 +153,8 @@ export default function StaffManagerPage() {
         {filteredStaff.map(member => (
           <div
             key={member.id}
-            className={`bg-slate-900 rounded-xl border p-4 ${
-              member.isActive ? 'border-slate-800' : 'border-slate-800/50 opacity-60'
-            }`}
+            className={`bg-slate-900 rounded-xl border p-4 ${member.isActive ? 'border-slate-800' : 'border-slate-800/50 opacity-60'
+              }`}
           >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
@@ -139,9 +185,10 @@ export default function StaffManagerPage() {
                   Edit
                 </button>
                 <button
-                  className="px-3 py-1 bg-slate-800 rounded text-white text-sm hover:bg-slate-700"
+                  onClick={() => toggleStaffStatus(member)}
+                  className={`px-3 py-1 rounded text-white text-sm ${member.isActive ? 'bg-red-900/50 text-red-200 hover:bg-red-900' : 'bg-emerald-900/50 text-emerald-200 hover:bg-emerald-900'}`}
                 >
-                  Reset PIN
+                  {member.isActive ? 'Deactivate' : 'Activate'}
                 </button>
               </div>
             </div>
@@ -152,39 +199,45 @@ export default function StaffManagerPage() {
       {/* Add/Edit Modal */}
       {(showAddForm || editingStaff) && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-900 rounded-2xl w-full max-w-md border border-slate-800">
+          <form onSubmit={handleSaveStaff} className="flex flex-col h-full">
             <div className="p-4 border-b border-slate-800 flex items-center justify-between">
               <h2 className="text-lg font-bold text-white">
                 {editingStaff ? 'Edit Staff' : 'Add New Staff'}
               </h2>
               <button
+                type="button"
                 onClick={() => { setShowAddForm(false); setEditingStaff(null); }}
                 className="text-slate-500 hover:text-white"
               >
                 ✕
               </button>
             </div>
-            <div className="p-4 space-y-4">
+            <div className="p-4 space-y-4 flex-1 overflow-y-auto">
               <div>
                 <label className="block text-sm text-slate-400 mb-1">Name</label>
                 <input
+                  name="name"
                   type="text"
                   defaultValue={editingStaff?.name}
+                  required
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
                 />
               </div>
               <div>
                 <label className="block text-sm text-slate-400 mb-1">Phone</label>
                 <input
+                  name="phone"
                   type="tel"
                   defaultValue={editingStaff?.phone}
+                  required
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
                 />
               </div>
               <div>
                 <label className="block text-sm text-slate-400 mb-1">Role</label>
                 <select
-                  defaultValue={editingStaff?.role}
+                  name="role"
+                  defaultValue={editingStaff?.role || 'waiter'}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
                 >
                   {roles.map(role => (
@@ -192,32 +245,38 @@ export default function StaffManagerPage() {
                   ))}
                 </select>
               </div>
-              {!editingStaff && (
-                <div>
-                  <label className="block text-sm text-slate-400 mb-1">Initial PIN</label>
-                  <input
-                    type="password"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
-                    placeholder="4-digit PIN"
-                    maxLength={4}
-                  />
-                </div>
-              )}
+              <div>
+                <label className="block text-sm text-slate-400 mb-1">
+                  {editingStaff ? 'New PIN (Leave blank to keep current)' : 'Initial PIN'}
+                </label>
+                <input
+                  name="pin"
+                  type="password"
+                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+                  placeholder="4-digit PIN"
+                  maxLength={4}
+                  pattern="\d{4}"
+                  title="PIN should be a 4 digit number"
+                  required={!editingStaff}
+                />
+              </div>
             </div>
             <div className="p-4 border-t border-slate-800 flex gap-2">
               <button
+                type="button"
                 onClick={() => { setShowAddForm(false); setEditingStaff(null); }}
                 className="flex-1 py-2 bg-slate-800 rounded-lg text-white"
               >
                 Cancel
               </button>
               <button
+                type="submit"
                 className="flex-1 py-2 bg-indigo-600 rounded-lg text-white"
               >
                 {editingStaff ? 'Save Changes' : 'Add Staff'}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>
