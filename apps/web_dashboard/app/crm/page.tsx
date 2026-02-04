@@ -1,13 +1,16 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { getCustomers, Customer } from '../lib/api';
 
 export default function CRMPage() {
+  const router = useRouter();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTier, setSelectedTier] = useState<string>('all');
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
 
   useEffect(() => {
     async function loadData() {
@@ -118,7 +121,12 @@ export default function CRMPage() {
                   <td className="px-6 py-4 text-slate-300">{customer.totalOrders}</td>
                   <td className="px-6 py-4 text-slate-400">{customer.lastOrderDate ? new Date(customer.lastOrderDate).toLocaleDateString() : '-'}</td>
                   <td className="px-6 py-4">
-                    <button className="text-indigo-400 hover:text-indigo-300">View</button>
+                    <button
+                      onClick={() => router.push(`/crm/customers/${customer.id}`)}
+                      className="text-indigo-400 hover:text-indigo-300"
+                    >
+                      View
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -131,6 +139,62 @@ export default function CRMPage() {
           )}
         </div>
       </div>
+
+      {/* Customer Details Modal */}
+      {selectedCustomer && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-2xl w-full max-w-md border border-slate-700 shadow-2xl">
+            <div className="p-4 border-b border-slate-700 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-white">Customer Details</h2>
+              <button onClick={() => setSelectedCustomer(null)} className="text-slate-400 hover:text-white text-xl">✕</button>
+            </div>
+            <div className="p-6">
+              <div className="flex items-center gap-4 mb-6">
+                <div className="w-16 h-16 rounded-full bg-slate-700 flex items-center justify-center">
+                  <span className="text-2xl font-bold text-indigo-400">
+                    {selectedCustomer.name.charAt(0).toUpperCase()}
+                  </span>
+                </div>
+                <div>
+                  <p className="text-xl font-bold text-white">{selectedCustomer.name}</p>
+                  <p className="text-slate-400">{selectedCustomer.phone}</p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex justify-between p-3 bg-slate-700/50 rounded-lg">
+                  <span className="text-slate-400">Tier</span>
+                  <TierBadge tier={selectedCustomer.tier || 'Bronze'} />
+                </div>
+                <div className="flex justify-between p-3 bg-slate-700/50 rounded-lg">
+                  <span className="text-slate-400">Loyalty Points</span>
+                  <span className="text-amber-400 font-bold">{selectedCustomer.loyaltyPoints} pts</span>
+                </div>
+                <div className="flex justify-between p-3 bg-slate-700/50 rounded-lg">
+                  <span className="text-slate-400">Total Spent</span>
+                  <span className="text-green-400 font-bold">₹{(selectedCustomer.totalSpent || 0).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between p-3 bg-slate-700/50 rounded-lg">
+                  <span className="text-slate-400">Total Visits</span>
+                  <span className="text-white">{(selectedCustomer as any).visitCount || selectedCustomer.totalOrders || 0}</span>
+                </div>
+                <div className="flex justify-between p-3 bg-slate-700/50 rounded-lg">
+                  <span className="text-slate-400">Last Visit</span>
+                  <span className="text-slate-300">{selectedCustomer.lastOrderDate ? new Date(selectedCustomer.lastOrderDate).toLocaleDateString() : '-'}</span>
+                </div>
+              </div>
+            </div>
+            <div className="p-4 border-t border-slate-700">
+              <button
+                onClick={() => setSelectedCustomer(null)}
+                className="w-full py-2.5 bg-slate-700 rounded-lg text-white hover:bg-slate-600 transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

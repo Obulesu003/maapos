@@ -1,6 +1,7 @@
 'use client';
 
 import { CartItem } from '../page';
+import { Moon } from 'lucide-react';
 
 interface CartProps {
   items: CartItem[];
@@ -8,6 +9,7 @@ interface CartProps {
   onRemove: (itemId: string) => void;
   onToggleUnit: (itemId: string) => void;
   subtotal: number;
+  nightSurge: number;
   discountAmount: number;
   tax: number;
   total: number;
@@ -19,6 +21,7 @@ export default function Cart({
   onRemove,
   onToggleUnit,
   subtotal,
+  nightSurge,
   discountAmount,
   tax,
   total
@@ -66,6 +69,16 @@ export default function Cart({
             <span>Subtotal</span>
             <span>₹{subtotal.toFixed(2)}</span>
           </div>
+
+          {nightSurge > 0 && (
+            <div className="flex justify-between text-purple-400 text-xs font-medium">
+              <span className="flex items-center gap-1.5">
+                <Moon className="w-3 h-3" />
+                Night Surge (20%)
+              </span>
+              <span>+₹{nightSurge.toFixed(2)}</span>
+            </div>
+          )}
 
           {discountAmount > 0 && (
             <div className="flex justify-between text-emerald-400 text-xs font-medium">

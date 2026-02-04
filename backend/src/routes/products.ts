@@ -193,10 +193,30 @@ router.delete('/deleteCategory/:id', authenticate(['manager', 'admin']), async (
     try {
         const outletId = req.user?.outletId;
         const categoryId = req.params.id as string;
+        const forceDelete = req.query.force === 'true';
 
-        // Optional: Check if products exist in this category first?
-        // For now, let's allow deletion, but maybe warn frontend.
-        // Or we can just delete.
+        // Check if products exist in this category
+        const productsInCategory = await db
+            .select({ id: products.id })
+            .from(products)
+            .where(and(eq(products.categoryId, categoryId), eq(products.outletId, outletId!)))
+            .limit(1);
+
+        if (productsInCategory.length > 0 && !forceDelete) {
+            return res.status(400).json({
+                error: 'Category has products',
+                message: 'Cannot delete category with existing products. Move or delete products first, or use force=true to set their category to null.',
+                hasProducts: true
+            });
+        }
+
+        // If force delete, unlink products from this category (set categoryId to null)
+        if (forceDelete && productsInCategory.length > 0) {
+            await db
+                .update(products)
+                .set({ categoryId: null })
+                .where(and(eq(products.categoryId, categoryId), eq(products.outletId, outletId!)));
+        }
 
         const [deleted] = await db
             .delete(categories)
@@ -210,7 +230,7 @@ router.delete('/deleteCategory/:id', authenticate(['manager', 'admin']), async (
         res.json({ success: true, message: 'Category deleted' });
     } catch (error: any) {
         console.error('[deleteCategory] Error:', error);
-        res.status(500).json({ error: 'Failed to delete category' });
+        res.status(500).json({ error: 'Failed to delete category', details: error.message });
     }
 });
 

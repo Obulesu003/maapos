@@ -18,11 +18,20 @@ export default function ModifierDialog({ product, onConfirm, onClose }: Modifier
   const requiredModifiers = modifiers.filter(m => m.isRequired);
   const optionalModifiers = modifiers.filter(m => !m.isRequired);
 
-  function toggleModifier(modifier: Modifier) {
-    if (selectedModifiers.find(m => m.id === modifier.id)) {
-      setSelectedModifiers(selectedModifiers.filter(m => m.id !== modifier.id));
+  // Toggle modifier - for required modifiers, it acts like radio buttons (single selection)
+  function toggleModifier(modifier: Modifier, isRequired: boolean) {
+    if (isRequired) {
+      // For required modifiers: radio button behavior (only one can be selected)
+      // Remove any other required modifiers and add this one
+      const otherSelected = selectedModifiers.filter(m => !requiredModifiers.find(rm => rm.id === m.id));
+      setSelectedModifiers([...otherSelected, modifier]);
     } else {
-      setSelectedModifiers([...selectedModifiers, modifier]);
+      // For optional modifiers: checkbox behavior (toggle)
+      if (selectedModifiers.find(m => m.id === modifier.id)) {
+        setSelectedModifiers(selectedModifiers.filter(m => m.id !== modifier.id));
+      } else {
+        setSelectedModifiers([...selectedModifiers, modifier]);
+      }
     }
   }
 
@@ -36,14 +45,16 @@ export default function ModifierDialog({ product, onConfirm, onClose }: Modifier
   }
 
   function handleConfirm() {
-    // Check if all required modifiers are selected
-    const missingRequired = requiredModifiers.filter(
-      rm => !selectedModifiers.some(sm => sm.id === rm.id)
-    );
-    
-    if (missingRequired.length > 0) {
-      alert(`Please select: ${missingRequired.map(m => m.name).join(', ')}`);
-      return;
+    // Check if at least one required modifier is selected (if there are any required options)
+    if (requiredModifiers.length > 0) {
+      const hasRequiredSelection = selectedModifiers.some(sm =>
+        requiredModifiers.some(rm => rm.id === sm.id)
+      );
+
+      if (!hasRequiredSelection) {
+        alert('Please select one of the required options');
+        return;
+      }
     }
 
     onConfirm(product, quantity, selectedModifiers, notes);
@@ -95,12 +106,11 @@ export default function ModifierDialog({ product, onConfirm, onClose }: Modifier
                 {requiredModifiers.map(modifier => (
                   <button
                     key={modifier.id}
-                    onClick={() => toggleModifier(modifier)}
-                    className={`w-full p-3 rounded-lg border flex items-center justify-between transition-all ${
-                      isModifierSelected(modifier)
-                        ? 'bg-indigo-600/20 border-indigo-500 text-white'
-                        : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600'
-                    }`}
+                    onClick={() => toggleModifier(modifier, true)}
+                    className={`w-full p-3 rounded-lg border flex items-center justify-between transition-all ${isModifierSelected(modifier)
+                      ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                      : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600'
+                      }`}
                   >
                     <span>{modifier.name}</span>
                     <span className="text-sm">
@@ -120,19 +130,17 @@ export default function ModifierDialog({ product, onConfirm, onClose }: Modifier
                 {optionalModifiers.map(modifier => (
                   <button
                     key={modifier.id}
-                    onClick={() => toggleModifier(modifier)}
-                    className={`w-full p-3 rounded-lg border flex items-center justify-between transition-all ${
-                      isModifierSelected(modifier)
-                        ? 'bg-emerald-600/20 border-emerald-500 text-white'
-                        : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600'
-                    }`}
+                    onClick={() => toggleModifier(modifier, false)}
+                    className={`w-full p-3 rounded-lg border flex items-center justify-between transition-all ${isModifierSelected(modifier)
+                      ? 'bg-emerald-600/20 border-emerald-500 text-white'
+                      : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600'
+                      }`}
                   >
                     <div className="flex items-center gap-2">
-                      <span className={`w-5 h-5 rounded border flex items-center justify-center ${
-                        isModifierSelected(modifier)
-                          ? 'bg-emerald-500 border-emerald-500'
-                          : 'border-slate-600'
-                      }`}>
+                      <span className={`w-5 h-5 rounded border flex items-center justify-center ${isModifierSelected(modifier)
+                        ? 'bg-emerald-500 border-emerald-500'
+                        : 'border-slate-600'
+                        }`}>
                         {isModifierSelected(modifier) && <span className="text-white text-sm">✓</span>}
                       </span>
                       <span>{modifier.name}</span>

@@ -1,10 +1,12 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { getCustomers, Customer } from '../../lib/api';
 import { calculateCustomerMetrics } from './analyticsHelper';
 
 export default function CustomersPage() {
+  const router = useRouter();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -163,7 +165,7 @@ export default function CustomersPage() {
                 </td>
                 <td className="p-4">
                   <button
-                    onClick={() => setSelectedCustomer(customer)}
+                    onClick={() => router.push(`/crm/customers/${customer.id}`)}
                     className="px-3 py-1 bg-slate-800 rounded text-white text-sm hover:bg-slate-700"
                   >
                     View Details

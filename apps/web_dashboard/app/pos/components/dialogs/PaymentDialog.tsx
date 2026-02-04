@@ -37,7 +37,7 @@ export default function PaymentDialog({ total, onConfirm, onClose }: PaymentDial
   async function handleConfirm() {
     if (!selectedMethod) return;
 
-    // Validations
+    // Cash validation
     if (selectedMethod === 'cash' && (!cashReceived || parseFloat(cashReceived) < total)) {
       alert('Insufficient cash received');
       return;
@@ -49,15 +49,12 @@ export default function PaymentDialog({ total, onConfirm, onClose }: PaymentDial
       return;
     }
 
-    // Cash or UPI Manual Confirm
-    if (selectedMethod === 'upi' || selectedMethod === 'cash') {
-      // Proceed to manual confirmation below
-    }
-
-    // Cash processing
+    // Process payment
     setIsProcessing(true);
-    await new Promise(resolve => setTimeout(resolve, 800));
-    onConfirm(selectedMethod, parseFloat(cashReceived) || undefined);
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    console.log('[PaymentDialog] Confirming payment:', selectedMethod);
+    onConfirm(selectedMethod, selectedMethod === 'cash' ? parseFloat(cashReceived) : undefined);
   }
 
   function handlePaymentSuccess(paymentId: string) {

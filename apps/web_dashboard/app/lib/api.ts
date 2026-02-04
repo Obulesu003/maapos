@@ -389,8 +389,23 @@ export async function updateCategory(id: string, data: { name?: string; sortOrde
 }
 
 export async function deleteCategory(id: string) {
+  // First, unlink all products from this category (set their category_id to null)
+  const { error: unlinkError } = await supabase
+    .from('products')
+    .update({ category_id: null })
+    .eq('category_id', id);
+
+  if (unlinkError) {
+    console.warn('[deleteCategory] Warning: Could not unlink products:', unlinkError);
+    // Continue anyway, the FK constraint should handle this with ON DELETE SET NULL
+  }
+
+  // Now delete the category
   const { error } = await supabase.from('categories').delete().eq('id', id);
-  if (error) throw error;
+  if (error) {
+    console.error('[deleteCategory] Error:', error);
+    throw new Error(error.message || 'Failed to delete category');
+  }
   return { success: true };
 }
 
@@ -465,12 +480,12 @@ export async function updateTableStatus(tableId: string, status: TableStatus) {
 // Orders (RPC)
 // ==========================================
 export async function createOrder(order: CreateOrderRequest) {
-  // Map request to RPC params
+  // Map request to RPC params - order must match function signature
   const rpcParams = {
     p_outlet_id: order.outletId,
     p_table_id: order.tableId || null,
     p_staff_id: order.staffId,
-    p_customer_id: order.customerId || null, // Pass Customer ID to backend
+    p_customer_id: order.customerId || null,
     p_order_type: order.orderType,
     p_subtotal: order.subtotal || 0,
     p_tax: order.tax || 0,

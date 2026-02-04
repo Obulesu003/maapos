@@ -93,8 +93,8 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
           <>
             {/* Search Input */}
             <div className="p-4 space-y-3">
-              <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+              <div className="relative z-10">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">🔍</span>
                 <input
                   type="text"
                   placeholder="Search by name or phone..."

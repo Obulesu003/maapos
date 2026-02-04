@@ -1,5 +1,6 @@
 -- ============================================
--- Update RPC to support Customer ID
+-- Update RPC to support Customer Loyalty Updates
+-- Adds: Points, Total Spent, Visit Count
 -- ============================================
 
 CREATE OR REPLACE FUNCTION create_order_with_inventory(
@@ -12,7 +13,7 @@ CREATE OR REPLACE FUNCTION create_order_with_inventory(
     p_total DECIMAL,
     p_payment_method TEXT,
     p_items JSONB,
-    p_customer_id UUID DEFAULT NULL -- Added parameter
+    p_customer_id UUID DEFAULT NULL
 ) RETURNS UUID AS $$
 DECLARE
     v_order_id UUID;
@@ -20,6 +21,7 @@ DECLARE
     v_recipe RECORD;
     v_deduction DECIMAL(10,3);
     v_stock_pieces_per_pack INT;
+    v_loyalty_points INT;
 BEGIN
     -- 1. Create Order (Now including customer_id)
     INSERT INTO orders (outlet_id, table_id, staff_id, customer_id, order_type, subtotal, tax_amount, total_amount, payment_method, payment_status, status)
@@ -66,6 +68,25 @@ BEGIN
         UPDATE tables SET status = 'vacant', current_order_id = NULL WHERE id = p_table_id;
     END IF;
 
+    -- 5. Update Customer Loyalty Data (NEW!)
+    IF p_customer_id IS NOT NULL THEN
+        -- Calculate loyalty points (1 point per ₹10 spent)
+        v_loyalty_points := FLOOR(p_total / 10);
+        
+        UPDATE customers 
+        SET 
+            total_spent = COALESCE(total_spent, 0) + p_total,
+            loyalty_points = COALESCE(loyalty_points, 0) + v_loyalty_points,
+            visit_count = COALESCE(visit_count, 0) + 1,
+            last_visit = NOW(),
+            updated_at = NOW()
+        WHERE id = p_customer_id;
+    END IF;
+
     RETURN v_order_id;
 END;
 $$ LANGUAGE plpgsql;
+
+-- Add visit_count and last_visit columns if they don't exist
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS visit_count INT DEFAULT 0;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS last_visit TIMESTAMP WITH TIME ZONE;

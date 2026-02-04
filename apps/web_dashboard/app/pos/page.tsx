@@ -15,9 +15,11 @@ import UnitSelectionDialog from './components/dialogs/UnitSelectionDialog';
 
 export interface CartItem extends OrderItem {
   id: string;
+  categoryName?: string; // For night surge eligibility check
 }
 
 import { useRouter } from 'next/navigation';
+import { Store, Utensils, ShoppingBag, Armchair, User, UserPlus, LogOut, X, Moon, Search, Loader2 } from 'lucide-react';
 
 // Night pricing badge component - shows when surcharge is active
 function NightPricingBadge() {
@@ -38,10 +40,9 @@ function NightPricingBadge() {
 
   return (
     <div className="flex items-center gap-2 bg-purple-500/20 border border-purple-500/50 rounded-lg px-3 py-2 animate-pulse">
-      <span className="text-xl">🌙</span>
+      <Moon className="w-5 h-5 text-purple-400" />
       <div>
-        <span className="text-purple-400 font-medium text-sm">Night Rate Active</span>
-        <span className="text-purple-300 text-xs block">12AM - 6AM surcharge</span>
+        <span className="text-purple-400 font-medium text-sm hidden sm:inline">Night Rate</span>
       </div>
     </div>
   );
@@ -244,11 +245,8 @@ export default function POSPage() {
       // Add modifier prices
       selectedModifiers.forEach(m => unitPrice += m.price);
 
-      // NIGHT SURCHARGE LOGIC
-      if (isNightTime && product.nightSurcharge) {
-        unitPrice += product.nightSurcharge;
-        notes = notes ? `${notes}, Night (+₹${product.nightSurcharge})` : `Night Surcharge (+₹${product.nightSurcharge})`;
-      }
+      // Get category name for night surge eligibility check
+      const categoryName = categories.find(c => c.id === product.categoryId)?.name;
 
       setCart([...cart, {
         id: crypto.randomUUID(),
@@ -260,7 +258,8 @@ export default function POSPage() {
         unitName, // Custom field for consolidated UI
         piecesPerPack: piecesPerPack || product.piecesPerPack, // Store for inventory logic
         modifiers: selectedModifiers,
-        notes
+        notes,
+        categoryName // For night surge check
       } as any]);
     }
 
@@ -313,19 +312,37 @@ export default function POSPage() {
   }
 
   function calculateTotals() {
-    if (!cart || !Array.isArray(cart)) return { subtotal: 0, discountAmount: 0, tax: 0, total: 0 };
+    if (!cart || !Array.isArray(cart)) return { subtotal: 0, nightSurge: 0, discountAmount: 0, tax: 0, total: 0 };
 
+    // Base subtotal (without surge)
     const subtotal = cart.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0);
+
+    // Night surge: 20% for eligible items (exclude Cigarettes category)
+    let nightSurge = 0;
+    if (isNightTime) {
+      nightSurge = cart.reduce((sum, item) => {
+        const catName = (item as any).categoryName?.toLowerCase() || '';
+        const isCigarette = catName.includes('cigarette') || catName.includes('cigar');
+        if (!isCigarette) {
+          return sum + (item.unitPrice * item.quantity * 0.20); // 20% surge
+        }
+        return sum;
+      }, 0);
+    }
+
+    // Discount applied after surge
     let discountAmount = 0;
     if (discount) {
+      const totalBeforeDiscount = subtotal + nightSurge;
       discountAmount = discount.type === 'percentage'
-        ? subtotal * (discount.value / 100)
+        ? totalBeforeDiscount * (discount.value / 100)
         : discount.value;
     }
-    const taxableAmount = subtotal - discountAmount;
+
+    const taxableAmount = subtotal + nightSurge - discountAmount;
     const tax = 0; // taxableAmount * 0.05; // TAX REMOVED AS REQUESTED
     const total = taxableAmount + tax;
-    return { subtotal, discountAmount, tax, total };
+    return { subtotal, nightSurge, discountAmount, tax, total };
   }
 
   async function handleSubmitOrder(paymentMethod?: string, cashReceived?: number, paymentId?: string) {
@@ -344,7 +361,8 @@ export default function POSPage() {
         return;
       }
 
-      const { subtotal: calcSubtotal, discountAmount: calcDiscount, tax: calcTax, total: calcTotal } = calculateTotals();
+      const { subtotal: calcSubtotal, nightSurge: calcNightSurge, discountAmount: calcDiscount, tax: calcTax, total: calcTotal } = calculateTotals();
+      console.log('[Order Submit] Customer:', selectedCustomer?.id, 'Total:', calcTotal);
 
       const orderRequest: CreateOrderRequest = {
         outletId: user.outletId,
@@ -380,9 +398,12 @@ export default function POSPage() {
         notes: paymentMethod ? `[Payment: ${paymentMethod.toUpperCase()} - ${paymentId || 'N/A'}]` : undefined,
       };
 
+      console.log('[Order Submit] Creating order with customerId:', orderRequest.customerId);
       const response = await createOrder(orderRequest);
+      console.log('[Order Submit] Response:', response);
 
       if (response.success) {
+        console.log('[Order Submit] SUCCESS - Clearing cart');
         const orderData = {
           ...response,
           items: orderRequest.items,
@@ -403,14 +424,14 @@ export default function POSPage() {
         throw new Error('Order creation reported failure');
       }
     } catch (err: any) {
+      console.error('[Order Submit] ERROR:', err);
       setError(err.message || 'Failed to submit order');
-      console.error(err);
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  const { subtotal, discountAmount, tax, total } = calculateTotals();
+  const { subtotal, nightSurge, discountAmount, tax, total } = calculateTotals();
 
   if (isLoading) {
     return (
@@ -424,96 +445,110 @@ export default function POSPage() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-slate-950 relative overflow-hidden">
+    <div className="flex flex-col h-screen w-full bg-slate-950 relative overflow-hidden">
       {/* Background Gradient Orbs */}
       <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-indigo-600/10 rounded-full blur-[100px] -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
       <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-emerald-600/10 rounded-full blur-[100px] translate-x-1/2 translate-y-1/2 pointer-events-none" />
 
-      {/* Header - Floating Glass Bar */}
       <header className="mx-2 mt-2 mb-2 md:mx-4 md:mt-4 bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl h-14 md:h-16 flex items-center justify-between px-3 md:px-6 shrink-0 shadow-2xl relative z-20 gap-4 overflow-x-auto scrollbar-hide">
         <div className="flex items-center gap-3 md:gap-6 shrink-0">
           <h1 className="text-lg md:text-xl font-bold text-white flex items-center gap-2 font-display shrink-0">
-            <span className="p-1.5 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg text-lg shadow-lg shadow-indigo-500/20">🏪</span>
+            <div className="p-2 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg shadow-lg shadow-indigo-500/20">
+              <Store className="w-5 h-5 text-white" />
+            </div>
             <span className="bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400 hidden sm:inline">MAA POS</span>
           </h1>
 
           <div className="flex bg-slate-900/50 p-1 rounded-xl border border-white/5 shrink-0">
             <button
               onClick={() => setOrderType('dine_in')}
-              className={`px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-medium transition-all duration-300 ${orderType === 'dine_in' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+              className={`flex items-center gap-2 px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-medium transition-all duration-300 ${orderType === 'dine_in' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+              title="Dine In"
             >
-              Dine In
+              <Utensils className="w-4 h-4" />
+              <span className="hidden sm:inline">Dine In</span>
             </button>
             <button
               onClick={() => setOrderType('takeaway')}
-              className={`px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-medium transition-all duration-300 ${orderType === 'takeaway' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+              className={`flex items-center gap-2 px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-medium transition-all duration-300 ${orderType === 'takeaway' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+              title="Takeaway"
             >
-              Takeaway
+              <ShoppingBag className="w-4 h-4" />
+              <span className="hidden sm:inline">Takeaway</span>
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 md:gap-6 shrink-0">
+        <div className="flex items-center gap-2 md:gap-4 shrink-0">
           <NightPricingBadge />
 
-          <div className="flex items-center gap-2 md:gap-4">
-            {orderType === 'dine_in' && (
-              <div className="relative group">
-                <select
-                  value={selectedTable?.id || ''}
-                  onChange={(e) => setSelectedTable(tables.find(t => t.id === e.target.value) || null)}
-                  className="appearance-none bg-slate-900/50 border border-white/10 rounded-xl px-3 md:px-4 py-1.5 md:py-2 pl-8 md:pl-10 text-white text-xs md:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all hover:bg-slate-900/80 cursor-pointer w-28 md:w-auto"
-                >
-                  <option value="">Table</option>
-                  {tables.filter(t => t.status === 'free').map(table => (
-                    <option key={table.id} value={table.id}>Table {table.number}</option>
-                  ))}
-                </select>
-                <span className="absolute left-2 md:left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-xs md:text-base">🪑</span>
-              </div>
-            )}
-
-            <div className="flex items-center bg-slate-900/50 border border-white/10 rounded-xl overflow-hidden hover:border-indigo-500 transition-colors group">
-              <button
-                onClick={() => setShowCustomerDialog(true)}
-                className="flex items-center gap-2 px-3 md:px-4 py-1.5 md:py-2 text-white hover:bg-white/5 transition-colors text-xs md:text-sm"
+          {/* Table Selector - Compact on Mobile */}
+          {orderType === 'dine_in' && (
+            <div className="relative group">
+              <select
+                value={selectedTable?.id || ''}
+                onChange={(e) => setSelectedTable(tables.find(t => t.id === e.target.value) || null)}
+                className="appearance-none bg-slate-900/50 border border-white/10 rounded-xl px-2 md:px-4 py-2 pl-9 md:pl-10 text-white text-xs md:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all hover:bg-slate-900/80 cursor-pointer w-10 md:w-auto overflow-hidden text-transparent md:text-white focus:text-white"
+                title="Select Table"
               >
-                <span className="group-hover:scale-110 transition-transform">👤</span>
-                {selectedCustomer ? (
-                  <span className="text-indigo-300 font-bold max-w-[80px] truncate">{selectedCustomer.name}</span>
-                ) : (
-                  <span className="text-slate-300 group-hover:text-white hidden sm:inline">Add Customer</span>
-                )}
-              </button>
-              {selectedCustomer && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedCustomer(null);
-                  }}
-                  className="px-2 py-1.5 md:py-2 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border-l border-white/10 transition-colors"
-                  title="Remove Customer"
-                >
-                  ✕
-                </button>
+                <option value="">Table</option>
+                {tables.filter(t => t.status === 'free').map(table => (
+                  <option key={table.id} value={table.id} className="text-black">Table {table.number}</option>
+                ))}
+              </select>
+              <Armchair className="absolute left-2 md:left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none w-5 h-5" />
+              {/* Show selected table number on mobile overlay if selected */}
+              {selectedTable && (
+                <span className="md:hidden absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold text-indigo-400 bg-slate-900 rounded px-1 pointer-events-none">{selectedTable.number}</span>
               )}
             </div>
+          )}
 
+          {/* Customer Button - Compact on Mobile */}
+          <div className="flex items-center bg-slate-900/50 border border-white/10 rounded-xl overflow-hidden hover:border-indigo-500 transition-colors group">
             <button
-              onClick={handleLogout}
-              className="h-8 w-8 md:h-10 md:w-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl hover:bg-red-600 hover:text-white hover:shadow-lg hover:shadow-red-600/30 transition-all duration-300"
-              title="Logout"
+              onClick={() => setShowCustomerDialog(true)}
+              className="flex items-center gap-2 px-3 md:px-4 py-2 text-white hover:bg-white/5 transition-colors text-xs md:text-sm"
+              title={selectedCustomer ? selectedCustomer.name : 'Add Customer'}
             >
-              🚪
+              {selectedCustomer ? <User className="w-5 h-5 text-indigo-400" /> : <UserPlus className="w-5 h-5 text-slate-400 group-hover:text-white" />}
+
+              {selectedCustomer ? (
+                <span className="text-indigo-300 font-bold max-w-[80px] truncate hidden sm:inline">{selectedCustomer.name}</span>
+              ) : (
+                <span className="text-slate-300 group-hover:text-white hidden sm:inline">Add Customer</span>
+              )}
             </button>
+            {selectedCustomer && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedCustomer(null);
+                }}
+                className="px-2 py-2 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border-l border-white/10 transition-colors"
+                title="Remove Customer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
+
+          <button
+            onClick={handleLogout}
+            className="h-10 w-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl hover:bg-red-600 hover:text-white hover:shadow-lg hover:shadow-red-600/30 transition-all duration-300"
+            title="Logout"
+          >
+            <LogOut className="w-5 h-5" />
+          </button>
         </div>
 
         {error && (
-          <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 p-3 bg-red-500/10 border border-red-500/20 backdrop-blur-md rounded-xl text-red-200 text-sm flex items-center gap-2 shadow-xl animate-in fade-in slide-in-from-top-2">
-            <span>🚫</span>
+          <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 p-3 bg-red-500/10 border border-red-500/20 backdrop-blur-md rounded-xl text-red-200 text-sm flex items-center gap-2 shadow-xl animate-in fade-in slide-in-from-top-2 z-50 whitespace-nowrap">
+            <X className="w-4 h-4" />
             {error}
-            <button onClick={() => setError(null)} className="ml-2 hover:bg-red-500/20 rounded p-0.5 transition-colors">✕</button>
+            <button onClick={() => setError(null)} className="ml-2 hover:bg-red-500/20 rounded p-0.5 transition-colors">
+              <X className="w-3 h-3" />
+            </button>
           </div>
         )}
       </header>
@@ -521,7 +556,7 @@ export default function POSPage() {
       {/* Main Content */}
       <div className="flex flex-1 overflow-hidden px-0 pb-0 md:px-4 md:pb-4 gap-0 md:gap-4">
         {/* Menu Grid - Left Side */}
-        <div className="flex-1 rounded-none md:rounded-2xl bg-slate-950 md:bg-white/5 md:backdrop-blur-md border-0 md:border border-white/10 overflow-hidden relative group">
+        <div className="flex-1 w-full min-w-0 rounded-none md:rounded-2xl bg-slate-950 md:bg-white/5 md:backdrop-blur-md border-0 md:border border-white/10 overflow-hidden relative group">
           {/* Inner shadow for depth */}
           <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_40px_rgba(0,0,0,0.5)] z-10 rounded-2xl" />
           <div className="h-full overflow-hidden p-0 z-0">
@@ -535,13 +570,14 @@ export default function POSPage() {
         </div>
 
         {/* Cart - Right Side (Desktop) */}
-        <div className="hidden lg:flex w-[400px] flex-col rounded-2xl overflow-hidden bg-slate-900/40 backdrop-blur-xl border border-white/10 shadow-2xl">
+        <div className="hidden lg:flex w-[300px] xl:w-[360px] flex-col rounded-2xl overflow-hidden bg-slate-900/40 backdrop-blur-xl border border-white/10 shadow-2xl shrink-0">
           <Cart
             items={cart}
             onUpdateQuantity={updateQuantity}
             onRemove={removeFromCart}
             onToggleUnit={toggleItemUnit}
             subtotal={subtotal}
+            nightSurge={nightSurge}
             discountAmount={discountAmount}
             tax={tax}
             total={total}
@@ -566,13 +602,18 @@ export default function POSPage() {
         <div className="lg:hidden fixed bottom-4 left-4 right-4 z-40">
           <button
             onClick={() => setShowMobileCart(true)}
-            className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 rounded-2xl shadow-xl shadow-indigo-600/30 flex items-center justify-between font-bold backdrop-blur-md border border-white/10"
+            className="w-full bg-indigo-600 text-white p-4 rounded-2xl shadow-xl shadow-indigo-600/30 flex items-center justify-between font-bold backdrop-blur-md border border-white/10 active:scale-95 transition-transform"
           >
-            <div className="flex items-center gap-2">
-              <span className="bg-indigo-500 px-2 py-1 rounded text-sm">{cart.reduce((a, b) => a + b.quantity, 0)} items</span>
-              <span>View Cart</span>
+            <div className="flex items-center gap-3">
+              <div className="bg-white/20 p-2 rounded-lg">
+                <ShoppingBag className="w-5 h-5 text-white" />
+              </div>
+              <div className="flex flex-col items-start leading-none gap-1">
+                <span className="text-sm font-medium opacity-90">{cart.reduce((a, b) => a + b.quantity, 0)} items</span>
+                <span className="text-xs opacity-75">View Bill</span>
+              </div>
             </div>
-            <span>₹{total.toFixed(2)}</span>
+            <span className="text-xl font-display">₹{total.toFixed(2)}</span>
           </button>
         </div>
       )}
@@ -580,10 +621,16 @@ export default function POSPage() {
       {/* Mobile Cart Overlay */}
       {showMobileCart && (
         <div className="lg:hidden fixed inset-0 z-50 bg-slate-950 flex flex-col animate-in slide-in-from-bottom duration-200">
-          <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900">
-            <h2 className="text-lg font-bold text-white">Current Order</h2>
-            <button onClick={() => setShowMobileCart(false)} className="p-2 text-slate-400 hover:text-white">
-              ✕
+          <div className="p-4 border-b border-white/10 flex items-center justify-between bg-slate-900/50 backdrop-blur-lg">
+            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <ShoppingBag className="w-5 h-5 text-indigo-400" />
+              Current Order
+            </h2>
+            <button
+              onClick={() => setShowMobileCart(false)}
+              className="p-2 bg-white/5 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              <X className="w-5 h-5" />
             </button>
           </div>
 
@@ -594,6 +641,7 @@ export default function POSPage() {
               onRemove={removeFromCart}
               onToggleUnit={toggleItemUnit}
               subtotal={subtotal}
+              nightSurge={nightSurge}
               discountAmount={discountAmount}
               tax={tax}
               total={total}
