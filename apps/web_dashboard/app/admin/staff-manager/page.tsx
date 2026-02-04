@@ -247,16 +247,15 @@ export default function StaffManagerPage() {
               </div>
               <div>
                 <label className="block text-sm text-slate-400 mb-1">
-                  {editingStaff ? 'New PIN (Leave blank to keep current)' : 'Initial PIN'}
+                  {editingStaff ? 'New Password (Leave blank to keep current)' : 'Password'}
                 </label>
                 <input
                   name="pin"
                   type="password"
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
-                  placeholder="4-digit PIN"
-                  maxLength={4}
-                  pattern="\d{4}"
-                  title="PIN should be a 4 digit number"
+                  placeholder="Enter password"
+                  maxLength={50}
+                  minLength={4}
                   required={!editingStaff}
                 />
               </div>

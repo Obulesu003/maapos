@@ -22,17 +22,21 @@ const handleResponse = <T>(data: T | null, error: any, context: string): T => {
 // Auth
 // ==========================================
 export async function login(phone: string, pin: string, outletId: string) {
+  console.log('[Login] Attempting login with:', { phone: phone.trim(), pin: pin.trim() });
+
   const { data, error } = await supabase
     .from('staff')
     .select('*')
-    // Allow login by Phone OR Name
-    .or(`phone.eq.${phone.trim()},name.eq.${phone.trim()}`)
-    .eq('pin', pin.trim()) // In prod, pin should be hashed. For now, matching legacy plaintext.
+    // Allow login by Phone OR Name (case-insensitive for name)
+    .or(`phone.eq.${phone.trim()},name.ilike.${phone.trim()}`)
+    .eq('pin', pin.trim())
+    .eq('is_active', true)
     .maybeSingle();
+
+  console.log('[Login] Query result:', { data: data ? 'found' : 'not found', error });
 
   if (error || !data) {
     console.error('Login Error:', error);
-    // If connection failed, error.message will say so.
     throw new Error(error?.message || 'Invalid Phone or PIN');
   }
 
