@@ -2105,3 +2105,98 @@ export async function getPriceHistory(stockItemId?: string): Promise<PriceHistor
   }));
 }
 
+// ==========================================
+// Customer Insights
+// ==========================================
+export interface CustomerStats {
+  totalVisits: number;
+  totalSpent: number;
+  averageBill: number;
+  lastVisit: string | null;
+  visitsThisWeek: number;
+  visitsThisMonth: number;
+  preferredTime: string; // "Morning", "Afternoon", "Evening"
+  recentOrders: {
+    id: string;
+    orderNumber: string;
+    date: string;
+    total: number;
+    paymentMethod: string;
+  }[];
+}
+
+export async function getCustomerStats(customerId: string): Promise<CustomerStats> {
+  // 1. Fetch Orders History
+  const { data: orders, error } = await supabase
+    .from('orders')
+    .select('*')
+    .eq('customer_id', customerId)
+    .order('created_at', { ascending: false })
+    .limit(50); // Analyze last 50 orders
+
+  if (error) throw error;
+
+  if (!orders || orders.length === 0) {
+    return {
+      totalVisits: 0,
+      totalSpent: 0,
+      averageBill: 0,
+      lastVisit: null,
+      visitsThisWeek: 0,
+      visitsThisMonth: 0,
+      preferredTime: 'N/A',
+      recentOrders: []
+    };
+  }
+
+  // 2. Aggregate Data
+  const now = new Date();
+  const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  let totalSpent = 0;
+  let visitsThisWeek = 0;
+  let visitsThisMonth = 0;
+
+  // Timing analysis
+  const timeSlots = { morning: 0, afternoon: 0, evening: 0 }; // < 12, 12-17, > 17
+
+  orders.forEach(order => {
+    const date = new Date(order.created_at);
+    totalSpent += parseFloat(order.total_amount || 0);
+
+    if (date >= oneWeekAgo) visitsThisWeek++;
+    if (date >= startOfMonth) visitsThisMonth++;
+
+    const hour = date.getHours();
+    if (hour < 12) timeSlots.morning++;
+    else if (hour < 17) timeSlots.afternoon++;
+    else timeSlots.evening++;
+  });
+
+  // Determine preferred time
+  let preferredTime = 'Evening';
+  if (timeSlots.morning > timeSlots.afternoon && timeSlots.morning > timeSlots.evening) preferredTime = 'Morning';
+  else if (timeSlots.afternoon > timeSlots.morning && timeSlots.afternoon > timeSlots.evening) preferredTime = 'Afternoon';
+
+  // 3. Format Recent Orders (Top 5)
+  const recentOrders = orders.slice(0, 5).map(o => ({
+    id: o.id,
+    orderNumber: o.order_number?.toString() || '#',
+    date: new Date(o.created_at).toLocaleDateString(),
+    total: parseFloat(o.total_amount || 0),
+    paymentMethod: o.payment_method || 'Cash'
+  }));
+
+  return {
+    totalVisits: orders.length,
+    totalSpent,
+    averageBill: orders.length > 0 ? totalSpent / orders.length : 0,
+    lastVisit: orders[0].created_at,
+    visitsThisWeek,
+    visitsThisMonth,
+    preferredTime,
+    recentOrders
+  };
+}
+

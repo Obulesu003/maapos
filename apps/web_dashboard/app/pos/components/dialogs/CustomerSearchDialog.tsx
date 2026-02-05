@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getCustomers, saveCustomer, Customer } from '../../../lib/api';
+import { getCustomers, saveCustomer, Customer, getCustomerStats, CustomerStats } from '../../../lib/api';
+import { motion, AnimatePresence } from 'framer-motion';
 
 interface CustomerSearchDialogProps {
   onSelect: (customer: Customer) => void;
@@ -75,24 +76,135 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
     }
   }
 
+  // New Profile View State
+  const [selectedProfile, setSelectedProfile] = useState<Customer | null>(null);
+  const [profileStats, setProfileStats] = useState<CustomerStats | null>(null);
+  const [loadingStats, setLoadingStats] = useState(false);
+
+  // Fetch stats when profile is selected
+  useEffect(() => {
+    if (selectedProfile) {
+      fetchStats(selectedProfile.id);
+    }
+  }, [selectedProfile]);
+
+  async function fetchStats(customerId: string) {
+    setLoadingStats(true);
+    try {
+      const stats = await getCustomerStats(customerId);
+      setProfileStats(stats);
+    } catch (e) {
+      console.error("Failed to load stats", e);
+    } finally {
+      setLoadingStats(false);
+    }
+  }
+
+  // Handle Selection Final Confirmation
+  const confirmSelection = () => {
+    if (selectedProfile) {
+      onSelect(selectedProfile);
+    }
+  };
+
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-      <div className="bg-slate-900 rounded-2xl w-full max-w-md border border-white/10 shadow-2xl overflow-hidden">
+      <div className="bg-slate-900 rounded-2xl w-full max-w-md border border-white/10 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="p-4 border-b border-white/10 flex items-center justify-between bg-slate-900/50">
+        <div className="p-4 border-b border-white/10 flex items-center justify-between bg-slate-900/50 flex-none">
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
             <span className="text-2xl">👤</span>
-            {showAddForm ? 'Add Customer' : 'Select Customer'}
+            {selectedProfile ? 'Customer Profile' : (showAddForm ? 'Add Customer' : 'Select Customer')}
           </h2>
           <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-all">
             ✕
           </button>
         </div>
 
-        {!showAddForm ? (
+        {/* PROFILE VIEW MODE */}
+        {selectedProfile ? (
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {/* 1. Customer Header */}
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="text-xl font-bold text-white">{selectedProfile.name}</h3>
+                <p className="text-slate-400 font-medium">{selectedProfile.phone}</p>
+              </div>
+              <div className="text-right">
+                <span className="bg-emerald-500/20 text-emerald-400 text-sm font-bold px-3 py-1 rounded-full border border-emerald-500/30">
+                  {selectedProfile.loyaltyPoints} pts
+                </span>
+                {profileStats?.lastVisit && (
+                  <p className="text-xs text-slate-500 mt-1">
+                    Last: {new Date(profileStats.lastVisit).toLocaleDateString()}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {loadingStats ? (
+              <div className="py-10 text-center text-slate-500 flex flex-col items-center gap-2">
+                <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+                Loading insights...
+              </div>
+            ) : profileStats && (
+              <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
+
+                {/* 2. Key Stats Grid */}
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="bg-white/5 rounded-xl p-3 border border-white/5 text-center">
+                    <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Visits</p>
+                    <p className="text-xl font-bold text-white">{profileStats.totalVisits}</p>
+                    <p className="text-[10px] text-emerald-400">+{profileStats.visitsThisMonth} this month</p>
+                  </div>
+                  <div className="bg-white/5 rounded-xl p-3 border border-white/5 text-center">
+                    <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Avg Bill</p>
+                    <p className="text-xl font-bold text-white">₹{Math.round(profileStats.averageBill)}</p>
+                  </div>
+                  <div className="bg-white/5 rounded-xl p-3 border border-white/5 text-center">
+                    <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Time</p>
+                    <p className="text-lg font-bold text-indigo-300">{profileStats.preferredTime}</p>
+                  </div>
+                </div>
+
+                {/* 3. Recent Transactions Table */}
+                <div className="bg-slate-950/50 rounded-xl border border-white/5 overflow-hidden">
+                  <div className="px-3 py-2 border-b border-white/5 bg-white/5 flex justify-between items-center">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Recent Orders</h4>
+                  </div>
+                  {profileStats.recentOrders.length > 0 ? (
+                    <table className="w-full text-left text-sm">
+                      <thead className="text-xs text-slate-500 border-b border-white/5">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Inv #</th>
+                          <th className="px-3 py-2 font-medium">Date</th>
+                          <th className="px-3 py-2 font-medium">Method</th>
+                          <th className="px-3 py-2 font-medium text-right">Amt</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {profileStats.recentOrders.map(order => (
+                          <tr key={order.id} className="hover:bg-white/5 transition-colors">
+                            <td className="px-3 py-2 text-indigo-300 font-mono text-xs">#{order.orderNumber}</td>
+                            <td className="px-3 py-2 text-slate-400 text-xs">{order.date}</td>
+                            <td className="px-3 py-2 text-slate-300 text-xs capitalize">{order.paymentMethod}</td>
+                            <td className="px-3 py-2 text-white font-medium text-right">₹{order.total}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <div className="p-4 text-center text-xs text-slate-500">No recent orders found</div>
+                  )}
+                </div>
+
+              </div>
+            )}
+          </div>
+        ) : !showAddForm ? (
           <>
             {/* Search Input */}
-            <div className="p-4 space-y-3">
+            <div className="p-4 space-y-3 flex-none">
               <div className="relative z-10">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">🔍</span>
                 <input
@@ -120,7 +232,7 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
             </div>
 
             {/* Results */}
-            <div className="max-h-[40vh] overflow-auto px-4 pb-2 space-y-2 scrollbar-thin scrollbar-thumb-white/10">
+            <div className="flex-1 overflow-auto px-4 pb-2 space-y-2 scrollbar-thin scrollbar-thumb-white/10">
               {isLoading ? (
                 <div className="text-center py-8 text-slate-500 flex flex-col items-center gap-3">
                   <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
@@ -132,7 +244,7 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
                   {customers.map(customer => (
                     <button
                       key={customer.id}
-                      onClick={() => onSelect(customer)}
+                      onClick={() => setSelectedProfile(customer)} // Open Profile View instead of selecting immediately
                       className="w-full p-4 bg-white/5 border border-white/5 rounded-xl text-left hover:bg-white/10 hover:border-indigo-500/30 hover:shadow-lg hover:shadow-indigo-500/10 transition-all group"
                     >
                       <div className="flex items-center justify-between">
@@ -158,27 +270,9 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
                 </div>
               )}
             </div>
-
-            {/* Footer Actions */}
-            <div className="p-4 border-t border-white/10 grid grid-cols-2 gap-3 bg-slate-900/50">
-              {onSkip && (
-                <button
-                  onClick={onSkip}
-                  className="py-3.5 bg-slate-800 rounded-xl text-slate-400 font-medium hover:bg-slate-700 hover:text-white transition-all border border-transparent hover:border-slate-600"
-                >
-                  Skip & Continue
-                </button>
-              )}
-              <button
-                onClick={() => setShowAddForm(true)}
-                className={`${onSkip ? '' : 'col-span-2'} py-3.5 bg-indigo-600 rounded-xl text-white font-medium hover:bg-indigo-500 transition-all shadow-lg shadow-indigo-600/20`}
-              >
-                + Add New Customer
-              </button>
-            </div>
           </>
         ) : (
-          <>
+          <div className="flex-1 overflow-y-auto">
             {/* Add Customer Form */}
             <div className="p-4 space-y-4 animate-in slide-in-from-right-4 duration-300">
               <div className="space-y-4">
@@ -215,8 +309,28 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
                 </div>
               </div>
             </div>
+          </div>
+        )}
 
-            <div className="p-4 border-t border-white/10 flex gap-3 bg-slate-900/50">
+        {/* Dynamic Footer */}
+        <div className="p-4 border-t border-white/10 bg-slate-900/50 flex-none">
+          {selectedProfile ? (
+            <div className="flex gap-3">
+              <button
+                onClick={() => setSelectedProfile(null)}
+                className="flex-1 py-3.5 bg-slate-800 rounded-xl text-white font-medium hover:bg-slate-700 transition-colors"
+              >
+                Back
+              </button>
+              <button
+                onClick={confirmSelection}
+                className="flex-1 py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 rounded-xl text-white font-bold hover:from-emerald-500 hover:to-teal-500 shadow-lg shadow-emerald-500/20"
+              >
+                Select Customer
+              </button>
+            </div>
+          ) : showAddForm ? (
+            <div className="flex gap-3">
               <button
                 onClick={() => setShowAddForm(false)}
                 className="flex-1 py-3.5 bg-slate-800 rounded-xl text-white font-medium hover:bg-slate-700 transition-colors"
@@ -231,8 +345,25 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
                 {isLoading ? 'Saving...' : 'Save & Select'}
               </button>
             </div>
-          </>
-        )}
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {onSkip && (
+                <button
+                  onClick={onSkip}
+                  className="py-3.5 bg-slate-800 rounded-xl text-slate-400 font-medium hover:bg-slate-700 hover:text-white transition-all border border-transparent hover:border-slate-600"
+                >
+                  Skip & Continue
+                </button>
+              )}
+              <button
+                onClick={() => setShowAddForm(true)}
+                className={`${onSkip ? '' : 'col-span-2'} py-3.5 bg-indigo-600 rounded-xl text-white font-medium hover:bg-indigo-500 transition-all shadow-lg shadow-indigo-600/20`}
+              >
+                + Add New Customer
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
