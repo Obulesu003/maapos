@@ -2222,3 +2222,99 @@ export async function getCustomerStats(customerId: string): Promise<CustomerStat
   };
 }
 
+// ==========================================
+// Staff Performance
+// ==========================================
+export interface StaffPerformance {
+  id: string;
+  name: string;
+  role: string;
+  orders: number;
+  revenue: number;
+  tips: number;
+  avgTime: string; // "15m"
+  rating: number; // Placeholder
+  hoursWorked: number;
+  isOnShift: boolean;
+}
+
+export async function getStaffPerformance(range: 'today' | 'week' | 'month'): Promise<StaffPerformance[]> {
+  // 1. Determine Date Range
+  const now = new Date();
+  let startDate = new Date();
+
+  if (range === 'today') {
+    startDate.setHours(0, 0, 0, 0);
+  } else if (range === 'week') {
+    startDate.setDate(now.getDate() - 7);
+  } else {
+    startDate.setDate(1); // 1st of month
+  }
+  const dateIso = startDate.toISOString();
+
+  // 2. Fetch Data in Parallel
+  const [staffRes, ordersRes, shiftsRes] = await Promise.all([
+    supabase.from('staff').select('*').eq('is_active', true),
+    supabase.from('orders').select('*').gte('created_at', dateIso).eq('status', 'completed'),
+    supabase.from('shifts').select('*').gte('clock_in', dateIso)
+  ]);
+
+  if (staffRes.error) throw staffRes.error;
+  const staff = staffRes.data || [];
+  const orders = ordersRes.data || [];
+  const shifts = shiftsRes.data || [];
+
+  // 3. Aggregate Metrics per Staff
+  return staff.map(s => {
+    // A. Financials
+    const staffOrders = orders.filter(o => o.staff_id === s.id);
+    const revenue = staffOrders.reduce((sum, o) => sum + (o.total_amount || 0), 0);
+
+    // B. Speed (Avg completion time)
+    // Naive calc: timestamp diff. In real world, complex if shifts span days.
+    let totalMinutes = 0;
+    let timedOrders = 0;
+    staffOrders.forEach(o => {
+      if (o.created_at && o.updated_at) {
+        const start = new Date(o.created_at).getTime();
+        const end = new Date(o.updated_at).getTime();
+        if (end > start) {
+          totalMinutes += (end - start) / 1000 / 60;
+          timedOrders++;
+        }
+      }
+    });
+    const avgMinutes = timedOrders > 0 ? Math.round(totalMinutes / timedOrders) : 0;
+
+    // C. Attendance
+    const staffShifts = shifts.filter(sh => sh.staff_id === s.id);
+    let hoursWorked = 0;
+    let isOnShift = false;
+
+    // Check strict current status query for 'isOnShift' if needed, 
+    // but here we can infer from open shifts or a separate query.
+    // For aggregate, 'hoursWorked' is sum of completed shifts + current duration of active shifts.
+    staffShifts.forEach(sh => {
+      const clockIn = new Date(sh.clock_in).getTime();
+      const clockOut = sh.clock_out ? new Date(sh.clock_out).getTime() : Date.now();
+
+      hoursWorked += (clockOut - clockIn) / 1000 / 60 / 60; // in Hours
+
+      if (!sh.clock_out) isOnShift = true; // Still active
+    });
+
+    return {
+      id: s.id,
+      name: s.name,
+      role: s.role,
+      orders: staffOrders.length,
+      revenue,
+      tips: 0, // No column yet
+      avgTime: avgMinutes > 0 ? `${avgMinutes}m` : '-',
+      rating: 5.0, // Placeholder
+      hoursWorked: parseFloat(hoursWorked.toFixed(1)),
+      isOnShift
+    };
+  });
+}
+

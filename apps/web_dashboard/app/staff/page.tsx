@@ -4,28 +4,20 @@ import { useState, useEffect } from 'react';
 
 // Mock staff data (Removed)
 import * as api from '../lib/api';
-import { Staff } from '../lib/api';
+import { StaffPerformance } from '../lib/api';
 
 export default function StaffPage() {
-  const [staffList, setStaffList] = useState<any[]>([]);
+  const [staffList, setStaffList] = useState<StaffPerformance[]>([]);
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState<'revenue' | 'orders' | 'rating'>('revenue');
-  const [dateRange, setDateRange] = useState('today');
+  const [dateRange, setDateRange] = useState<'today' | 'week' | 'month'>('today');
 
   useEffect(() => {
     const fetchStaff = async () => {
+      setLoading(true);
       try {
-        const data = await api.getStaff();
-        // Enrich with placeholder metrics (until Analytics API is ready)
-        const staffWithMetrics = data.map(s => ({
-          ...s,
-          orders: 0,
-          revenue: 0,
-          avgTime: '-',
-          rating: 5.0,
-          tips: 0
-        }));
-        setStaffList(staffWithMetrics);
+        const data = await api.getStaffPerformance(dateRange);
+        setStaffList(data);
       } catch (err) {
         console.error('Failed to fetch staff:', err);
       } finally {
@@ -33,7 +25,7 @@ export default function StaffPage() {
       }
     };
     fetchStaff();
-  }, []);
+  }, [dateRange]);
 
   const sortedStaff = [...staffList].sort((a, b) => {
     if (sortBy === 'revenue') return b.revenue - a.revenue;
@@ -44,6 +36,7 @@ export default function StaffPage() {
   const totalRevenue = staffList.reduce((sum, s) => sum + s.revenue, 0);
   const totalOrders = staffList.reduce((sum, s) => sum + s.orders, 0);
   const totalTips = staffList.reduce((sum, s) => sum + s.tips, 0);
+  const activeStaffCount = staffList.filter(s => s.isOnShift).length;
 
   return (
     <div className="min-h-screen bg-slate-900 p-8">
@@ -55,7 +48,7 @@ export default function StaffPage() {
             <p className="text-slate-400">Sales and service metrics by staff member</p>
           </div>
           <div className="flex gap-3">
-            {['today', 'week', 'month'].map(period => (
+            {(['today', 'week', 'month'] as const).map(period => (
               <button
                 key={period}
                 onClick={() => setDateRange(period)}
@@ -73,7 +66,7 @@ export default function StaffPage() {
           <SummaryCard title="Total Revenue" value={`₹${totalRevenue.toLocaleString()}`} color="green" />
           <SummaryCard title="Total Orders" value={totalOrders.toString()} color="blue" />
           <SummaryCard title="Total Tips" value={`₹${totalTips.toLocaleString()}`} color="amber" />
-          <SummaryCard title="Active Staff" value={staffList.length.toString()} color="purple" />
+          <SummaryCard title="Active Staff" value={activeStaffCount.toString()} color="purple" />
         </div>
 
         {/* Sort Controls */}
@@ -102,20 +95,27 @@ export default function StaffPage() {
                 <th className="px-6 py-3 text-left text-sm text-slate-300">Orders</th>
                 <th className="px-6 py-3 text-left text-sm text-slate-300">Revenue</th>
                 <th className="px-6 py-3 text-left text-sm text-slate-300">Avg Time</th>
+                <th className="px-6 py-3 text-left text-sm text-slate-300">Hrs Worked</th>
                 <th className="px-6 py-3 text-left text-sm text-slate-300">Rating</th>
-                <th className="px-6 py-3 text-left text-sm text-slate-300">Tips</th>
               </tr>
             </thead>
             <tbody>
-              {sortedStaff.map((staff, index) => (
+              {loading ? (
+                <tr><td colSpan={8} className="p-8 text-center text-slate-400">Loading metrics...</td></tr>
+              ) : sortedStaff.map((staff, index) => (
                 <tr key={staff.id} className="border-t border-slate-700 hover:bg-slate-750">
                   <td className="px-6 py-4">
                     <RankBadge rank={index + 1} />
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-indigo-500 flex items-center justify-center text-white font-bold">
-                        {staff.name[0]}
+                      <div className="relative">
+                        <div className="w-10 h-10 rounded-full bg-indigo-500 flex items-center justify-center text-white font-bold">
+                          {staff.name[0]}
+                        </div>
+                        {staff.isOnShift && (
+                          <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-slate-800 rounded-full" title="On Shift"></span>
+                        )}
                       </div>
                       <span className="text-white font-medium">{staff.name}</span>
                     </div>
@@ -124,13 +124,13 @@ export default function StaffPage() {
                   <td className="px-6 py-4 text-blue-400 font-semibold">{staff.orders}</td>
                   <td className="px-6 py-4 text-green-400 font-semibold">₹{staff.revenue.toLocaleString()}</td>
                   <td className="px-6 py-4 text-slate-300">{staff.avgTime}</td>
+                  <td className="px-6 py-4 text-slate-300">{staff.hoursWorked}h</td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-1">
                       <span className="text-amber-400">⭐</span>
                       <span className="text-white">{staff.rating}</span>
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-amber-400">₹{staff.tips.toLocaleString()}</td>
                 </tr>
               ))}
             </tbody>
