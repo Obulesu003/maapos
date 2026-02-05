@@ -34,6 +34,7 @@ export default function StockHistoryPage() {
     const [dateFrom, setDateFrom] = useState<string>('');
     const [dateTo, setDateTo] = useState<string>('');
     const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'prices' | 'alerts'>('overview');
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         loadData();
@@ -48,14 +49,20 @@ export default function StockHistoryPage() {
     const loadData = async () => {
         try {
             setLoading(true);
+            setError(null);
             const [insightsData, alertsData] = await Promise.all([
                 getStockInsights(),
-                getStockAlerts()
+                getStockAlerts().catch(() => []) // Handle missing table
             ]);
             setInsights(insightsData);
             setAlerts(alertsData);
-        } catch (error) {
-            console.error('Failed to load stock insights:', error);
+        } catch (err: any) {
+            console.error('Failed to load stock insights:', err);
+            if (err.message?.includes('does not exist') || err.message?.includes('relation')) {
+                setError('Database tables not found. Please run migrations/stock_history_schema.sql in Supabase first.');
+            } else {
+                setError('Failed to load data. Please check console for details.');
+            }
         } finally {
             setLoading(false);
         }
@@ -113,6 +120,28 @@ export default function StockHistoryPage() {
         );
     }
 
+    if (error) {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-6">
+                <div className="bg-slate-800/50 backdrop-blur border border-orange-500/50 rounded-xl p-8 max-w-lg text-center">
+                    <div className="text-orange-400 text-5xl mb-4">⚠️</div>
+                    <h2 className="text-xl font-bold text-white mb-2">Setup Required</h2>
+                    <p className="text-slate-400 mb-4">{error}</p>
+                    <div className="bg-slate-900 rounded-lg p-4 text-left">
+                        <p className="text-cyan-400 text-sm font-mono">migrations/stock_history_schema.sql</p>
+                        <p className="text-slate-500 text-xs mt-1">Run this in Supabase SQL Editor</p>
+                    </div>
+                    <button
+                        onClick={() => loadData()}
+                        className="mt-4 px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg transition"
+                    >
+                        Retry
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6">
             <div className="max-w-7xl mx-auto space-y-6">
@@ -134,8 +163,8 @@ export default function StockHistoryPage() {
                             key={tab}
                             onClick={() => setActiveTab(tab as any)}
                             className={`px-4 py-2 rounded-t-lg font-medium transition ${activeTab === tab
-                                    ? 'bg-slate-700 text-white'
-                                    : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                                ? 'bg-slate-700 text-white'
+                                : 'text-slate-400 hover:text-white hover:bg-slate-800'
                                 }`}
                         >
                             {tab.charAt(0).toUpperCase() + tab.slice(1)}
