@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '../../../lib/supabaseClient';
+import { getCustomerStats, CustomerStats } from '../../../lib/api';
 
 interface CustomerDetail {
     id: string;
@@ -101,6 +102,7 @@ export default function CustomerDetailPage() {
     const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [notes, setNotes] = useState('');
+    const [profileStats, setProfileStats] = useState<CustomerStats | null>(null);
     const [isSavingNotes, setIsSavingNotes] = useState(false);
     const [activeTab, setActiveTab] = useState<'orders' | 'favorites' | 'insights'>('orders');
 
@@ -181,6 +183,14 @@ export default function CustomerDetailPage() {
                 .slice(0, 10);
 
             setFavorites(favList);
+
+            // Fetch insights stats
+            try {
+                const stats = await getCustomerStats(customerId);
+                setProfileStats(stats);
+            } catch (err) {
+                console.error("Failed to load detailed stats", err);
+            }
 
         } catch (e) {
             console.error('Failed to load customer:', e);
@@ -290,8 +300,8 @@ export default function CustomerDetailPage() {
                             key={tab}
                             onClick={() => setActiveTab(tab)}
                             className={`px-4 py-2 font-medium transition-colors ${activeTab === tab
-                                    ? 'text-indigo-400 border-b-2 border-indigo-400'
-                                    : 'text-slate-400 hover:text-white'
+                                ? 'text-indigo-400 border-b-2 border-indigo-400'
+                                : 'text-slate-400 hover:text-white'
                                 }`}
                         >
                             {tab === 'orders' && '📦 Order History'}
@@ -373,6 +383,74 @@ export default function CustomerDetailPage() {
 
                         {activeTab === 'insights' && (
                             <div className="space-y-4">
+                                <div className="bg-slate-800 rounded-xl border border-slate-700 p-6">
+                                    <h3 className="font-bold text-white mb-4">Visit Patterns</h3>
+                                    {profileStats ? (
+                                        <div className="space-y-6">
+                                            {/* Weekly Pattern Chart */}
+                                            <div>
+                                                <p className="text-sm text-slate-400 mb-3 font-medium uppercase tracking-wider">Weekly Frequency</p>
+                                                <div className="flex items-end h-24 gap-2">
+                                                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => {
+                                                        const count = profileStats.visitsByDay[day] || 0;
+                                                        const max = Math.max(...Object.values(profileStats.visitsByDay), 1);
+                                                        const height = Math.max((count / max) * 100, 5); // Min 5% height
+                                                        return (
+                                                            <div key={day} className="flex flex-col items-center gap-2 flex-1 group relative">
+                                                                <div className="w-full h-full flex items-end bg-slate-700/30 rounded-t-lg overflow-hidden">
+                                                                    <div
+                                                                        className={`w-full transition-all duration-500 ${count > 0 ? 'bg-indigo-500 group-hover:bg-indigo-400' : 'bg-transparent'}`}
+                                                                        style={{ height: `${height}%` }}
+                                                                    />
+                                                                </div>
+                                                                <span className="text-xs text-slate-500 font-medium">{day}</span>
+                                                                {count > 0 && (
+                                                                    <div className="absolute -top-8 bg-slate-900 border border-slate-700 px-2 py-1 rounded text-xs text-white opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10">
+                                                                        {count} visits
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                {/* Busy Hours */}
+                                                <div className="bg-slate-700/30 rounded-xl p-4 border border-slate-700/50">
+                                                    <p className="text-sm text-slate-400 mb-3 font-medium uppercase tracking-wider">Most Active Hours</p>
+                                                    <div className="flex flex-wrap gap-2">
+                                                        {Object.entries(profileStats.visitsByHour)
+                                                            .sort(([, a], [, b]) => b - a)
+                                                            .slice(0, 5)
+                                                            .map(([hour, count]) => (
+                                                                <span key={hour} className="text-sm bg-slate-800 text-indigo-300 px-3 py-1.5 rounded-lg border border-slate-600/50 flex items-center gap-2">
+                                                                    🕒 {hour} <span className="text-slate-500 font-bold bg-slate-900 px-1.5 rounded-md text-xs">{count}</span>
+                                                                </span>
+                                                            ))}
+                                                        {Object.keys(profileStats.visitsByHour).length === 0 && (
+                                                            <span className="text-slate-500 text-sm italic">Not enough data</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* Preferred Time */}
+                                                <div className="bg-slate-700/30 rounded-xl p-4 border border-slate-700/50 flex items-center justify-between">
+                                                    <div>
+                                                        <p className="text-sm text-slate-400 font-medium uppercase tracking-wider mb-1">Preferred Time</p>
+                                                        <p className="text-2xl font-bold text-white">{profileStats.preferredTime}</p>
+                                                    </div>
+                                                    <div className="text-4xl bg-slate-800 w-16 h-16 rounded-full flex items-center justify-center border border-slate-600/50">
+                                                        {profileStats.preferredTime === 'Morning' ? '🌅' : profileStats.preferredTime === 'Afternoon' ? '☀️' : '🌙'}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="py-8 text-center text-slate-500">Loading visit patterns...</div>
+                                    )}
+                                </div>
+
                                 <div className="bg-slate-800 rounded-xl border border-slate-700 p-6">
                                     <h3 className="font-bold text-white mb-4">Spending Summary</h3>
                                     <div className="grid grid-cols-2 gap-4">
