@@ -421,25 +421,17 @@ export default function InventoryPage() {
                               // Calculate pieces from MAIN STOCK (which sales deduct from)
                               // Use weighted average piecesPerPack if variants exist
                               if (item.variants && item.variants.length > 0) {
-                                // Calculate weighted average: totalPieces / totalPacks
+                                // GLOBAL FIX: Use Exact Sum of Variant Pieces
+                                // Do not use weighted average (it causes confusing decimals like 118 pieces)
                                 const totalVariantPieces = item.variants.reduce((sum, v) => {
                                   return sum + ((Number(v.currentStock) || 0) * (Number(v.piecesPerPack) || 1));
                                 }, 0);
-                                const totalVariantPacks = item.variants.reduce((sum, v) => {
-                                  return sum + (Number(v.currentStock) || 0);
-                                }, 0);
 
-                                if (totalVariantPacks > 0) {
-                                  // Weighted avg pps = total pieces / total packs
-                                  const avgPiecesPerPack = totalVariantPieces / totalVariantPacks;
-                                  // Use MAIN stock (which is what sales deduct from)
-                                  const currentPieces = Number(item.currentStock) * avgPiecesPerPack;
-                                  return (
-                                    <span className="text-cyan-400 font-medium">
-                                      {Math.floor(currentPieces)} pc
-                                    </span>
-                                  );
-                                }
+                                return (
+                                  <span className="text-cyan-400 font-medium">
+                                    {Math.floor(totalVariantPieces)} pc
+                                  </span>
+                                );
                               }
                               // Fallback: no variants, use main stock × piecesPerPack
                               const ppp = Number(item.piecesPerPack) || 1;

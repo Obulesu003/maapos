@@ -1038,12 +1038,7 @@ export async function updateStockItem(id: string, data: any) {
 
   // Handle variants if provided
   if (data.variants && Array.isArray(data.variants)) {
-    // Strategy: Delete existing and re-create (simplest for now) or Upsert.
-    // Given we don't have IDs easily mapped in the form for existing vs new, delete-insert is safer but destructive to logs if we had them linked.
-    // Better: Upsert by name + stock_item_id?
-    // Let's stick to simplest: Update main details first.
-    // For specific variant stock updates, we might need more logic, but user is likely editing definition.
-    // Actually, let's just delete all variants for this item and re-add them.
+    // Strategy: Delete existing and re-create
     await supabase.from('stock_variants').delete().eq('stock_item_id', id);
 
     if (data.variants.length > 0) {
@@ -1817,3 +1812,296 @@ export async function getSurgeConfig(): Promise<SurgeConfig> {
     excludedCategories: data.excluded_categories || []
   };
 }
+
+// ==========================================
+// Stock History Management
+// ==========================================
+
+export interface StockHistoryEntry {
+  id: string;
+  stockItemId: string;
+  itemName: string;
+  variantId: string | null;
+  variantName: string | null;
+  actionType: string;
+  quantityBefore: number;
+  quantityAfter: number;
+  quantityChange: number;
+  unitCost: number | null;
+  unitPrice: number | null;
+  staffId: string | null;
+  staffName: string | null;
+  orderId: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface StockHistoryFilters {
+  stockItemId?: string;
+  actionType?: string;
+  staffId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function getStockHistory(filters: StockHistoryFilters = {}): Promise<StockHistoryEntry[]> {
+  let query = supabase
+    .from('stock_history')
+    .select(`
+      *,
+      stock_items!inner(name, category),
+      stock_variants(name),
+      staff(name)
+    `)
+    .order('created_at', { ascending: false });
+
+  if (filters.stockItemId) {
+    query = query.eq('stock_item_id', filters.stockItemId);
+  }
+  if (filters.actionType) {
+    query = query.eq('action_type', filters.actionType);
+  }
+  if (filters.staffId) {
+    query = query.eq('staff_id', filters.staffId);
+  }
+  if (filters.dateFrom) {
+    query = query.gte('created_at', filters.dateFrom);
+  }
+  if (filters.dateTo) {
+    query = query.lte('created_at', filters.dateTo);
+  }
+  if (filters.limit) {
+    query = query.limit(filters.limit);
+  }
+  if (filters.offset) {
+    query = query.range(filters.offset, filters.offset + (filters.limit || 50) - 1);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+
+  return (data || []).map((h: any) => ({
+    id: h.id,
+    stockItemId: h.stock_item_id,
+    itemName: h.stock_items?.name || 'Unknown',
+    variantId: h.variant_id,
+    variantName: h.stock_variants?.name || null,
+    actionType: h.action_type,
+    quantityBefore: h.quantity_before,
+    quantityAfter: h.quantity_after,
+    quantityChange: h.quantity_change,
+    unitCost: h.unit_cost,
+    unitPrice: h.unit_price,
+    staffId: h.staff_id,
+    staffName: h.staff?.name || null,
+    orderId: h.order_id,
+    notes: h.notes,
+    createdAt: h.created_at
+  }));
+}
+
+export interface StockInsights {
+  totalItems: number;
+  totalStockValueCost: number;
+  totalStockValueRetail: number;
+  potentialProfit: number;
+  lowStockCount: number;
+  noMovementCount: number;
+  topSellers: { name: string; soldCount: number }[];
+  slowMovers: { name: string; daysSinceMovement: number }[];
+  consumptionByDay: { date: string; quantity: number }[];
+}
+
+export async function getStockInsights(): Promise<StockInsights> {
+  // Get basic stock data
+  const { data: stockData, error: stockError } = await supabase
+    .from('stock_items')
+    .select('id, name, current_stock, cost_price, sell_price, min_stock')
+    .eq('is_active', true);
+
+  if (stockError) throw stockError;
+
+  const items = stockData || [];
+  const totalItems = items.length;
+  const totalStockValueCost = items.reduce((sum, i) => sum + (i.current_stock * (i.cost_price || 0)), 0);
+  const totalStockValueRetail = items.reduce((sum, i) => sum + (i.current_stock * (i.sell_price || 0)), 0);
+  const potentialProfit = totalStockValueRetail - totalStockValueCost;
+  const lowStockCount = items.filter(i => i.current_stock <= (i.min_stock || 0)).length;
+
+  // Top sellers (last 30 days)
+  const { data: salesData } = await supabase
+    .from('stock_history')
+    .select('stock_item_id, quantity_change, stock_items(name)')
+    .eq('action_type', 'sale')
+    .gte('created_at', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
+
+  const salesByItem: Record<string, { name: string; total: number }> = {};
+  (salesData || []).forEach((s: any) => {
+    const id = s.stock_item_id;
+    if (!salesByItem[id]) {
+      salesByItem[id] = { name: s.stock_items?.name || 'Unknown', total: 0 };
+    }
+    salesByItem[id].total += Math.abs(s.quantity_change);
+  });
+
+  const topSellers = Object.values(salesByItem)
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 10)
+    .map(s => ({ name: s.name, soldCount: s.total }));
+
+  // Slow movers (no movement in 7+ days)
+  const { data: lastMovements } = await supabase
+    .from('stock_history')
+    .select('stock_item_id, created_at, stock_items(name)')
+    .order('created_at', { ascending: false });
+
+  const lastMoveByItem: Record<string, { name: string; date: Date }> = {};
+  (lastMovements || []).forEach((m: any) => {
+    if (!lastMoveByItem[m.stock_item_id]) {
+      lastMoveByItem[m.stock_item_id] = { name: m.stock_items?.name || 'Unknown', date: new Date(m.created_at) };
+    }
+  });
+
+  const now = new Date();
+  const slowMovers = Object.entries(lastMoveByItem)
+    .map(([id, { name, date }]) => ({
+      name,
+      daysSinceMovement: Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24))
+    }))
+    .filter(s => s.daysSinceMovement >= 7)
+    .sort((a, b) => b.daysSinceMovement - a.daysSinceMovement)
+    .slice(0, 10);
+
+  const noMovementCount = slowMovers.length;
+
+  // Consumption by day (last 7 days)
+  const consumptionByDay: { date: string; quantity: number }[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const date = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+    const dateStr = date.toISOString().split('T')[0];
+    const nextDate = new Date(date.getTime() + 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+    const { data: dayData } = await supabase
+      .from('stock_history')
+      .select('quantity_change')
+      .eq('action_type', 'sale')
+      .gte('created_at', dateStr)
+      .lt('created_at', nextDate);
+
+    const total = (dayData || []).reduce((sum: number, d: any) => sum + Math.abs(d.quantity_change), 0);
+    consumptionByDay.push({ date: dateStr, quantity: total });
+  }
+
+  return {
+    totalItems,
+    totalStockValueCost,
+    totalStockValueRetail,
+    potentialProfit,
+    lowStockCount,
+    noMovementCount,
+    topSellers,
+    slowMovers,
+    consumptionByDay
+  };
+}
+
+export interface StockAlert {
+  id: string;
+  stockItemId: string | null;
+  itemName: string | null;
+  alertType: string;
+  threshold: number;
+  daysThreshold: number | null;
+  isActive: boolean;
+  isTriggered: boolean;
+  lastTriggeredAt: string | null;
+}
+
+export async function getStockAlerts(): Promise<StockAlert[]> {
+  const { data, error } = await supabase
+    .from('stock_alerts')
+    .select(`*, stock_items(name)`)
+    .eq('is_active', true);
+
+  if (error) throw error;
+
+  return (data || []).map((a: any) => ({
+    id: a.id,
+    stockItemId: a.stock_item_id,
+    itemName: a.stock_items?.name || null,
+    alertType: a.alert_type,
+    threshold: a.threshold,
+    daysThreshold: a.days_threshold,
+    isActive: a.is_active,
+    isTriggered: a.is_triggered,
+    lastTriggeredAt: a.last_triggered_at
+  }));
+}
+
+export async function createStockAlert(data: {
+  stockItemId?: string;
+  alertType: string;
+  threshold: number;
+  daysThreshold?: number;
+}) {
+  const { error } = await supabase.from('stock_alerts').insert({
+    stock_item_id: data.stockItemId || null,
+    alert_type: data.alertType,
+    threshold: data.threshold,
+    days_threshold: data.daysThreshold || null,
+    is_active: true
+  });
+
+  if (error) throw error;
+  return { success: true };
+}
+
+export async function deleteStockAlert(id: string) {
+  const { error } = await supabase.from('stock_alerts').delete().eq('id', id);
+  if (error) throw error;
+  return { success: true };
+}
+
+export interface PriceHistoryEntry {
+  id: string;
+  stockItemId: string;
+  itemName: string;
+  oldCostPrice: number | null;
+  newCostPrice: number | null;
+  oldSellPrice: number | null;
+  newSellPrice: number | null;
+  changedBy: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+export async function getPriceHistory(stockItemId?: string): Promise<PriceHistoryEntry[]> {
+  let query = supabase
+    .from('price_history')
+    .select(`*, stock_items(name), staff(name)`)
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  if (stockItemId) {
+    query = query.eq('stock_item_id', stockItemId);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+
+  return (data || []).map((p: any) => ({
+    id: p.id,
+    stockItemId: p.stock_item_id,
+    itemName: p.stock_items?.name || 'Unknown',
+    oldCostPrice: p.old_cost_price,
+    newCostPrice: p.new_cost_price,
+    oldSellPrice: p.old_sell_price,
+    newSellPrice: p.new_sell_price,
+    changedBy: p.staff?.name || null,
+    reason: p.reason,
+    createdAt: p.created_at
+  }));
+}
+
