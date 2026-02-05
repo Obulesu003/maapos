@@ -135,8 +135,8 @@ export default function MenuGrid({ products, categories, onAddToCart, getItemQua
       </div>
 
       {/* Grid */}
-      <div className="flex-1 overflow-y-auto p-2 scrollbar-thin scrollbar-thumb-white/10">
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-3 pb-24">
+      <div className="flex-1 overflow-y-auto p-1.5 scrollbar-thin scrollbar-thumb-white/10">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-1.5 sm:gap-3 pb-24">
           <AnimatePresence mode='popLayout'>
             {filteredProducts.map(product => (
               <ProductCard
@@ -192,8 +192,8 @@ function ProductCard({ product, quantity, onClick }: ProductCardProps) {
       {/* Mobile-Optimized Compact Layout */}
       <div className="flex flex-col h-full w-full">
 
-        {/* Image - Fixed square ratio */}
-        <div className="aspect-square w-full relative bg-slate-900/50 overflow-hidden">
+        {/* Image - Widescreen (16:10) for shorter height */}
+        <div className="aspect-[16/10] w-full relative bg-slate-900/50 overflow-hidden">
           {product.imageUrl && !imgError ? (
             <img
               src={`${product.imageUrl.startsWith('/uploads') ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071') : ''}${product.imageUrl}`}
@@ -213,26 +213,26 @@ function ProductCard({ product, quantity, onClick }: ProductCardProps) {
 
           {/* Qty Badge */}
           {quantity > 0 && (
-            <div className="absolute top-2 right-2 bg-indigo-500 text-white text-[10px] font-bold h-5 w-5 flex items-center justify-center rounded-full shadow-md z-10">
+            <div className="absolute top-1.5 right-1.5 bg-indigo-500 text-white text-[9px] font-bold h-4 w-4 flex items-center justify-center rounded-full shadow-md z-10">
               {quantity}
             </div>
           )}
         </div>
 
-        {/* Content - Compact */}
-        <div className="p-2 flex flex-col flex-1 justify-between gap-1 min-h-[60px]">
-          <h3 className="font-semibold text-white text-[11px] leading-tight line-clamp-2">
+        {/* Content - Super Compact */}
+        <div className="p-1.5 flex flex-col flex-1 justify-between gap-1 min-h-[50px]">
+          <h3 className="font-medium text-white text-[10px] leading-3 line-clamp-2">
             {product.name}
           </h3>
 
           <div className="flex items-center justify-between mt-auto w-full">
-            <span className="font-bold text-xs text-emerald-400">
+            <span className="font-bold text-[11px] text-emerald-400">
               ₹{product.price}
             </span>
 
-            {/* Add Button - Small & unobtrusive */}
-            <div className={`w-7 h-7 rounded-full flex items-center justify-center ${quantity > 0 ? 'bg-indigo-500 text-white' : 'bg-slate-700 text-slate-300'}`}>
-              <Plus className="w-4 h-4" />
+            {/* Add Button - Minimalist */}
+            <div className={`w-6 h-6 rounded-full flex items-center justify-center ${quantity > 0 ? 'bg-indigo-500 text-white' : 'bg-slate-700 text-slate-300'}`}>
+              <Plus className="w-3.5 h-3.5" />
             </div>
           </div>
         </div>
