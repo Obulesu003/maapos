@@ -15,7 +15,7 @@ interface MenuGridProps {
 export default function MenuGrid({ products, categories, onAddToCart, getItemQuantity }: MenuGridProps) {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isExpanded, setIsExpanded] = useState(false); // Default collapsed on mobile
+  const [isExpanded, setIsExpanded] = useState(true); // Default expanded (View All)
   const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'non-veg'>('all');
 
   // Use passed categories
