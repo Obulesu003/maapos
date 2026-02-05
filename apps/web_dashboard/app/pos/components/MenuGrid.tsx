@@ -186,8 +186,8 @@ function ProductCard({ product, quantity, onClick }: ProductCardProps) {
         : 'bg-slate-800/60 border-slate-700/50 hover:bg-slate-700/60 hover:border-slate-600 hover:shadow-lg hover:shadow-black/20'
         }`}
     >
-      {/* Image Container */}
-      <div className="aspect-[4/3] bg-slate-900/50 relative overflow-hidden">
+      {/* Image Container - Square for compact 2-col mobile */}
+      <div className="aspect-square bg-slate-900/50 relative overflow-hidden">
         {product.imageUrl && !imgError ? (
           <img
             src={`${product.imageUrl.startsWith('/uploads') ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071') : ''}${product.imageUrl}`}
@@ -212,24 +212,21 @@ function ProductCard({ product, quantity, onClick }: ProductCardProps) {
         {/* Veg/Non-Veg Dot */}
         <div className={`absolute top-2 left-2 w-3 h-3 rounded-full border border-black/20 ${product.isVeg ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.8)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]'}`} />
 
-        {/* Add Button Overlay - 44px for proper touch target */}
-        <div className="absolute bottom-2 right-2 w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30 active:scale-90 transition-transform hover:from-emerald-400 hover:to-emerald-500">
-          <Plus className="w-6 h-6 stroke-[2.5]" />
+        {/* Add Button Overlay - 40px compact touch target */}
+        <div className="absolute bottom-1.5 right-1.5 w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30 active:scale-90 transition-transform">
+          <Plus className="w-5 h-5 stroke-[2.5]" />
         </div>
       </div>
 
-      {/* Info */}
-      <div className="p-2.5 flex flex-col justify-between flex-1 gap-1">
-        <h3 className="font-bold text-white text-xs leading-snug line-clamp-2 text-balance">
+      {/* Info - Compact */}
+      <div className="p-2 flex flex-col justify-between flex-1 gap-0.5">
+        <h3 className="font-bold text-white text-[11px] leading-tight line-clamp-2">
           {product.name}
         </h3>
 
         <div className="flex items-center justify-between mt-auto">
-          <span className="text-white font-bold text-sm bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-md">
+          <span className="font-bold text-xs bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded">
             ₹{product.price}
-          </span>
-          <span className="text-[9px] text-slate-400 uppercase tracking-wider font-medium">
-            {product.kitchenStation?.substring(0, 3)}
           </span>
         </div>
       </div>
