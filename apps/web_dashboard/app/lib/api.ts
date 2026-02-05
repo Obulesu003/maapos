@@ -172,16 +172,28 @@ export async function updateProduct(id: string, data: Partial<Product> | FormDat
   let updates: any = {};
   if (!(data instanceof FormData)) {
     if (data.name) updates.name = data.name;
-    if (data.price) updates.price = data.price;
+    if (data.price !== undefined) updates.price = data.price;
+    if (data.categoryId) updates.category_id = data.categoryId;
     if (data.isVeg !== undefined) updates.is_veg = data.isVeg;
     if (data.isAvailable !== undefined) updates.is_available = data.isAvailable;
+    if (data.kitchenStation) updates.kitchen_station = data.kitchenStation;
+    if (data.description !== undefined) updates.description = data.description;
+    if (data.imageUrl !== undefined) updates.image_url = data.imageUrl;
+    if (data.pricePerPiece !== undefined) updates.price_per_piece = data.pricePerPiece;
+    if (data.piecesPerPack !== undefined) updates.pieces_per_pack = data.piecesPerPack;
     if (data.nightSurcharge !== undefined) updates.night_surcharge_rs = data.nightSurcharge;
   } else {
     // Handle FormData update
     if (data.has('name')) updates.name = data.get('name');
     if (data.has('price')) updates.price = parseFloat(data.get('price') as string);
+    if (data.has('categoryId')) updates.category_id = data.get('categoryId');
     if (data.has('isVeg')) updates.is_veg = data.get('isVeg') === 'true';
     if (data.has('isAvailable')) updates.is_available = data.get('isAvailable') === 'true';
+    if (data.has('kitchenStation')) updates.kitchen_station = data.get('kitchenStation');
+    if (data.has('description')) updates.description = data.get('description');
+    if (data.has('imageUrl')) updates.image_url = data.get('imageUrl');
+    if (data.has('pricePerPiece')) updates.price_per_piece = parseFloat(data.get('pricePerPiece') as string);
+    if (data.has('piecesPerPack')) updates.pieces_per_pack = parseInt(data.get('piecesPerPack') as string);
     if (data.has('nightSurcharge')) updates.night_surcharge_rs = parseFloat(data.get('nightSurcharge') as string);
   }
 
@@ -502,7 +514,8 @@ export async function createOrder(order: CreateOrderRequest) {
       unit_price: i.unitPrice,
       total_price: i.unitPrice * i.quantity,
       sale_unit: i.saleUnit || 'piece',
-      pieces_per_pack: (i as any).piecesPerPack || null
+      pieces_per_pack: i.piecesPerPack || null,
+      variant_id: i.variantId || null
     }))
   };
 
@@ -789,8 +802,8 @@ export async function createStockItem(data: CreateStockItemRequest) {
     else createdVariants = variants;
   }
 
-  // Auto-sync for Cigarettes (handle common typos)
-  const isCigaretteCat = ['Cigarettes', 'Cigerretes', 'Cigarretes', 'Cigarette'].includes(data.category);
+  // Auto-sync for Cigarettes (case-insensitive check for common typos)
+  const isCigaretteCat = ['cigarettes', 'cigerretes', 'cigarretes', 'cigarette'].includes(data.category?.toLowerCase() || '');
   if (isCigaretteCat) {
     // Fire and forget
     await syncCigarettesToMenu(item, createdVariants);
@@ -801,19 +814,24 @@ export async function createStockItem(data: CreateStockItemRequest) {
 
 // Helper to auto-create Menu Products for Cigarettes
 // Helper to auto-create Menu Products for Cigarettes (Consolidated Version)
-async function syncCigarettesToMenu(item: any, variants: any[]) {
+export async function syncCigarettesToMenu(item: any, variants: any[]) {
   try {
     // 1. Get/Create "Cigarettes" Menu Category
+    // 1. Get/Create "Cigarettes" Menu Category (Case Insensitive)
     let { data: cat } = await supabase.from('categories')
       .select('id')
-      .in('name', ['Cigarettes', 'Cigerretes', 'Cigarretes'])
+      .ilike('name', 'cigarette%')
       .maybeSingle();
 
     if (!cat) {
-      const { data: newCat } = await supabase.from('categories').insert({ name: 'Cigarettes', sort_order: 99 }).select('id').single();
+      console.log('Category not found, creating Cigarettes...');
+      const { data: newCat, error: catError } = await supabase.from('categories').insert({ name: 'Cigarettes', sort_order: 99 }).select('id').single();
+      if (catError) {
+        console.error('Error creating category:', catError);
+        throw new Error('Could not find or create Cigarettes category');
+      }
       cat = newCat;
     }
-    if (!cat) return;
 
     // 2. Prepare Consolidated Data
     const packVariations = (variants || []).map(v => ({
@@ -830,7 +848,8 @@ async function syncCigarettesToMenu(item: any, variants: any[]) {
       price: item.sell_price,
       category_id: cat.id,
       is_available: true,
-      kitchen_station: 'bar',
+      outlet_id: item.outlet_id, // Ensure it belongs to the same outlet
+      kitchen_station: null, // Don't hardcode 'bar', let it be generic to show in all views
       is_veg: true,
       price_per_piece: item.price_per_piece,
       pieces_per_pack: item.pieces_per_pack || 20,
@@ -868,8 +887,8 @@ async function syncCigarettesToMenu(item: any, variants: any[]) {
       const variantNames = variants.map(v => `${item.name} ${v.name}`);
       await supabase.from('products').update({ is_available: false }).in('name', variantNames);
     }
-    // Also cleanup old (Loose) cards
-    await supabase.from('products').update({ is_available: false }).ilike('name', `${item.name} (Loose)%`);
+    // Also cleanup old (Loose) cards (Disabled to prevent accidental hiding)
+    // await supabase.from('products').update({ is_available: false }).ilike('name', `${item.name} (Loose)%`);
 
   } catch (err) {
     console.error('Failed to sync consolidated cigarettes:', err);
@@ -1109,8 +1128,14 @@ export async function deleteStockItem(id: string) {
       await supabase.from('recipes').delete().in('product_id', idsArray);
     }
 
-    // 4. Soft delete the stock item itself
-    const { error } = await supabase.from('stock_items').update({ is_active: false }).eq('id', id);
+    // 4. Delete inventory transactions first (foreign key constraint)
+    await supabase.from('inventory_transactions').delete().eq('stock_item_id', id);
+
+    // 5. Delete variants (foreign key constraint)
+    await supabase.from('stock_variants').delete().eq('stock_item_id', id);
+
+    // 6. HARD delete the stock item (not soft delete - that causes duplicate name issues)
+    const { error } = await supabase.from('stock_items').delete().eq('id', id);
     if (error) throw error;
 
     return { success: true };
@@ -1610,7 +1635,7 @@ export interface Category { id: string; name: string; sortOrder?: number; isActi
 export interface Modifier { id: string; name: string; price: number; isRequired?: boolean; type?: string; groupName?: string; stockItemId?: string; variantId?: string; }
 export type TableStatus = 'free' | 'occupied' | 'reserved' | 'dirty';
 export interface Table { id: string; number: string; capacity: number; status: TableStatus; currentOrderId?: string; section?: string; posX?: number; posY?: number; }
-export interface OrderItem { productId: string; productName: string; quantity: number; unitPrice: number; saleUnit?: 'pack' | 'piece'; modifiers?: Modifier[]; notes?: string; status?: 'pending' | 'preparing' | 'ready' | 'served'; }
+export interface OrderItem { productId: string; productName: string; quantity: number; unitPrice: number; saleUnit?: 'pack' | 'piece'; piecesPerPack?: number; variantId?: string; modifiers?: Modifier[]; notes?: string; status?: 'pending' | 'preparing' | 'ready' | 'served'; }
 export interface CreateOrderRequest { outletId: string; tableId?: string; customerId?: string; staffId: string; orderType: 'dine_in' | 'takeaway' | 'delivery' | 'aggregator'; items: OrderItem[]; notes?: string; discountAmount?: number; discountType?: 'percentage' | 'fixed'; subtotal?: number; tax?: number; total?: number; }
 export interface CreateOrderResponse { success: boolean; orderId: string; orderNumber: number; total: number; }
 export interface Order { id: string; orderNumber: number; tableId?: string; customerId?: string; orderType: string; status: string; items: OrderItem[]; subtotal: number; tax: number; discount: number; total: number; createdAt: string; }
@@ -1754,4 +1779,41 @@ export async function bulkFixItemImages() {
   if (reActivations.size > 0) await supabase.from('products').update({ is_available: true }).in('id', Array.from(reActivations));
 
   return { success: true, fixedCount: updates.length, cleanedCount: deactivations.size, recoveredCount: reActivations.size };
+}
+
+// ==========================================
+// Surge Config
+// ==========================================
+export interface SurgeConfig {
+  isEnabled: boolean;
+  surgePercentage: number;
+  startHour: number;
+  endHour: number;
+  excludedCategories: string[];
+}
+
+export async function getSurgeConfig(): Promise<SurgeConfig> {
+  const { data, error } = await supabase
+    .from('surge_config')
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    // Return default config if no config in DB
+    return {
+      isEnabled: true,
+      surgePercentage: 20,
+      startHour: 0,
+      endHour: 6,
+      excludedCategories: []
+    };
+  }
+
+  return {
+    isEnabled: data.is_enabled,
+    surgePercentage: data.surge_percentage,
+    startHour: data.start_hour,
+    endHour: data.end_hour,
+    excludedCategories: data.excluded_categories || []
+  };
 }

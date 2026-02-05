@@ -116,10 +116,10 @@ export default function POSPage() {
     };
   }, []);
 
-  async function loadData() {
+  async function loadData(silent = false) {
     try {
-      console.log('Loading Data...');
-      setIsLoading(true);
+      console.log('Loading Data...', { silent });
+      if (!silent) setIsLoading(true);
       const [productsData, tablesData, categoriesData] = await Promise.all([
         getProducts(),
         getTables(),
@@ -133,7 +133,7 @@ export default function POSPage() {
       console.error('Load Error:', err);
       setError('Failed to load data: ' + (err as any).message);
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }
 
@@ -259,7 +259,8 @@ export default function POSPage() {
         piecesPerPack: piecesPerPack || product.piecesPerPack, // Store for inventory logic
         modifiers: selectedModifiers,
         notes,
-        categoryName // For night surge check
+        categoryName, // For night surge check
+        nightSurcharge: product.nightSurcharge || 0 // Fixed surcharge per unit
       } as any]);
     }
 
@@ -317,16 +318,27 @@ export default function POSPage() {
     // Base subtotal (without surge)
     const subtotal = cart.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0);
 
-    // Night surge: 20% for eligible items (exclude Cigarettes category)
+    // Night surge:
+    // 1. Fixed per-item surcharge (from product's nightSurcharge field)
+    // 2. Global 20% for non-cigarette items
     let nightSurge = 0;
     if (isNightTime) {
       nightSurge = cart.reduce((sum, item) => {
+        let itemSurge = 0;
         const catName = (item as any).categoryName?.toLowerCase() || '';
         const isCigarette = catName.includes('cigarette') || catName.includes('cigar');
-        if (!isCigarette) {
-          return sum + (item.unitPrice * item.quantity * 0.20); // 20% surge
+
+        // Fixed flat surcharge (e.g., ₹2/piece for cigarettes during night)
+        if ((item as any).nightSurcharge) {
+          itemSurge += ((item as any).nightSurcharge * item.quantity);
         }
-        return sum;
+
+        // Global 20% surge only for non-cigarette items
+        if (!isCigarette) {
+          itemSurge += (item.unitPrice * item.quantity * 0.20);
+        }
+
+        return sum + itemSurge;
       }, 0);
     }
 
@@ -376,7 +388,8 @@ export default function POSPage() {
           productName: item.productName,
           quantity: item.quantity,
           unitPrice: item.unitPrice,
-          saleUnit: item.saleUnit, // Ensure saleUnit is passed
+          saleUnit: item.saleUnit,
+          piecesPerPack: (item as any).piecesPerPack,
           modifiers: item.modifiers?.length ? item.modifiers.map(m => ({
             id: m.id,
             name: m.name,
@@ -419,7 +432,7 @@ export default function POSPage() {
         setSelectedCustomer(null);
         setDiscount(null);
         setLastOrder(orderData);
-        loadData();
+        loadData(true); // Silent refresh to avoid unmounting ReceiptDialog
       } else {
         throw new Error('Order creation reported failure');
       }

@@ -32,14 +32,14 @@ app.http('getStockItems', {
             const itemsWithVariants = items.map(item => {
                 const itemVariants = variants.filter(v => v.stockItemId === item.id);
                 const totalStock = itemVariants.length > 0
-                    ? itemVariants.reduce((sum, v) => sum + (v.currentStock || 0), 0)
-                    : item.currentStock || 0;
+                    ? itemVariants.reduce((sum, v) => sum + Number(v.currentStock || 0), 0)
+                    : Number(item.currentStock || 0);
 
                 return {
                     ...item,
                     variants: itemVariants,
                     totalStock,
-                    status: totalStock <= 0 ? 'critical' : totalStock <= (item.minStock || 5) ? 'low' : 'ok'
+                    status: totalStock <= 0 ? 'critical' : totalStock <= Number(item.minStock || 5) ? 'low' : 'ok'
                 };
             });
 

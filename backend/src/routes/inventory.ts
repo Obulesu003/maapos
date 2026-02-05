@@ -98,15 +98,15 @@ router.get('/getStockItems', authenticate(), async (req: AuthenticatedRequest, r
         const itemsWithVariants = items.map(item => {
             const itemVariants = variants.filter(v => v.stockItemId === item.id);
             const totalStock = itemVariants.length > 0
-                ? itemVariants.reduce((sum, v) => sum + (v.currentStock || 0), 0)
-                : item.currentStock || 0;
+                ? itemVariants.reduce((sum, v) => sum + Number(v.currentStock || 0), 0)
+                : Number(item.currentStock || 0);
 
             return {
                 ...item,
                 variants: itemVariants,
                 totalStock,
                 nightSurchargePct: Number(item.nightSurchargeRs) || 0, // Map nightSurchargeRs to nightSurchargePct for frontend
-                status: totalStock <= 0 ? 'critical' : totalStock <= (item.minStock || 5) ? 'low' : 'ok'
+                status: totalStock <= 0 ? 'critical' : totalStock <= Number(item.minStock || 5) ? 'low' : 'ok'
             };
         });
 
@@ -252,14 +252,14 @@ router.post('/createStockItem', authenticate(['manager', 'admin']), async (req: 
                 description: data.description,
                 unit: data.unit,
                 piecesPerPack: data.piecesPerPack,
-                currentStock: data.currentStock,
-                minStock: data.minStock,
+                currentStock: String(data.currentStock || 0),
+                minStock: Number(data.minStock || 5),
                 costPrice: String(data.costPrice),
                 sellPrice: String(data.sellPrice),
                 pricePerPiece: data.pricePerPiece ? String(data.pricePerPiece) : null,
                 nightSurchargeRs: String(data.nightSurchargeRs || 0),
                 imageUrl: data.imageUrl,
-            })
+            } as any)
             .returning();
 
         // Insert Variants
@@ -267,15 +267,15 @@ router.post('/createStockItem', authenticate(['manager', 'admin']), async (req: 
         if (data.variants && data.variants.length > 0) {
             createdVariants = await db
                 .insert(stockVariants)
-                .values(data.variants.map((v) => ({
+                .values(data.variants.map((v: any) => ({
                     stockItemId: newItem.id,
                     name: v.name,
                     quantityInPack: v.piecesPerPack || v.quantityInPack || 1,
                     sellPrice: v.sellPrice ? String(v.sellPrice) : null,
                     priceMultiplier: String(v.priceMultiplier || 1),
-                    currentStock: v.currentStock,
+                    currentStock: String(v.currentStock || 0),
                     sku: v.sku,
-                })))
+                })) as any)
                 .returning();
         }
 
@@ -468,13 +468,13 @@ router.get('/getInventoryReport', authenticate(['manager', 'admin']), async (req
         const purchases = transactions.filter(t => t.type === 'purchase');
         const wastage = transactions.filter(t => t.type === 'wastage');
 
-        const totalSold = sales.reduce((sum, t) => sum + Math.abs(t.quantity), 0);
-        const totalPurchased = purchases.reduce((sum, t) => sum + t.quantity, 0);
-        const totalWasted = wastage.reduce((sum, t) => sum + Math.abs(t.quantity), 0);
+        const totalSold = sales.reduce((sum, t) => sum + Math.abs(Number(t.quantity)), 0);
+        const totalPurchased = purchases.reduce((sum, t) => sum + Number(t.quantity), 0);
+        const totalWasted = wastage.reduce((sum, t) => sum + Math.abs(Number(t.quantity)), 0);
 
         // Get low stock items
         const lowStockItems = items.filter(i =>
-            (i.currentStock || 0) <= (i.minStock || 5)
+            Number(i.currentStock || 0) <= Number(i.minStock || 5)
         );
 
         // Group by category
@@ -482,7 +482,7 @@ router.get('/getInventoryReport', authenticate(['manager', 'admin']), async (req
             const cat = item.category || 'Other';
             if (!acc[cat]) acc[cat] = { count: 0, totalStock: 0 };
             acc[cat].count++;
-            acc[cat].totalStock += item.currentStock || 0;
+            acc[cat].totalStock += Number(item.currentStock || 0);
             return acc;
         }, {} as Record<string, { count: number; totalStock: number }>);
 

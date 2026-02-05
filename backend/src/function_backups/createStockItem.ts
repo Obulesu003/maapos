@@ -89,22 +89,19 @@ app.http('createStockItem', {
             const [newItem] = await db
                 .insert(stockItems)
                 .values({
-                    outletId,
+                    outletId: outletId!,
                     categoryId, // Added resolved ID
                     category: data.category,
                     name: data.name,
                     sku: data.sku,
                     description: data.description,
                     unit: data.unit,
-                    currentStock: data.currentStock,
-                    minStock: data.minStock,
+                    currentStock: String(data.currentStock || 0),
+                    minStock: Number(data.minStock || 5),
                     costPrice: String(data.costPrice),
                     sellPrice: String(data.sellPrice),
-                    // nightSurchargeRs: String(data.nightSurchargeRs), // Excluded: DB column missing
-                    // hasNightPricing: data.hasNightPricing, // Excluded: DB column missing
-                    // type: data.type, // Excluded: DB column missing
                     imageUrl: data.imageUrl,
-                })
+                } as any)
                 .returning();
 
             // Insert variants if provided
@@ -118,9 +115,9 @@ app.http('createStockItem', {
                         quantityInPack: v.quantityInPack,
                         sellPrice: v.sellPrice ? String(v.sellPrice) : null,
                         priceMultiplier: String(v.priceMultiplier),
-                        currentStock: v.currentStock,
+                        currentStock: String(v.currentStock || 0),
                         sku: v.sku,
-                    })))
+                    })) as any)
                     .returning();
             }
 

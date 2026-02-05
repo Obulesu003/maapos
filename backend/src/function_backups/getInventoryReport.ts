@@ -53,13 +53,13 @@ app.http('getInventoryReport', {
             const purchases = transactions.filter(t => t.type === 'purchase');
             const wastage = transactions.filter(t => t.type === 'wastage');
 
-            const totalSold = sales.reduce((sum, t) => sum + Math.abs(t.quantity), 0);
-            const totalPurchased = purchases.reduce((sum, t) => sum + t.quantity, 0);
-            const totalWasted = wastage.reduce((sum, t) => sum + Math.abs(t.quantity), 0);
+            const totalSold = sales.reduce((sum, t) => sum + Math.abs(Number(t.quantity)), 0);
+            const totalPurchased = purchases.reduce((sum, t) => sum + Number(t.quantity), 0);
+            const totalWasted = wastage.reduce((sum, t) => sum + Math.abs(Number(t.quantity)), 0);
 
             // Get low stock items
             const lowStockItems = items.filter(i =>
-                (i.currentStock || 0) <= (i.minStock || 5)
+                Number(i.currentStock || 0) <= Number(i.minStock || 5)
             );
 
             // Group by category
@@ -67,7 +67,7 @@ app.http('getInventoryReport', {
                 const cat = item.category || 'Other';
                 if (!acc[cat]) acc[cat] = { count: 0, totalStock: 0 };
                 acc[cat].count++;
-                acc[cat].totalStock += item.currentStock || 0;
+                acc[cat].totalStock += Number(item.currentStock || 0);
                 return acc;
             }, {} as Record<string, { count: number; totalStock: number }>);
 

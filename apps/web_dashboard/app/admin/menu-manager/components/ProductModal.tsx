@@ -24,6 +24,8 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
     const [isVeg, setIsVeg] = useState(product?.isVeg ?? true);
     const [kitchenStation, setKitchenStation] = useState(product?.kitchenStation || 'hot');
     const [nightSurcharge, setNightSurcharge] = useState(product?.nightSurcharge?.toString() || '');
+    const [pricePerPiece, setPricePerPiece] = useState(product?.pricePerPiece?.toString() || '');
+    const [piecesPerPack, setPiecesPerPack] = useState(product?.piecesPerPack?.toString() || '20');
 
     // Image State
     const [imageFile, setImageFile] = useState<File | null>(null);
@@ -75,6 +77,8 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
             formData.append('kitchenStation', kitchenStation);
             formData.append('description', description);
             if (nightSurcharge) formData.append('nightSurcharge', nightSurcharge);
+            if (pricePerPiece) formData.append('pricePerPiece', pricePerPiece);
+            if (piecesPerPack) formData.append('piecesPerPack', piecesPerPack);
 
             if (imageFile) {
                 formData.append('image', imageFile);
@@ -280,6 +284,41 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
                                         Extra amount added automatically from 12 AM to 6 AM.
                                     </span>
                                 </div>
+                            </div>
+
+                            {/* Multi-Unit Pricing (Loose) */}
+                            <div className="bg-indigo-500/10 border border-indigo-500/20 p-4 rounded-xl">
+                                <div className="flex items-center gap-2 mb-3">
+                                    <span className="text-xl">🚬</span>
+                                    <h3 className="text-sm font-bold text-indigo-300 uppercase tracking-wider">Loose Item Settings (Optional)</h3>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-slate-400 mb-1">Loose Price (₹ per PC)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={pricePerPiece}
+                                            onChange={(e) => setPricePerPiece(e.target.value)}
+                                            className="w-full bg-slate-900 border border-indigo-500/30 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                                            placeholder="e.g. 18"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-slate-400 mb-1">Pieces per Pack</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={piecesPerPack}
+                                            onChange={(e) => setPiecesPerPack(e.target.value)}
+                                            className="w-full bg-slate-900 border border-indigo-500/30 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                                            placeholder="e.g. 20"
+                                        />
+                                    </div>
+                                </div>
+                                <p className="text-[10px] text-indigo-400/70 mt-3 italic">
+                                    Used for inventory deduction: Selling 1 loose piece will deduct 1/{piecesPerPack || 20} of a pack.
+                                </p>
                             </div>
 
                             {/* Description */}

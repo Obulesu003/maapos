@@ -57,12 +57,9 @@ app.use('/api', recipeRoutes);
 app.use('/api', purchaseOrderRoutes);
 
 // Start Server
-// Start Server only if run directly (development mode)
-if (require.main === module) {
-    app.listen(PORT, () => {
-        console.log(`\n🚀 Server running on http://localhost:${PORT}`);
-        console.log(`👉 API Endpoint: http://localhost:${PORT}/api`);
-    });
-}
+app.listen(PORT, () => {
+    console.log(`\n🚀 Server running on http://localhost:${PORT}`);
+    console.log(`👉 API Endpoint: http://localhost:${PORT}/api`);
+});
 
 export default app;

@@ -144,6 +144,7 @@ export const orderItems = pgTable('order_items', {
   modifiers: jsonb('modifiers').default([]),
   notes: text('notes'),
   kitchenStation: varchar('kitchen_station', { length: 20 }),
+  saleUnit: varchar('sale_unit', { length: 20 }).default('piece'),
   kotStatus: varchar('kot_status', { length: 20 }).default('pending'),
   kotPrintedAt: timestamp('kot_printed_at'),
   createdAt: timestamp('created_at').defaultNow(),

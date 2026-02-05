@@ -72,7 +72,7 @@ export default function UnitSelectionDialog({ product, onSelect, onClose }: Unit
                         <>
                             {/* Default Loose - Simplified as per user request */}
                             <button
-                                onClick={() => onSelect({ name: 'Loose / Piece', price: product.pricePerPiece!, unit: 'piece', pieces: 1 })}
+                                onClick={() => onSelect({ name: 'Loose / Piece', price: product.pricePerPiece!, unit: 'piece', pieces: product.piecesPerPack || 20 })}
                                 className="w-full group relative bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex items-center justify-between hover:bg-emerald-500/20 hover:border-emerald-500 transition-all"
                             >
                                 <div className="flex items-center gap-3">

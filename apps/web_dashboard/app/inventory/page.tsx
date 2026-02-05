@@ -354,6 +354,7 @@ export default function InventoryPage() {
                       <th className="px-4 py-3 text-left text-sm text-slate-300">Category</th>
                       <th className="px-4 py-3 text-left text-sm text-slate-300">Variants</th>
                       <th className="px-4 py-3 text-left text-sm text-slate-300">Stock</th>
+                      <th className="px-4 py-3 text-left text-sm text-slate-300">Pieces</th>
                       <th className="px-4 py-3 text-left text-sm text-slate-300">Price</th>
                       <th className="px-4 py-3 text-left text-sm text-slate-300">Margin</th>
                       <th className="px-4 py-3 text-left text-sm text-slate-300">Night</th>
@@ -415,6 +416,43 @@ export default function InventoryPage() {
                               {Number(item.currentStock).toFixed(item.unit === 'pc' ? 0 : 2).replace(/\.00$/, '')} {item.unit}
                             </span>
                           </td>
+                          <td className="px-4 py-3">
+                            {(() => {
+                              // Calculate pieces from MAIN STOCK (which sales deduct from)
+                              // Use weighted average piecesPerPack if variants exist
+                              if (item.variants && item.variants.length > 0) {
+                                // Calculate weighted average: totalPieces / totalPacks
+                                const totalVariantPieces = item.variants.reduce((sum, v) => {
+                                  return sum + ((Number(v.currentStock) || 0) * (Number(v.piecesPerPack) || 1));
+                                }, 0);
+                                const totalVariantPacks = item.variants.reduce((sum, v) => {
+                                  return sum + (Number(v.currentStock) || 0);
+                                }, 0);
+
+                                if (totalVariantPacks > 0) {
+                                  // Weighted avg pps = total pieces / total packs
+                                  const avgPiecesPerPack = totalVariantPieces / totalVariantPacks;
+                                  // Use MAIN stock (which is what sales deduct from)
+                                  const currentPieces = Number(item.currentStock) * avgPiecesPerPack;
+                                  return (
+                                    <span className="text-cyan-400 font-medium">
+                                      {Math.floor(currentPieces)} pc
+                                    </span>
+                                  );
+                                }
+                              }
+                              // Fallback: no variants, use main stock × piecesPerPack
+                              const ppp = Number(item.piecesPerPack) || 1;
+                              if (ppp > 1) {
+                                return (
+                                  <span className="text-cyan-400 font-medium">
+                                    {Math.floor(Number(item.currentStock) * ppp)} pc
+                                  </span>
+                                );
+                              }
+                              return <span className="text-slate-500">-</span>;
+                            })()}
+                          </td>
                           <td className="px-4 py-3 text-white">₹{Number(item.sellPrice).toFixed(0)}</td>
                           <td className="px-4 py-3">
                             <span className={`text-sm ${margin >= 30 ? 'text-green-400' : margin >= 15 ? 'text-amber-400' : 'text-red-400'}`}>
@@ -440,6 +478,24 @@ export default function InventoryPage() {
                               >
                                 📦+
                               </button>
+                              {/* Manual Sync for Cigarettes */}
+                              {item.category.toLowerCase().includes('cigarette') && (
+                                <button
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    try {
+                                      await api.syncCigarettesToMenu(item, item.variants || []);
+                                      success('Synced to Menu successfully!');
+                                    } catch (err) {
+                                      error('Sync failed');
+                                    }
+                                  }}
+                                  className="px-2 py-1 bg-amber-600 text-white text-xs rounded hover:bg-amber-700"
+                                  title="Sync to Menu (Fix missing POS item)"
+                                >
+                                  🔄
+                                </button>
+                              )}
                               <button
                                 onClick={() => handleEdit(item)}
                                 className="px-2 py-1 bg-slate-600 text-white text-xs rounded hover:bg-slate-500"
@@ -1512,6 +1568,11 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
     setLoading(true);
 
     try {
+      // Determine piecesPerPack: use first variant's value if variants exist, otherwise use form field
+      const effectivePiecesPerPack = variants.filter(v => v.name).length > 0
+        ? Number(variants[0].piecesPerPack) || Number(formData.piecesPerPack) || 1
+        : Number(formData.piecesPerPack) || 1;
+
       await api.createStockItem({
         category: formData.category,
         name: formData.itemType ? `${formData.name} ${formData.itemType}` : formData.name,
@@ -1521,8 +1582,9 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
         sellPrice: Number(formData.sellPrice),
         costPrice: Number(formData.costPrice) || 0,
         minStock: Number(formData.minStock),
-        nightSurchargePct: Number(formData.nightSurchargeRs) || 0, // Ensure strictly number
+        nightSurchargePct: Number(formData.nightSurchargeRs) || 0,
         pricePerPiece: Number(formData.pricePerPiece) || undefined,
+        piecesPerPack: effectivePiecesPerPack, // Now properly saved!
         imageUrl: formData.imageUrl || undefined,
         variants: variants.filter(v => v.name).length > 0 ? variants.filter(v => v.name).map(v => ({
           name: v.name,
@@ -1731,8 +1793,8 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
             </div>
           </div>
 
-          {/* Row 3: SKU + Min Stock Alert */}
-          <div className="grid grid-cols-2 gap-4">
+          {/* Row 3: SKU + Min Stock + Pcs per Pack */}
+          <div className="grid grid-cols-3 gap-4">
             <div>
               <label className="block text-sm text-slate-400 mb-1">SKU (Optional)</label>
               <input
@@ -1753,6 +1815,26 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
                 placeholder="5"
               />
             </div>
+            {/* Only show Pieces Per Pack if NO variants - variants have their own pcs/pack */}
+            {variants.filter(v => v.name).length === 0 ? (
+              <div>
+                <label className="block text-sm text-slate-400 mb-1">Pieces Per Pack</label>
+                <input
+                  type="number"
+                  value={formData.piecesPerPack}
+                  onChange={(e) => setFormData({ ...formData, piecesPerPack: e.target.value })}
+                  className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5 border border-indigo-500/30"
+                  placeholder="20"
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="block text-sm text-slate-400 mb-1">Pieces Per Pack</label>
+                <div className="bg-slate-800 text-slate-500 rounded-lg px-3 py-2.5 text-sm italic">
+                  From variants ✓
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Row 4: Per Piece Pricing (HIGHLIGHTED) */}
@@ -1826,6 +1908,16 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
                   <span>+</span> Add Variant
                 </button>
               </div>
+
+              {variants.length > 0 && (
+                <div className="grid grid-cols-5 gap-2 px-2 pb-2 text-[10px] uppercase font-bold text-slate-500">
+                  <div className="col-span-1">Name</div>
+                  <div>Pcs/Pack</div>
+                  <div>Price (₹)</div>
+                  <div>Stock (Qty)</div>
+                  <div></div>
+                </div>
+              )}
 
               {variants.length > 0 ? (
                 <div className="space-y-2">
@@ -2172,6 +2264,17 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
                   + Add Variant
                 </button>
               </div>
+
+              {variants.length > 0 && (
+                <div className="grid grid-cols-5 gap-2 px-2 pb-2 text-[10px] uppercase font-bold text-slate-500">
+                  <div className="col-span-1">Name</div>
+                  <div>Pcs/Pack</div>
+                  <div>Price (₹)</div>
+                  <div>Stock (Qty)</div>
+                  <div></div>
+                </div>
+              )}
+
               {variants.map((v, idx) => (
                 <div key={idx} className="grid grid-cols-5 gap-2 mb-2 bg-slate-700/30 p-2 rounded">
                   <input
