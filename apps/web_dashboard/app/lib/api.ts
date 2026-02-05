@@ -2116,6 +2116,8 @@ export interface CustomerStats {
   visitsThisWeek: number;
   visitsThisMonth: number;
   preferredTime: string; // "Morning", "Afternoon", "Evening"
+  visitsByDay: Record<string, number>; // { "Mon": 5, "Tue": 2 ... }
+  visitsByHour: Record<string, number>; // { "11 AM": 2, "7 PM": 5 ... }
   recentOrders: {
     id: string;
     orderNumber: string;
@@ -2132,7 +2134,7 @@ export async function getCustomerStats(customerId: string): Promise<CustomerStat
     .select('*')
     .eq('customer_id', customerId)
     .order('created_at', { ascending: false })
-    .limit(50); // Analyze last 50 orders
+    .limit(100); // Analyze last 100 orders for better stats
 
   if (error) throw error;
 
@@ -2145,6 +2147,8 @@ export async function getCustomerStats(customerId: string): Promise<CustomerStat
       visitsThisWeek: 0,
       visitsThisMonth: 0,
       preferredTime: 'N/A',
+      visitsByDay: {},
+      visitsByHour: {},
       recentOrders: []
     };
   }
@@ -2160,6 +2164,8 @@ export async function getCustomerStats(customerId: string): Promise<CustomerStat
 
   // Timing analysis
   const timeSlots = { morning: 0, afternoon: 0, evening: 0 }; // < 12, 12-17, > 17
+  const dayCounts: Record<string, number> = { 'Sun': 0, 'Mon': 0, 'Tue': 0, 'Wed': 0, 'Thu': 0, 'Fri': 0, 'Sat': 0 };
+  const hourCounts: Record<string, number> = {};
 
   orders.forEach(order => {
     const date = new Date(order.created_at);
@@ -2169,6 +2175,17 @@ export async function getCustomerStats(customerId: string): Promise<CustomerStat
     if (date >= startOfMonth) visitsThisMonth++;
 
     const hour = date.getHours();
+
+    // Day of Week
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const dayName = days[date.getDay()];
+    dayCounts[dayName] = (dayCounts[dayName] || 0) + 1;
+
+    // Hour Slot
+    const hourLabel = hour === 0 ? '12 AM' : hour < 12 ? `${hour} AM` : hour === 12 ? '12 PM' : `${hour - 12} PM`;
+    hourCounts[hourLabel] = (hourCounts[hourLabel] || 0) + 1;
+
+    // Time of Day
     if (hour < 12) timeSlots.morning++;
     else if (hour < 17) timeSlots.afternoon++;
     else timeSlots.evening++;
@@ -2178,6 +2195,9 @@ export async function getCustomerStats(customerId: string): Promise<CustomerStat
   let preferredTime = 'Evening';
   if (timeSlots.morning > timeSlots.afternoon && timeSlots.morning > timeSlots.evening) preferredTime = 'Morning';
   else if (timeSlots.afternoon > timeSlots.morning && timeSlots.afternoon > timeSlots.evening) preferredTime = 'Afternoon';
+
+  // Sort hour counts to get top 3 or just pass all
+  // We'll pass raw hourly data for UI to visualize or pick top
 
   // 3. Format Recent Orders (Top 5)
   const recentOrders = orders.slice(0, 5).map(o => ({
@@ -2196,6 +2216,8 @@ export async function getCustomerStats(customerId: string): Promise<CustomerStat
     visitsThisWeek,
     visitsThisMonth,
     preferredTime,
+    visitsByDay: dayCounts,
+    visitsByHour: hourCounts,
     recentOrders
   };
 }
