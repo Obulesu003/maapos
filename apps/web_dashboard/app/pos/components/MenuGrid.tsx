@@ -167,11 +167,14 @@ interface ProductCardProps {
   onClick: () => void;
 }
 
+interface ProductCardProps {
+  product: Product;
+  quantity: number;
+  onClick: () => void;
+}
+
 function ProductCard({ product, quantity, onClick }: ProductCardProps) {
   const [imgError, setImgError] = useState(false);
-
-  // Reset error state if product changes (though distinct keys should handle this, safety check)
-  // actually key={product.id} handles it.
 
   return (
     <motion.button
@@ -181,53 +184,57 @@ function ProductCard({ product, quantity, onClick }: ProductCardProps) {
       exit={{ opacity: 0, scale: 0.9 }}
       whileTap={{ scale: 0.95 }}
       onClick={onClick}
-      className={`relative flex flex-col items-stretch text-left rounded-2xl overflow-hidden border transition-all cursor-pointer ${quantity > 0
-        ? 'bg-indigo-900/30 border-indigo-500/50 shadow-[0_0_20px_rgba(99,102,241,0.25)]'
-        : 'bg-slate-800/60 border-slate-700/50 hover:bg-slate-700/60 hover:border-slate-600 hover:shadow-lg hover:shadow-black/20'
+      className={`relative flex flex-col text-left rounded-xl overflow-hidden border transition-all cursor-pointer h-full ${quantity > 0
+        ? 'bg-indigo-900/40 border-indigo-500/50 shadow-[0_0_15px_rgba(99,102,241,0.25)]'
+        : 'bg-slate-800/80 border-slate-700/50 hover:bg-slate-700/80 hover:border-slate-600'
         }`}
     >
-      {/* Image Container - Square for compact 2-col mobile */}
-      <div className="aspect-square bg-slate-900/50 relative overflow-hidden">
-        {product.imageUrl && !imgError ? (
-          <img
-            src={`${product.imageUrl.startsWith('/uploads') ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071') : ''}${product.imageUrl}`}
-            alt={product.name}
-            className="w-full h-full object-cover"
-            onError={() => setImgError(true)}
-            loading="lazy"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-4xl bg-gradient-to-br from-slate-800 to-slate-900 text-slate-600">
-            {product.isVeg ? <Leaf className="w-8 h-8 text-emerald-500/50" /> : <Drumstick className="w-8 h-8 text-rose-500/50" />}
-          </div>
-        )}
+      {/* Mobile-Optimized Compact Layout */}
+      <div className="flex flex-col h-full w-full">
 
-        {/* Quantity Badge */}
-        {quantity > 0 && (
-          <div className="absolute top-2 right-2 bg-indigo-500 text-white text-[10px] font-bold h-6 w-6 flex items-center justify-center rounded-full shadow-lg border border-white/20 z-10">
-            {quantity}
-          </div>
-        )}
+        {/* Image - Fixed square ratio */}
+        <div className="aspect-square w-full relative bg-slate-900/50 overflow-hidden">
+          {product.imageUrl && !imgError ? (
+            <img
+              src={`${product.imageUrl.startsWith('/uploads') ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071') : ''}${product.imageUrl}`}
+              alt={product.name}
+              className="w-full h-full object-cover"
+              onError={() => setImgError(true)}
+              loading="lazy"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900">
+              {product.isVeg ? <Leaf className="w-6 h-6 text-emerald-500/40" /> : <Drumstick className="w-6 h-6 text-rose-500/40" />}
+            </div>
+          )}
 
-        {/* Veg/Non-Veg Dot */}
-        <div className={`absolute top-2 left-2 w-3 h-3 rounded-full border border-black/20 ${product.isVeg ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.8)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]'}`} />
+          {/* Type Indicator Dot (Veg/Non) */}
+          <div className={`absolute top-2 left-2 w-2.5 h-2.5 rounded-full z-10 shadow-sm ${product.isVeg ? 'bg-green-500 box-shadow-green' : 'bg-red-500 box-shadow-red'}`} />
 
-        {/* Add Button Overlay - 40px compact touch target */}
-        <div className="absolute bottom-1.5 right-1.5 w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30 active:scale-90 transition-transform">
-          <Plus className="w-5 h-5 stroke-[2.5]" />
+          {/* Qty Badge */}
+          {quantity > 0 && (
+            <div className="absolute top-2 right-2 bg-indigo-500 text-white text-[10px] font-bold h-5 w-5 flex items-center justify-center rounded-full shadow-md z-10">
+              {quantity}
+            </div>
+          )}
         </div>
-      </div>
 
-      {/* Info - Compact */}
-      <div className="p-2 flex flex-col justify-between flex-1 gap-0.5">
-        <h3 className="font-bold text-white text-[11px] leading-tight line-clamp-2">
-          {product.name}
-        </h3>
+        {/* Content - Compact */}
+        <div className="p-2 flex flex-col flex-1 justify-between gap-1 min-h-[60px]">
+          <h3 className="font-semibold text-white text-[11px] leading-tight line-clamp-2">
+            {product.name}
+          </h3>
 
-        <div className="flex items-center justify-between mt-auto">
-          <span className="font-bold text-xs bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded">
-            ₹{product.price}
-          </span>
+          <div className="flex items-center justify-between mt-auto w-full">
+            <span className="font-bold text-xs text-emerald-400">
+              ₹{product.price}
+            </span>
+
+            {/* Add Button - Small & unobtrusive */}
+            <div className={`w-7 h-7 rounded-full flex items-center justify-center ${quantity > 0 ? 'bg-indigo-500 text-white' : 'bg-slate-700 text-slate-300'}`}>
+              <Plus className="w-4 h-4" />
+            </div>
+          </div>
         </div>
       </div>
     </motion.button>
