@@ -12,6 +12,22 @@ const nextConfig = {
         // your project has type errors.
         ignoreBuildErrors: true,
     },
+    images: {
+        remotePatterns: [
+            {
+                protocol: 'https',
+                hostname: 'images.unsplash.com',
+            },
+            {
+                protocol: 'https',
+                hostname: 'plus.unsplash.com',
+            },
+            {
+                protocol: 'https',
+                hostname: 'utfs.io',
+            }
+        ],
+    },
 }
 
 module.exports = nextConfig

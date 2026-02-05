@@ -15,7 +15,7 @@ interface MenuGridProps {
 export default function MenuGrid({ products, categories, onAddToCart, getItemQuantity }: MenuGridProps) {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(false); // Default collapsed on mobile
   const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'non-veg'>('all');
 
   // Use passed categories
@@ -105,16 +105,16 @@ export default function MenuGrid({ products, categories, onAddToCart, getItemQua
           </button>
         </div>
 
-        {/* Categories List */}
+        {/* Categories List - Horizontal scroll by default for mobile */}
         <motion.div
           layout
-          className={`flex gap-2 transition-all ${isExpanded ? 'flex-wrap' : 'overflow-x-auto scrollbar-hide pb-1'}`}
+          className={`flex gap-2 transition-all ${isExpanded ? 'flex-wrap' : 'overflow-x-auto scrollbar-hide pb-1 -mx-3 px-3'}`}
         >
           <button
             onClick={() => setSelectedCategory(null)}
-            className={`flex-none px-4 py-1.5 rounded-full text-xs font-bold transition-all border ${selectedCategory === null
-              ? 'bg-indigo-500 text-white border-indigo-400 shadow-[0_0_10px_rgba(99,102,241,0.4)]'
-              : 'bg-white/5 text-slate-400 border-white/5'
+            className={`flex-none px-4 py-2 rounded-full text-xs font-bold transition-all border cursor-pointer active:scale-95 ${selectedCategory === null
+              ? 'bg-indigo-500 text-white border-indigo-400 shadow-[0_0_12px_rgba(99,102,241,0.5)]'
+              : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700 hover:text-white'
               }`}
           >
             All
@@ -123,9 +123,9 @@ export default function MenuGrid({ products, categories, onAddToCart, getItemQua
             <button
               key={cat.id}
               onClick={() => setSelectedCategory(cat.id)}
-              className={`flex-none px-4 py-1.5 rounded-full text-xs font-bold transition-all border ${selectedCategory === cat.id
-                ? 'bg-indigo-500 text-white border-indigo-400 shadow-[0_0_10px_rgba(99,102,241,0.4)]'
-                : 'bg-white/5 text-slate-400 border-white/5'
+              className={`flex-none px-4 py-2 rounded-full text-xs font-bold transition-all border cursor-pointer active:scale-95 ${selectedCategory === cat.id
+                ? 'bg-indigo-500 text-white border-indigo-400 shadow-[0_0_12px_rgba(99,102,241,0.5)]'
+                : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700 hover:text-white'
                 }`}
             >
               {cat.name}
@@ -181,9 +181,9 @@ function ProductCard({ product, quantity, onClick }: ProductCardProps) {
       exit={{ opacity: 0, scale: 0.9 }}
       whileTap={{ scale: 0.95 }}
       onClick={onClick}
-      className={`relative flex flex-col items-stretch text-left rounded-2xl overflow-hidden border transition-all ${quantity > 0
-        ? 'bg-indigo-900/20 border-indigo-500/50 shadow-[0_0_15px_rgba(99,102,241,0.15)]'
-        : 'bg-white/5 border-white/5 hover:bg-white/10 hover:border-white/10'
+      className={`relative flex flex-col items-stretch text-left rounded-2xl overflow-hidden border transition-all cursor-pointer ${quantity > 0
+        ? 'bg-indigo-900/30 border-indigo-500/50 shadow-[0_0_20px_rgba(99,102,241,0.25)]'
+        : 'bg-slate-800/60 border-slate-700/50 hover:bg-slate-700/60 hover:border-slate-600 hover:shadow-lg hover:shadow-black/20'
         }`}
     >
       {/* Image Container */}
@@ -212,9 +212,9 @@ function ProductCard({ product, quantity, onClick }: ProductCardProps) {
         {/* Veg/Non-Veg Dot */}
         <div className={`absolute top-2 left-2 w-3 h-3 rounded-full border border-black/20 ${product.isVeg ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.8)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]'}`} />
 
-        {/* Add Button Overlay */}
-        <div className="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-white text-indigo-600 flex items-center justify-center shadow-lg active:scale-90 transition-transform">
-          <Plus className="w-5 h-5 stroke-[3]" />
+        {/* Add Button Overlay - 44px for proper touch target */}
+        <div className="absolute bottom-2 right-2 w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30 active:scale-90 transition-transform hover:from-emerald-400 hover:to-emerald-500">
+          <Plus className="w-6 h-6 stroke-[2.5]" />
         </div>
       </div>
 
@@ -225,10 +225,10 @@ function ProductCard({ product, quantity, onClick }: ProductCardProps) {
         </h3>
 
         <div className="flex items-center justify-between mt-auto">
-          <span className="text-white font-bold text-xs bg-white/10 px-1.5 py-0.5 rounded">
+          <span className="text-white font-bold text-sm bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-md">
             ₹{product.price}
           </span>
-          <span className="text-[9px] text-slate-500 uppercase tracking-wider">
+          <span className="text-[9px] text-slate-400 uppercase tracking-wider font-medium">
             {product.kitchenStation?.substring(0, 3)}
           </span>
         </div>
