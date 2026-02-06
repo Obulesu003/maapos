@@ -2,29 +2,13 @@
 
 import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
+import { BIAnalyticsData } from '../lib/api';
 import BarChart from '../components/charts/BarChart';
 import PieChart from '../components/charts/PieChart';
 
-interface AnalyticsData {
-  todaySales: number;
-  grossSales?: number;
-  netSales?: number;
-  totalTax?: number;
-  totalDiscount?: number;
-  ordersToday: number;
-  avgOrderValue: number;
-  activeTables: number;
-  hourlySales: { label: string; value: number }[];
-  paymentMethods: { label: string; value: number; color: string }[];
-  topItems: { label: string; value: number; color?: string }[];
-  categoryPerformance?: { label: string; value: number }[];
-  staffPerformance?: { name: string; orders: number; sales: number }[];
-  comparisons?: { sales: number; orders: number; avgValue: number };
-}
-
 export default function AnalyticsPage() {
   const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'custom'>('today');
-  const [data, setData] = useState<AnalyticsData | null>(null);
+  const [data, setData] = useState<BIAnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [customRange, setCustomRange] = useState<{ start: string; end: string }>({ start: '', end: '' });

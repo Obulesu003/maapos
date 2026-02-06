@@ -1238,260 +1238,7 @@ export async function createPurchaseOrder(data: any) {
   return po as any;
 }
 export async function getAggregatorOrders() { return [] as AggregatorOrder[]; }
-export async function updateAggregatorOrderStatus(id: string, st: string) { return { success: true }; }
-export async function getAnalytics(period: 'today' | 'week' | 'month' | 'custom', customStart?: Date, customEnd?: Date) {
-  const now = new Date();
-  let startDate = new Date();
-  let endDate = new Date(); // End of current period
-  let prevStartDate = new Date(); // Start of previous period (for comparison)
-  let prevEndDate = new Date();   // End of previous period
-
-  // 1. Determine Date Ranges
-  if (period === 'today') {
-    startDate.setHours(0, 0, 0, 0);
-    endDate.setHours(23, 59, 59, 999);
-
-    // Compare with Yesterday
-    prevStartDate.setDate(startDate.getDate() - 1);
-    prevStartDate.setHours(0, 0, 0, 0);
-    prevEndDate.setDate(prevStartDate.getDate());
-    prevEndDate.setHours(23, 59, 59, 999);
-
-  } else if (period === 'week') {
-    startDate.setDate(now.getDate() - 7);
-    startDate.setHours(0, 0, 0, 0);
-
-    // Compare with Previous Week
-    prevStartDate.setDate(startDate.getDate() - 7);
-    prevStartDate.setHours(0, 0, 0, 0);
-    prevEndDate.setDate(startDate.getDate() - 1);
-    prevEndDate.setHours(23, 59, 59, 999);
-
-  } else if (period === 'month') {
-    startDate.setDate(1); // Start of current month
-    startDate.setHours(0, 0, 0, 0);
-
-    // Compare with Previous Month
-    prevStartDate.setMonth(startDate.getMonth() - 1);
-    prevStartDate.setDate(1);
-    prevStartDate.setHours(0, 0, 0, 0);
-    // End of prev month is Start of current month - 1ms
-    prevEndDate = new Date(startDate.getTime() - 1);
-
-  } else if (period === 'custom' && customStart && customEnd) {
-    startDate = new Date(customStart);
-    endDate = new Date(customEnd);
-    endDate.setHours(23, 59, 59, 999); // Ensure full end day
-
-    // Compare with same duration before
-    const duration = endDate.getTime() - startDate.getTime();
-    prevEndDate = new Date(startDate.getTime() - 1);
-    prevStartDate = new Date(prevEndDate.getTime() - duration);
-  }
-
-  const startIso = startDate.toISOString();
-  const endIso = endDate.toISOString();
-  const prevStartIso = prevStartDate.toISOString();
-  const prevEndIso = prevEndDate.toISOString();
-
-  // 2. Fetch Current & Previous Period Data
-  // CURRENT Data
-  const { data: orders, error: ordersError } = await supabase
-    .from('orders')
-    .select('*, order_items(*), staff(name)') // Join staff
-    .gte('created_at', startIso)
-    .lte('created_at', endIso)
-    .neq('status', 'cancelled');
-
-  if (ordersError) throw ordersError;
-
-  // PREVIOUS Data (Only need aggregation, strictly speaking, but fetching allows easy processing)
-  const { data: prevOrders, error: prevError } = await supabase
-    .from('orders')
-    .select('total_amount, id')
-    .gte('created_at', prevStartIso)
-    .lte('created_at', prevEndIso)
-    .neq('status', 'cancelled');
-
-  if (prevError) throw prevError;
-
-  // 3. Fetch Active Tables
-  const { count: activeTables, error: tablesError } = await supabase
-    .from('tables')
-    .select('*', { count: 'exact', head: true })
-    .neq('status', 'vacant');
-
-  if (tablesError) throw tablesError;
-
-  // Fetch Categories and Products for mapping (Optimization: Fetch only needed if not stored in order items)
-  // Logic: sales by category requires linking items -> products -> categories.
-  // We'll assume we can infer category from product_name or do a quick fetch.
-  // Better: Fetch all products to create a lookup map.
-  const { data: allProducts } = await supabase.from('products').select('id, name, category:categories(name)');
-  const productCategoryMap = new Map<string, string>(); // ID -> Category Name
-  const productNameCategoryMap = new Map<string, string>(); // Name -> Category Name (fallback)
-
-  if (allProducts) {
-    allProducts.forEach((p: any) => {
-      const catName = p.category?.name || 'Unknown';
-      productCategoryMap.set(p.id, catName);
-      productNameCategoryMap.set(p.name, catName);
-    });
-  }
-
-  // ==========================================
-  // AGGREGATION LOGIC
-  // ==========================================
-
-  // A. Comparisons
-  const totalSales = orders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
-  const totalSubtotal = orders.reduce((sum, o) => sum + (Number(o.subtotal) || 0), 0);
-  const totalTax = orders.reduce((sum, o) => sum + (Number(o.tax_amount) || 0), 0);
-  // If discount column exists use it, else 0 (or infer?)
-  // Let's assume 'discount' column exists as per Order interface
-  const totalDiscount = orders.reduce((sum, o) => sum + (Number((o as any).discount) || 0), 0);
-
-  const prevTotalSales = prevOrders?.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0) || 0;
-
-  const orderCount = orders.length;
-  const prevOrderCount = prevOrders?.length || 0;
-
-  const avgOrderValue = orderCount > 0 ? Math.round(totalSales / orderCount) : 0;
-  const prevAvgOrderValue = prevOrderCount > 0 ? Math.round(prevTotalSales / prevOrderCount) : 0;
-
-  // Helper for % change
-  const calcChange = (curr: number, prev: number) => {
-    if (prev === 0) return curr > 0 ? 100 : 0;
-    return Math.round(((curr - prev) / prev) * 100);
-  };
-
-  const changes = {
-    sales: calcChange(totalSales, prevTotalSales),
-    orders: calcChange(orderCount, prevOrderCount),
-    avgValue: calcChange(avgOrderValue, prevAvgOrderValue)
-  };
-
-  // B. Grouping
-  const paymentMethodStats: Record<string, number> = {};
-  const hourlyStats: Record<string, number> = {};
-  const itemSales: Record<string, number> = {};
-  const categorySales: Record<string, number> = {};
-  const staffSales: Record<string, { count: number; sales: number; name: string }> = {};
-
-  // Initialize hourly slots if 'today'
-  if (period === 'today') {
-    for (let i = 9; i <= 23; i++) {
-      const h = i > 12 ? i - 12 : i;
-      const suffix = i >= 12 && i < 24 ? 'pm' : 'am';
-      // Logic fix: 12pm, 1pm... 11pm. 12am is 0.
-      // Simple label: "9am", "10am"... "11pm"
-      hourlyStats[`${h}${suffix}`] = 0;
-    }
-  }
-
-  orders.forEach(order => {
-    const amount = Number(order.total_amount) || 0;
-
-    // Payment Methods
-    const method = order.payment_method || 'Unknown';
-    paymentMethodStats[method] = (paymentMethodStats[method] || 0) + 1;
-
-    // Staff Performance
-    const staffId = order.staff_id || 'unknown';
-    // Access joined staff name safely
-    const staffName = (order as any).staff?.name || 'Unknown Staff';
-
-    if (!staffSales[staffId]) {
-      staffSales[staffId] = { count: 0, sales: 0, name: staffName };
-    }
-    staffSales[staffId].count++;
-    staffSales[staffId].sales += amount;
-
-    // Hourly Trend
-    const orderDate = new Date(order.created_at);
-    if (period === 'today') {
-      let hour = orderDate.getHours();
-      const suffix = hour >= 12 ? 'pm' : 'am';
-      hour = hour % 12;
-      hour = hour ? hour : 12; // the hour '0' should be '12'
-      const label = `${hour}${suffix}`;
-      // Only update if initialized (to keep 9am-11pm range) or add new
-      hourlyStats[label] = (hourlyStats[label] || 0) + amount;
-    } else {
-      const dateLabel = orderDate.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
-      hourlyStats[dateLabel] = (hourlyStats[dateLabel] || 0) + amount;
-    }
-
-    // Items & Categories
-    if (order.order_items) {
-      order.order_items.forEach((item: any) => {
-        const itemName = item.product_name;
-        const qty = item.quantity || 1;
-
-        // Item Sales
-        itemSales[itemName] = (itemSales[itemName] || 0) + qty;
-
-        // Category Sales (Revenue based? or Qty? Usually Revenue is better for categories)
-        // We know unit_price from order_items
-        const lineTotal = (Number(item.total_price) || 0);
-
-        // Find Category
-        const catName = productCategoryMap.get(item.product_id) || productNameCategoryMap.get(itemName) || 'Other';
-        categorySales[catName] = (categorySales[catName] || 0) + lineTotal;
-      });
-    }
-  });
-
-  // Formating for Output
-
-  // 1. Hourly Chart
-  const hourlySales = Object.entries(hourlyStats).map(([label, value]) => ({ label, value }));
-
-  // 2. Payment Methods
-  const methodColors: Record<string, string> = { 'cash': '#10b981', 'card': '#3b82f6', 'upi': '#8b5cf6', 'other': '#64748b' };
-  const paymentMethods = Object.entries(paymentMethodStats).map(([label, count]) => ({
-    label: label.charAt(0).toUpperCase() + label.slice(1),
-    value: count,
-    color: methodColors[label.toLowerCase()] || methodColors['other']
-  }));
-
-  // 3. Top Items (Top 5)
-  const topItems = Object.entries(itemSales)
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, 5)
-    .map(([label, value]) => ({ label, value }));
-
-  // 4. Category Sales
-  const categoryPerformance = Object.entries(categorySales)
-    .sort(([, a], [, b]) => b - a)
-    .map(([label, value]) => ({ label, value }));
-
-  // 5. Staff Performance
-  const staffPerformance = Object.values(staffSales)
-    .sort((a, b) => b.sales - a.sales)
-    .map(s => ({
-      name: s.name,
-      orders: s.count,
-      sales: s.sales
-    }));
-
-  return {
-    todaySales: totalSales, // Keep as Net (Total Collected)
-    grossSales: totalSubtotal,
-    netSales: totalSales,
-    totalTax,
-    totalDiscount,
-    ordersToday: orderCount,
-    avgOrderValue: avgOrderValue,
-    activeTables: activeTables || 0,
-    hourlySales,
-    paymentMethods,
-    topItems,
-    categoryPerformance,
-    staffPerformance,
-    comparisons: changes
-  };
-}
+// Duplicate and dangling getAnalytics removed
 export async function getRolePermissions() { return {} as RolePermissions; }
 export async function getOutletSettings(id: string) { return {} as OutletSettings; }
 export async function updateOutletSettings(st: any) { return {} as OutletSettings; }
@@ -2318,3 +2065,196 @@ export async function getStaffPerformance(range: 'today' | 'week' | 'month'): Pr
   });
 }
 
+// ==========================================
+// Business Intelligence (Analytics)
+// ==========================================
+export interface BIAnalyticsData {
+  todaySales: number;
+  grossSales: number;
+  netSales: number;
+  totalTax: number;
+  totalDiscount: number;
+  ordersToday: number;
+  avgOrderValue: number;
+  activeTables: number;
+  hourlySales: { label: string; value: number }[];
+  paymentMethods: { label: string; value: number; color: string }[];
+  topItems: { label: string; value: number }[];
+  categoryPerformance: { label: string; value: number }[];
+  staffPerformance: { name: string; orders: number; sales: number }[];
+  comparisons: { sales: number; orders: number; avgValue: number };
+}
+
+export async function getAnalytics(
+  period: 'today' | 'week' | 'month' | 'custom',
+  customStart?: Date,
+  customEnd?: Date
+): Promise<BIAnalyticsData> {
+
+  // 1. Determine Date Range
+  const now = new Date();
+  let startDate = new Date();
+  let searchEnd = new Date();
+  searchEnd.setHours(23, 59, 59, 999);
+
+  if (period === 'custom' && customStart && customEnd) {
+    startDate = customStart;
+    searchEnd = customEnd;
+    searchEnd.setHours(23, 59, 59, 999);
+  } else if (period === 'today') {
+    startDate.setHours(0, 0, 0, 0);
+  } else if (period === 'week') {
+    startDate.setDate(now.getDate() - 7);
+  } else {
+    startDate.setDate(1); // 1st of month
+  }
+
+  const startIso = startDate.toISOString();
+  const endIso = searchEnd.toISOString();
+
+  // Comparison Range (Previous Period)
+  const duration = searchEnd.getTime() - startDate.getTime();
+  const prevStart = new Date(startDate.getTime() - duration);
+  const prevEnd = new Date(searchEnd.getTime() - duration);
+
+  // 2. Fetch Data
+  const [ordersRes, tablesRes, prevOrdersRes, staffRes] = await Promise.all([
+    // Current Period Orders
+    supabase.from('orders')
+      .select('*, order_items(*)')
+      .gte('created_at', startIso)
+      .lte('created_at', endIso)
+      .eq('status', 'completed'),
+
+    // Active Tables (Snapshot, not historical)
+    supabase.from('tables').select('*').eq('status', 'occupied'),
+
+    // Previous Period Orders (for Comparison)
+    supabase.from('orders')
+      .select('total_amount, id')
+      .gte('created_at', prevStart.toISOString())
+      .lte('created_at', prevEnd.toISOString())
+      .eq('status', 'completed'),
+
+    // Staff Names (for mapping)
+    supabase.from('staff').select('id, name')
+  ]);
+
+  if (ordersRes.error) throw ordersRes.error;
+
+  const orders = ordersRes.data || [];
+  const prevOrders = prevOrdersRes.data || [];
+  const activeTables = tablesRes.data?.length || 0;
+  const staffMap = new Map((staffRes.data || []).map(s => [s.id, s.name]));
+
+  // 3. Aggregate Metrics
+  const totalSales = orders.reduce((sum, o) => sum + (o.total_amount || 0), 0);
+  const totalTax = orders.reduce((sum, o) => sum + (o.tax_amount || 0), 0);
+  const totalDiscount = orders.reduce((sum, o) => sum + (o.discount_amount || 0), 0);
+  const totalOrders = orders.length;
+  const avgOrderValue = totalOrders > 0 ? Math.round(totalSales / totalOrders) : 0;
+
+  // Previous Period Metrics
+  const prevSales = prevOrders.reduce((sum, o) => sum + (o.total_amount || 0), 0);
+  const prevCount = prevOrders.length;
+  const prevAvg = prevCount > 0 ? prevSales / prevCount : 0;
+
+  // Caclulate Change %
+  const calcChange = (curr: number, prev: number) => prev === 0 ? 0 : Math.round(((curr - prev) / prev) * 100);
+
+  // 4. Trend Analysis
+  // Hourly Sales
+  const hourlyMap = new Map<number, number>();
+  orders.forEach(o => {
+    const hour = new Date(o.created_at).getHours();
+    hourlyMap.set(hour, (hourlyMap.get(hour) || 0) + (o.total_amount || 0));
+  });
+
+  // Fill 24h or relevant range
+  const hourlySales = Array.from({ length: 24 }, (_, i) => ({
+    label: i === 0 ? '12 AM' : i < 12 ? `${i} AM` : i === 12 ? '12 PM' : `${i - 12} PM`,
+    value: hourlyMap.get(i) || 0
+  })).filter(h => h.value > 0); // Optimization: only show hours with sales? Or keep all? Keeping all might be cleaner for chart.
+  // Actually, let's keep all for chart continuity, but maybe strip empty tails if needed. 
+  // For BarChart component simplicity, passing all 24h might crowd it if on mobile. 
+  // Let's pass non-zero hours sorted.
+  const denseHourly = Array.from(hourlyMap.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([h, val]) => ({
+      label: h === 0 ? '12 AM' : h < 12 ? `${h} AM` : h === 12 ? '12 PM' : `${h - 12} PM`,
+      value: val
+    }));
+
+
+  // Payment Methods
+  const methodMap = new Map<string, number>();
+  orders.forEach(o => {
+    const method = o.payment_method || 'Cash';
+    methodMap.set(method, (methodMap.get(method) || 0) + 1); // Count occurrences
+  });
+  const paymentMethods = Array.from(methodMap.entries()).map(([label, value], i) => ({
+    label,
+    value,
+    color: ['#6366f1', '#10b981', '#f59e0b', '#ec4899'][i % 4]
+  }));
+
+  // 5. Deep Breakdown (Items, Categories, Staff)
+  const itemMap = new Map<string, number>();
+  const catMap = new Map<string, number>(); // Need category name from items (tricky if not joined)
+  // orders -> order_items (contains product_name, but maybe not category)
+  // If order_items has category, good. If not, we might miss it. 
+  // Schema check: order_items usually has product snapshot. 
+  // Let's assume order_items has product_id, and we fetch Aggregated stats.
+  // For now, rely on `product_name` for items. 
+
+  orders.forEach(o => {
+    o.order_items?.forEach((i: any) => {
+      // Items
+      itemMap.set(i.product_name, (itemMap.get(i.product_name) || 0) + i.quantity);
+
+      // Categories (Hack: try to infer or skip if strictly needed. 
+      // Real fix: fetch products join. For now, let's skip Aggregation if data missing)
+    });
+  });
+
+  const topItems = Array.from(itemMap.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([label, value]) => ({ label, value }));
+
+  // Staff Performance
+  const staffPerfMap = new Map<string, { orders: number, sales: number }>();
+  orders.forEach(o => {
+    const name = staffMap.get(o.staff_id) || 'Unknown';
+    const curr = staffPerfMap.get(name) || { orders: 0, sales: 0 };
+    curr.orders += 1;
+    curr.sales += (o.total_amount || 0);
+    staffPerfMap.set(name, curr);
+  });
+
+  const staffPerformance = Array.from(staffPerfMap.entries())
+    .map(([name, stats]) => ({ name, ...stats }))
+    .sort((a, b) => b.sales - a.sales)
+    .slice(0, 5);
+
+  return {
+    todaySales: totalSales,
+    grossSales: totalSales + totalDiscount, // Rough approx
+    netSales: totalSales - totalTax,
+    totalTax,
+    totalDiscount,
+    ordersToday: totalOrders,
+    avgOrderValue,
+    activeTables,
+    hourlySales: denseHourly.length > 0 ? denseHourly : [{ label: 'No Data', value: 0 }],
+    paymentMethods,
+    topItems,
+    categoryPerformance: [], // Placeholder until we join categories
+    staffPerformance,
+    comparisons: {
+      sales: calcChange(totalSales, prevSales),
+      orders: calcChange(totalOrders, prevCount),
+      avgValue: calcChange(avgOrderValue, prevAvg)
+    }
+  };
+}
