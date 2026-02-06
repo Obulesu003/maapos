@@ -753,20 +753,7 @@ export async function getStockItems() {
   })) as StockItem[];
 }
 
-export async function getInventoryReport(date?: string) {
-  // We'll call the Express backend for the complex report generation
-  // Since we are moving to Supabase, we might eventually migrate this to an RPC
-  // but for now, the Express backend has the logic.
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071';
-  const response = await fetch(`${baseUrl}/api/inventory/getInventoryReport?date=${date || ''}`, {
-    headers: {
-      'Authorization': `Bearer ${localStorage.getItem('maa_token')}`
-    }
-  });
-
-  if (!response.ok) throw new Error('Failed to fetch inventory report');
-  return await response.json();
-}
+// Legacy getInventoryReport removed - replaced by Supabase implementation below
 
 export async function createStockItem(data: CreateStockItemRequest) {
   const dbData = {
