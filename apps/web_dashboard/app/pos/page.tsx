@@ -634,20 +634,7 @@ export default function POSPage() {
       {/* Mobile Cart Overlay */}
       {showMobileCart && (
         <div className="lg:hidden fixed inset-0 z-50 bg-slate-950 flex flex-col animate-in slide-in-from-bottom duration-200">
-          <div className="p-4 border-b border-white/10 flex items-center justify-between bg-slate-900/50 backdrop-blur-lg">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <ShoppingBag className="w-5 h-5 text-indigo-400" />
-              Current Order
-            </h2>
-            <button
-              onClick={() => setShowMobileCart(false)}
-              className="p-2 bg-white/5 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-auto">
+          <div className="flex-1 overflow-hidden flex flex-col">
             <Cart
               items={cart}
               onUpdateQuantity={updateQuantity}
@@ -658,6 +645,7 @@ export default function POSPage() {
               discountAmount={discountAmount}
               tax={tax}
               total={total}
+              onClose={() => setShowMobileCart(false)}
             />
           </div>
 

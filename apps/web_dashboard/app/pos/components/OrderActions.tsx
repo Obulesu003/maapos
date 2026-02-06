@@ -24,61 +24,58 @@ export default function OrderActions({
   total
 }: OrderActionsProps) {
   return (
-    <div className="p-3 border-t border-white/5 space-y-2 bg-slate-900/60 backdrop-blur-md">
+    <div className="p-3 border-t border-white/5 space-y-3 bg-slate-900/60 backdrop-blur-md pb-6 md:pb-3">
       {/* Quick Actions */}
       <div className="grid grid-cols-4 gap-2">
         <button
           onClick={onDiscount}
           disabled={cartEmpty}
-          className="flex flex-col items-center gap-1 p-1.5 bg-white/5 border border-white/5 rounded-lg text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+          className="flex flex-col items-center gap-1 p-2 bg-white/5 border border-white/5 rounded-xl text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95 touch-manipulation"
         >
-          <span className="text-lg">🏷️</span>
-          <span className="text-[9px]">Discount</span>
+          <span className="text-xl">🏷️</span>
+          <span className="text-[10px] font-medium">Discount</span>
         </button>
 
         <button
           onClick={onHoldOrder}
           disabled={cartEmpty}
-          className="flex flex-col items-center gap-1 p-1.5 bg-white/5 border border-white/5 rounded-lg text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+          className="flex flex-col items-center gap-1 p-2 bg-white/5 border border-white/5 rounded-xl text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95 touch-manipulation"
         >
-          <span className="text-lg">⏸️</span>
-          <span className="text-[9px]">Hold</span>
+          <span className="text-xl">paused</span>
+          <span className="text-[10px] font-medium">Hold</span>
         </button>
 
         <button
           onClick={onViewHeldOrders}
-          className="flex flex-col items-center gap-1 p-1.5 bg-white/5 border border-white/5 rounded-lg text-slate-400 hover:bg-white/10 hover:text-white transition-all"
+          className="flex flex-col items-center gap-1 p-2 bg-white/5 border border-white/5 rounded-xl text-slate-400 hover:bg-white/10 hover:text-white transition-all active:scale-95 touch-manipulation"
         >
-          <span className="text-lg">📂</span>
-          <span className="text-[9px]">Recall</span>
+          <span className="text-xl">📂</span>
+          <span className="text-[10px] font-medium">Recall</span>
         </button>
 
         <button
           onClick={onClearCart}
           disabled={cartEmpty}
-          className="flex flex-col items-center gap-1 p-1.5 bg-white/5 border border-white/5 rounded-lg text-slate-400 hover:bg-red-500/20 hover:text-red-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+          className="flex flex-col items-center gap-1 p-2 bg-white/5 border border-white/5 rounded-xl text-slate-400 hover:bg-red-500/20 hover:text-red-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95 touch-manipulation"
         >
-          <span className="text-lg">🗑️</span>
-          <span className="text-[9px]">Clear</span>
+          <span className="text-xl">🗑️</span>
+          <span className="text-[10px] font-medium">Clear</span>
         </button>
       </div>
 
       {/* Main Action Buttons */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-3">
         <button
           onClick={onSubmitOrder}
           disabled={cartEmpty || isSubmitting}
-          className="flex items-center justify-center gap-2 p-3 bg-emerald-600 shadow-lg shadow-emerald-500/20 rounded-xl text-white font-bold hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-sm"
+          className="flex flex-col items-center justify-center gap-0.5 p-3 h-14 bg-emerald-600 shadow-lg shadow-emerald-500/20 rounded-2xl text-white font-bold hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95 touch-manipulation"
         >
           {isSubmitting ? (
-            <>
-              <span className="animate-spin">⏳</span>
-              Process...
-            </>
+            <span className="animate-spin text-xl">⏳</span>
           ) : (
             <>
-              <span>🧾</span>
-              Print KOT
+              <span className="text-base">Print KOT</span>
+              <span className="text-[10px] opacity-80 font-normal">Send to Kitchen</span>
             </>
           )}
         </button>
@@ -86,17 +83,14 @@ export default function OrderActions({
         <button
           onClick={onPay}
           disabled={cartEmpty || isSubmitting}
-          className="flex items-center justify-center gap-2 p-3 bg-indigo-600 shadow-lg shadow-indigo-500/20 rounded-xl text-white font-bold hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-sm"
+          className="flex flex-col items-center justify-center gap-0.5 p-3 h-14 bg-indigo-600 shadow-lg shadow-indigo-500/20 rounded-2xl text-white font-bold hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95 touch-manipulation"
         >
           {isSubmitting ? (
-            <>
-              <span className="animate-spin">⏳</span>
-              Process...
-            </>
+            <span className="animate-spin text-xl">⏳</span>
           ) : (
             <>
-              <span>💰</span>
-              Pay ₹{total.toFixed(0)}
+              <span className="text-base">Pay</span>
+              <span className="text-sm opacity-90">₹{total.toFixed(0)}</span>
             </>
           )}
         </button>

@@ -530,6 +530,11 @@ export async function createOrder(order: CreateOrderRequest) {
 
   if (error) throw error;
 
+  // Post-process: Link Guest if provided (RPC doesn't handle this yet)
+  if (order.guestPhone) {
+    await supabase.from('orders').update({ guest_phone: order.guestPhone }).eq('id', data);
+  }
+
   return {
     success: true,
     orderId: data, // RPC returns UUID
@@ -1365,7 +1370,7 @@ export interface Modifier { id: string; name: string; price: number; isRequired?
 export type TableStatus = 'free' | 'occupied' | 'reserved' | 'dirty';
 export interface Table { id: string; number: string; capacity: number; status: TableStatus; currentOrderId?: string; section?: string; posX?: number; posY?: number; }
 export interface OrderItem { productId: string; productName: string; quantity: number; unitPrice: number; saleUnit?: 'pack' | 'piece'; piecesPerPack?: number; variantId?: string; modifiers?: Modifier[]; notes?: string; status?: 'pending' | 'preparing' | 'ready' | 'served'; }
-export interface CreateOrderRequest { outletId: string; tableId?: string; customerId?: string; staffId: string; orderType: 'dine_in' | 'takeaway' | 'delivery' | 'aggregator'; items: OrderItem[]; notes?: string; discountAmount?: number; discountType?: 'percentage' | 'fixed'; subtotal?: number; tax?: number; total?: number; }
+export interface CreateOrderRequest { outletId: string; tableId?: string; customerId?: string; staffId: string; orderType: 'dine_in' | 'takeaway' | 'delivery' | 'aggregator'; items: OrderItem[]; notes?: string; discountAmount?: number; discountType?: 'percentage' | 'fixed'; subtotal?: number; tax?: number; total?: number; guestPhone?: string; }
 export interface CreateOrderResponse { success: boolean; orderId: string; orderNumber: number; total: number; }
 export interface Order { id: string; orderNumber: number; tableId?: string; customerId?: string; orderType: string; status: string; items: OrderItem[]; subtotal: number; tax: number; discount: number; total: number; createdAt: string; }
 export interface KdsOrder { id: string; orderNumber: number; tableNumber?: string; items: KdsOrderItem[]; createdAt: string; priority: 'normal' | 'rush'; }
@@ -1395,6 +1400,61 @@ export interface InventoryReport {
   lowStockItems: any[];
   transactions: InventoryTransaction[];
 }
+
+export interface GuestProfile {
+  phone: string;
+  name: string;
+  address?: string;
+  totalOrders?: number;
+  lastVisit?: string;
+}
+
+export async function getGuestByPhone(phone: string): Promise<GuestProfile | null> {
+  const { data, error } = await supabase
+    .from('guest_profiles')
+    .select('*')
+    .eq('phone', phone)
+    .maybeSingle();
+
+  if (error) {
+    console.error('Error fetching guest:', error);
+    return null;
+  }
+
+  if (!data) return null;
+
+  return {
+    phone: data.phone,
+    name: data.name,
+    address: data.address,
+    totalOrders: data.total_orders,
+    lastVisit: data.last_visit
+  };
+}
+
+export async function createGuestOrder(order: CreateOrderRequest, guest: { name: string, phone: string, address: string }) {
+  // 1. Upsert Guest Profile
+  const { error: guestError } = await supabase
+    .from('guest_profiles')
+    .upsert({
+      phone: guest.phone,
+      name: guest.name,
+      address: guest.address,
+      last_visit: new Date().toISOString()
+    }, { onConflict: 'phone' });
+
+  if (guestError) {
+    console.error('Failed to save guest profile:', guestError);
+    // Proceed anyway, usually not a hard blocker for the order itself, but good to know
+  }
+
+  // 2. Create Order linked to Guest
+  // Ensure the request has the guestPhone attached
+  const orderRequest = { ...order, guestPhone: guest.phone, customerId: undefined }; // Guests are not "Customers" in the CRM sense unless we merge them.
+
+  return await createOrder(orderRequest);
+}
+
 
 export async function getInventoryReport(date: string): Promise<InventoryReport> {
   const startDate = new Date(date);

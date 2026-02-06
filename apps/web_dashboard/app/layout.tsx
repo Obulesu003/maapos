@@ -27,12 +27,7 @@ export default function RootLayout({
           <WebSocketProvider>
             <ToastProvider>
               <ConfirmProvider>
-                <Sidebar />
-                <main className="flex-1 transition-all duration-300">
-                  <AuthCheck>
-                    {children}
-                  </AuthCheck>
-                </main>
+                {children}
               </ConfirmProvider>
             </ToastProvider>
           </WebSocketProvider>
