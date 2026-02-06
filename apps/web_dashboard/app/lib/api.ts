@@ -1409,6 +1409,98 @@ export interface InventoryReport {
   transactions: InventoryTransaction[];
 }
 
+export async function getInventoryReport(date: string): Promise<InventoryReport> {
+  const startDate = new Date(date);
+  startDate.setHours(0, 0, 0, 0);
+  const endDate = new Date(date);
+  endDate.setHours(23, 59, 59, 999);
+
+  const startIso = startDate.toISOString();
+  const endIso = endDate.toISOString();
+
+  // 1. Fetch Transactions for the Date
+  const { data: history, error: historyError } = await supabase
+    .from('stock_history')
+    .select(`
+      id,
+      action_type,
+      quantity_change,
+      notes,
+      created_at,
+      stock_item_id,
+      stock_items (name)
+    `)
+    .gte('created_at', startIso)
+    .lte('created_at', endIso)
+    .order('created_at', { ascending: false });
+
+  if (historyError) throw historyError;
+
+  // 2. Fetch Current Stock Status (Snapshot)
+  const { data: stockItems, error: stockError } = await supabase
+    .from('stock_items')
+    .select('id, category, current_stock, min_stock, name');
+
+  if (stockError) throw stockError;
+
+  // 3. Process Transactions
+  const transactions: InventoryTransaction[] = history.map((h: any) => ({
+    id: h.id,
+    type: h.action_type as any, // 'sale' | 'purchase' | 'wastage' | 'adjustment'
+    quantity: h.quantity_change,
+    notes: h.notes,
+    createdAt: h.created_at,
+    itemName: h.stock_items?.name || 'Unknown Item'
+  }));
+
+  // Summary from Transactions
+  const summary = {
+    totalItems: stockItems.length,
+    totalSold: 0,
+    totalPurchased: 0,
+    totalWasted: 0,
+    lowStockCount: 0
+  };
+
+  transactions.forEach(t => {
+    if (t.type === 'sale') summary.totalSold += Math.abs(t.quantity);
+    if (t.type === 'purchase') summary.totalPurchased += t.quantity;
+    if (t.type === 'wastage') summary.totalWasted += Math.abs(t.quantity);
+  });
+
+  // 4. Process Stock Status
+  const byCategory: Record<string, { count: number; totalStock: number }> = {};
+  const lowStockItems: any[] = [];
+
+  stockItems.forEach((item: any) => {
+    // Low Stock
+    if (item.current_stock <= item.min_stock) {
+      summary.lowStockCount++;
+      lowStockItems.push({
+        id: item.id,
+        name: item.name,
+        currentStock: item.current_stock,
+        minStock: item.min_stock,
+        category: item.category
+      });
+    }
+
+    // Category Stats
+    const cat = item.category || 'Uncategorized';
+    if (!byCategory[cat]) byCategory[cat] = { count: 0, totalStock: 0 };
+    byCategory[cat].count++;
+    byCategory[cat].totalStock += item.current_stock;
+  });
+
+  return {
+    date,
+    summary,
+    byCategory,
+    lowStockItems,
+    transactions
+  };
+}
+
 export interface Shift { id: string; staffId: string; staffName: string; outletId: string; openedAt: string; closedAt?: string; openingCash: number; closingCash?: number; status: 'open' | 'closed'; }
 export interface Ingredient { id: string; name: string; category: string; unit: string; currentStock: number; minStock: number; costPerUnit: number; }
 export interface WastageLog { id: string; stockItemId: string; itemName: string; quantity: number; reason: string; date: string; unit?: string; staffName?: string; }
