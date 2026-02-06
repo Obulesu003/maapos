@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getTables, updateTableStatus, Table, TableStatus } from '../lib/api';
+import { getTables, updateTableStatus, Table, TableStatus } from '../../lib/api';
 
 export default function TablesPage() {
   const [tables, setTables] = useState<Table[]>([]);
@@ -28,7 +28,7 @@ export default function TablesPage() {
   async function handleStatusChange(tableId: string, status: TableStatus) {
     try {
       await updateTableStatus(tableId, status);
-      setTables(tables.map(t => 
+      setTables(tables.map(t =>
         t.id === tableId ? { ...t, status } : t
       ));
       setSelectedTable(null);
@@ -88,21 +88,19 @@ export default function TablesPage() {
         <div className="flex bg-slate-800 rounded-lg p-1">
           <button
             onClick={() => setViewMode('grid')}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-              viewMode === 'grid'
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${viewMode === 'grid'
                 ? 'bg-indigo-600 text-white'
                 : 'text-slate-400 hover:text-white'
-            }`}
+              }`}
           >
             Grid View
           </button>
           <button
             onClick={() => setViewMode('floor')}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-              viewMode === 'floor'
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${viewMode === 'floor'
                 ? 'bg-indigo-600 text-white'
                 : 'text-slate-400 hover:text-white'
-            }`}
+              }`}
           >
             Floor Plan
           </button>
@@ -113,12 +111,11 @@ export default function TablesPage() {
       <div className="flex gap-4 mb-6">
         {(['free', 'occupied', 'reserved', 'dirty'] as TableStatus[]).map(status => (
           <div key={status} className="flex items-center gap-2">
-            <span className={`w-4 h-4 rounded-full ${
-              status === 'free' ? 'bg-emerald-500' :
-              status === 'occupied' ? 'bg-red-500' :
-              status === 'reserved' ? 'bg-amber-500' :
-              'bg-slate-500'
-            }`}></span>
+            <span className={`w-4 h-4 rounded-full ${status === 'free' ? 'bg-emerald-500' :
+                status === 'occupied' ? 'bg-red-500' :
+                  status === 'reserved' ? 'bg-amber-500' :
+                    'bg-slate-500'
+              }`}></span>
             <span className="text-sm text-slate-400 capitalize">{status}</span>
           </div>
         ))}
@@ -174,8 +171,8 @@ export default function TablesPage() {
               <h2 className="text-lg font-bold text-white">
                 Table {selectedTable.number}
               </h2>
-              <button 
-                onClick={() => setSelectedTable(null)} 
+              <button
+                onClick={() => setSelectedTable(null)}
                 className="text-slate-500 hover:text-white"
               >
                 ✕
@@ -200,11 +197,10 @@ export default function TablesPage() {
                       key={status}
                       onClick={() => handleStatusChange(selectedTable.id, status)}
                       disabled={selectedTable.status === status}
-                      className={`py-3 rounded-lg font-medium capitalize transition-all flex items-center justify-center gap-2 ${
-                        selectedTable.status === status
+                      className={`py-3 rounded-lg font-medium capitalize transition-all flex items-center justify-center gap-2 ${selectedTable.status === status
                           ? 'bg-slate-700 text-slate-500 cursor-not-allowed'
                           : 'bg-slate-800 text-white hover:bg-slate-700'
-                      }`}
+                        }`}
                     >
                       {getStatusIcon(status)} {status}
                     </button>

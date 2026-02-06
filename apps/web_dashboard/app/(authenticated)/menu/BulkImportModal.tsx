@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import * as XLSX from 'xlsx';
-import * as api from '../lib/api';
-import { Category } from '../lib/api';
+import * as api from '../../lib/api';
+import { Category } from '../../lib/api';
 
 interface BulkImportModalProps {
     categories: Category[];

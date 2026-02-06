@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import * as api from '../lib/api';
-import { Product, Ingredient, RecipeItem } from '../lib/api';
+import * as api from '../../lib/api';
+import { Product, Ingredient, RecipeItem } from '../../lib/api';
 
 export default function RecipesPage() {
     const [products, setProducts] = useState<Product[]>([]);

@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
-import { GlassCard } from '../components/ui/GlassCard';
-import { ProductCard } from '../components/cards/ProductCard';
-import { MenuGridSkeleton } from '../components/ui/Skeleton';
-import * as api from '../lib/api';
-import { Category, Product } from '../lib/api';
+import { GlassCard } from '../../components/ui/GlassCard';
+import { ProductCard } from '../../components/cards/ProductCard';
+import { MenuGridSkeleton } from '../../components/ui/Skeleton';
+import * as api from '../../lib/api';
+import { Category, Product } from '../../lib/api';
 
 // Imported Modals
 import { AddProductModal } from './AddProductModal';

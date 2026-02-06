@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import * as api from '../lib/api';
-import { ModifierGroup, ModifierOption } from '../lib/api';
+import * as api from '../../lib/api';
+import { ModifierGroup, ModifierOption } from '../../lib/api';
 
 interface ModifierGroupModalProps {
     onClose: () => void;

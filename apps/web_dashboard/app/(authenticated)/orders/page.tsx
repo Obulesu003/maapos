@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getOrders, Order } from '../lib/api';
-import ReceiptPreview from '../components/ReceiptPreview';
-import { ReceiptData } from '../lib/print-service';
+import { getOrders, Order } from '../../lib/api';
+import ReceiptPreview from '../../components/ReceiptPreview';
+import { ReceiptData } from '../../lib/print-service';
 
 export default function OrderHistoryPage() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -99,7 +99,7 @@ export default function OrderHistoryPage() {
 
   const filteredOrders = orders.filter(order => {
     const matchesStatus = !filterStatus || order.status === filterStatus;
-    const matchesSearch = !searchQuery || 
+    const matchesSearch = !searchQuery ||
       order.orderNumber.toString().includes(searchQuery) ||
       order.items.some(i => i.productName.toLowerCase().includes(searchQuery.toLowerCase()));
     return matchesStatus && matchesSearch;
@@ -145,9 +145,8 @@ export default function OrderHistoryPage() {
         <div className="flex gap-2">
           <button
             onClick={() => setFilterStatus(null)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium ${
-              !filterStatus ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'
-            }`}
+            className={`px-4 py-2 rounded-lg text-sm font-medium ${!filterStatus ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'
+              }`}
           >
             All
           </button>
@@ -155,9 +154,8 @@ export default function OrderHistoryPage() {
             <button
               key={status}
               onClick={() => setFilterStatus(status)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium capitalize ${
-                filterStatus === status ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'
-              }`}
+              className={`px-4 py-2 rounded-lg text-sm font-medium capitalize ${filterStatus === status ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'
+                }`}
             >
               {status}
             </button>
@@ -224,7 +222,7 @@ export default function OrderHistoryPage() {
               <h2 className="text-lg font-bold text-white">Order #{selectedOrder.orderNumber}</h2>
               <button onClick={() => setSelectedOrder(null)} className="text-slate-500 hover:text-white">✕</button>
             </div>
-            
+
             <div className="p-4 space-y-4">
               {/* Order Info */}
               <div className="grid grid-cols-2 gap-4">

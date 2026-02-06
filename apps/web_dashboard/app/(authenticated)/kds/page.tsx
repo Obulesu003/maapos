@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { getKdsOrders, updateKdsOrderStatus, KdsOrder } from '../lib/api';
-import { useWebSocket } from '../lib/websocket-context';
-import { useNotifications } from '../lib/notification-context';
+import { getKdsOrders, updateKdsOrderStatus, KdsOrder } from '../../lib/api';
+import { useWebSocket } from '../../lib/websocket-context';
+import { useNotifications } from '../../lib/notification-context';
 
 type Station = 'all' | 'hot' | 'cold' | 'bar' | 'prep';
 

@@ -1229,7 +1229,27 @@ export async function createPurchaseOrder(data: any) {
 
   return po as any;
 }
-export async function getAggregatorOrders() { return [] as AggregatorOrder[]; }
+// ==========================================
+// Aggregators (Swiggy/Zomato)
+// ==========================================
+export interface AggregatorOrder {
+  id: string;
+  platform: 'swiggy' | 'zomato';
+  externalOrderId: string;
+  customerName: string;
+  items: { name: string; quantity: number; price: number }[];
+  total: number;
+  status: 'pending' | 'accepted' | 'preparing' | 'ready' | 'picked_up';
+  createdAt: string;
+}
+
+export async function getAggregatorOrders() {
+  return [] as AggregatorOrder[];
+}
+
+export async function updateAggregatorOrderStatus(orderId: string, status: string) {
+  return { success: true };
+}
 // Duplicate and dangling getAnalytics removed
 export async function getRolePermissions() { return {} as RolePermissions; }
 export async function getOutletSettings(id: string) { return {} as OutletSettings; }

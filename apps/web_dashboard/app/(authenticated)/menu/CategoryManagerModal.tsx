@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import * as api from '../lib/api';
-import { Category, deleteCategory, updateCategory } from '../lib/api'; // Added updateCategory to imports explicitly if needed, or stick to api.updateCategory
-import { useToast } from '../lib/toast-context';
-import { useConfirm } from '../lib/confirm-context';
+import * as api from '../../lib/api';
+import { Category, deleteCategory, updateCategory } from '../../lib/api'; // Added updateCategory to imports explicitly if needed, or stick to api.updateCategory
+import { useToast } from '../../lib/toast-context';
+import { useConfirm } from '../../lib/confirm-context';
 
 interface CategoryManagerModalProps {
     categories: Category[];

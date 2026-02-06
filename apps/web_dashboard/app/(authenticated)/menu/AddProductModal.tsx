@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import * as api from '../lib/api';
-import { Product, Category, ModifierGroup, StockItem, RecipeItem } from '../lib/api';
+import * as api from '../../lib/api';
+import { Product, Category, ModifierGroup, StockItem, RecipeItem } from '../../lib/api';
 
 interface AddProductModalProps {
     product?: Product | null;

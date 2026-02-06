@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import * as api from '../lib/api';
-import { StockItem, Category, StockCategory } from '../lib/api';
-import { PRODUCT_DATABASE } from '../lib/product_db';
+import * as api from '../../lib/api';
+import { StockItem, Category, StockCategory } from '../../lib/api';
+import { PRODUCT_DATABASE } from '../../lib/product_db';
 
 interface ImportInventoryModalProps {
     categories: Category[]; // To map new products to categories
