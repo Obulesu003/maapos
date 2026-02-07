@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { getCustomers, Customer } from '../lib/api';
+import { getCustomers, Customer } from '../../lib/api';
 
 export default function CRMPage() {
   const router = useRouter();

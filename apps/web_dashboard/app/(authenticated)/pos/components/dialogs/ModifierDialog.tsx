@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Product, Modifier } from '../../../lib/api';
+import { Product, Modifier } from '../../../../lib/api';
 
 interface ModifierDialogProps {
   product: Product;

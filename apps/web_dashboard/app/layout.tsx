@@ -3,8 +3,6 @@ import './globals.css';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
-import Sidebar from './components/Sidebar';
-import AuthCheck from '../components/AuthCheck';
 import { ConfirmProvider } from './lib/confirm-context';
 import { ToastProvider } from './lib/toast-context';
 import { NotificationProvider } from './lib/notification-context';
@@ -22,7 +20,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="flex font-sans antialiased bg-slate-950 text-white min-h-screen">
+      <body className="font-sans antialiased bg-slate-950 text-white min-h-screen">
         <NotificationProvider>
           <WebSocketProvider>
             <ToastProvider>

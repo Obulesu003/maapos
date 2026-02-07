@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getProducts, getTables, createOrder, getCustomers, getCategories, Product, Table, Customer, OrderItem, CreateOrderRequest, Modifier, Category } from '../lib/api';
-import { supabase } from '../lib/supabaseClient';
+import { getProducts, getTables, createOrder, getCustomers, getCategories, Product, Table, Customer, OrderItem, CreateOrderRequest, Modifier, Category } from '../../lib/api';
+import { supabase } from '../../lib/supabaseClient';
 import MenuGrid from './components/MenuGrid';
 import Cart from './components/Cart';
 import OrderActions from './components/OrderActions';
@@ -175,7 +175,7 @@ export default function POSPage() {
 
   async function checkModifiersAndAdd(product: Product, explicitUnit?: 'pack' | 'piece') {
     try {
-      const { getProductModifiers } = await import('../lib/api');
+      const { getProductModifiers } = await import('../../lib/api');
       const modifiers = await getProductModifiers(product.id);
 
       if (modifiers && modifiers.length > 0) {

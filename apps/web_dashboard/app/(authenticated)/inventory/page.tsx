@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import * as api from '../lib/api';
-import { StockItem, StockVariant, StockCategory } from '../lib/api';
-import { useToastActions } from '../lib/toast-context';
-import { useConfirm } from '../lib/confirm-context';
+import * as api from '../../lib/api';
+import { StockItem, StockVariant, StockCategory } from '../../lib/api';
+import { useToastActions } from '../../lib/toast-context';
+import { useConfirm } from '../../lib/confirm-context';
 
 // Fallback categories if API fails
 const DEFAULT_CATEGORIES = ['Cigarettes', 'Coffee', 'Milkshakes', 'Rice', 'Snacks', 'Beverages', 'Vegetables', 'Raw Materials', 'Other'];
@@ -34,7 +34,7 @@ function guessCategory(name: string): string {
   return 'Other';
 }
 
-import { PRODUCT_DATABASE } from '../lib/product_db';
+import { PRODUCT_DATABASE } from '../../lib/product_db';
 
 // Legacy support for older code sections using name
 const PRODUCT_DATABASE_LEGACY = PRODUCT_DATABASE.map(p => ({

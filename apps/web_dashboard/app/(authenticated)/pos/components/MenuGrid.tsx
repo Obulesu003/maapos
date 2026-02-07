@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Product } from '../../lib/api';
+import { Product } from '../../../lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, ChevronDown, Plus, Leaf, Drumstick, Salad } from 'lucide-react';
 

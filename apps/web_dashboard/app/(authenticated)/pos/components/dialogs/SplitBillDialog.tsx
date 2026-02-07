@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { OrderItem } from '../../../lib/api';
+import { OrderItem } from '../../../../lib/api';
 
 interface SplitBillDialogProps {
   items: OrderItem[];
@@ -30,7 +30,7 @@ export default function SplitBillDialog({ items, total, onConfirm, onClose }: Sp
   // Calculate by item split
   function getItemSplits(): SplitResult[] {
     const splits: SplitResult[] = [];
-    
+
     for (let i = 0; i < numberOfPeople; i++) {
       const personItems = items.filter((_, idx) => itemAssignments[idx.toString()] === i);
       const personTotal = personItems.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0);
@@ -40,7 +40,7 @@ export default function SplitBillDialog({ items, total, onConfirm, onClose }: Sp
         total: personTotal
       });
     }
-    
+
     return splits;
   }
 
@@ -53,7 +53,7 @@ export default function SplitBillDialog({ items, total, onConfirm, onClose }: Sp
 
   function handleConfirm() {
     let splits: SplitResult[];
-    
+
     if (splitMode === 'equal') {
       splits = Array.from({ length: numberOfPeople }, (_, i) => ({
         personId: i + 1,
@@ -69,7 +69,7 @@ export default function SplitBillDialog({ items, total, onConfirm, onClose }: Sp
         total: amount
       }));
     }
-    
+
     onConfirm(splits);
   }
 
@@ -93,11 +93,10 @@ export default function SplitBillDialog({ items, total, onConfirm, onClose }: Sp
               <button
                 key={mode.id}
                 onClick={() => setSplitMode(mode.id)}
-                className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 ${
-                  splitMode === mode.id
+                className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 ${splitMode === mode.id
                     ? 'bg-indigo-600 text-white'
                     : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-                }`}
+                  }`}
               >
                 <span>{mode.icon}</span>
                 {mode.label}

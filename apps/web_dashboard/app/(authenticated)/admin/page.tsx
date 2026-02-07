@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
-import { getAnalytics } from '../lib/api';
+import { getAnalytics } from '../../lib/api';
 
 interface DashboardStats {
   todayRevenue: number;

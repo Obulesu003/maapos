@@ -3,8 +3,8 @@
 import { useState, useEffect } from 'react';
 
 // Mock staff data (Removed)
-import * as api from '../lib/api';
-import { StaffPerformance } from '../lib/api';
+import * as api from '../../lib/api';
+import { StaffPerformance } from '../../lib/api';
 
 export default function StaffPage() {
   const [staffList, setStaffList] = useState<StaffPerformance[]>([]);

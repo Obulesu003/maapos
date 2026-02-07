@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { loadRazorpay, createPaymentIntent, RazorpayOptions } from '../../../lib/payment-gateway';
+import { loadRazorpay, createPaymentIntent, RazorpayOptions } from '../../../../lib/payment-gateway';
 
 interface RazorpayCheckoutProps {
   amount: number;

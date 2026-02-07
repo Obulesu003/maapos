@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getCustomers, saveCustomer, Customer, getCustomerStats, CustomerStats } from '../../../lib/api';
+import { getCustomers, saveCustomer, Customer, getCustomerStats, CustomerStats } from '../../../../lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface CustomerSearchDialogProps {

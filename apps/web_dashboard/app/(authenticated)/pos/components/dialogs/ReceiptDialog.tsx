@@ -1,6 +1,6 @@
 'use client';
 
-import { Order, OrderItem, Modifier } from '../../../lib/api';
+import { Order, OrderItem, Modifier } from '../../../../lib/api';
 import { useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
 

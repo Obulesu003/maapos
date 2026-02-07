@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import * as api from '../lib/api';
-import { BIAnalyticsData } from '../lib/api';
-import BarChart from '../components/charts/BarChart';
-import PieChart from '../components/charts/PieChart';
+import * as api from '../../lib/api';
+import { BIAnalyticsData } from '../../lib/api';
+import BarChart from '../../components/charts/BarChart';
+import PieChart from '../../components/charts/PieChart';
 
 export default function AnalyticsPage() {
   const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'custom'>('today');

@@ -1,6 +1,6 @@
 'use client';
 
-import { Product } from '../../../lib/api';
+import { Product } from '../../../../lib/api';
 
 interface UnitSelectionDialogProps {
     product: Product;
