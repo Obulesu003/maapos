@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { getProducts, getCategories, Product, Category } from '../../lib/api';
-import MenuGrid from '../../pos/components/MenuGrid';
+import MenuGrid from '../../(authenticated)/pos/components/MenuGrid';
 import { ShoppingBag, Loader2 } from 'lucide-react';
 
 export default function GuestMenuPage() {
