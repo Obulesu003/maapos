@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { getCategories, createCategory, updateCategory, deleteCategory, Category } from '../../../lib/api';
-import { useToast } from '../../../lib/toast-context';
-import { useConfirm } from '../../../lib/confirm-context';
+import { getCategories, createCategory, updateCategory, deleteCategory, Category } from '../../../../lib/api';
+import { useToast } from '../../../../lib/toast-context';
+import { useConfirm } from '../../../../lib/confirm-context';
 
 interface ManageCategoriesModalProps {
     onClose: () => void;

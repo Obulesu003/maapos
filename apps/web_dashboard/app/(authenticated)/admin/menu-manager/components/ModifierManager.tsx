@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getModifierGroups, getProductModifiers, linkModifier, ModifierGroup } from '../../../lib/api';
+import { getModifierGroups, getProductModifiers, linkModifier, ModifierGroup } from '../../../../lib/api';
 
 interface ModifierManagerProps {
     productId: string;

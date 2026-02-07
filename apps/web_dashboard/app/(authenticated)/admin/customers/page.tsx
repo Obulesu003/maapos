@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { getCustomers, Customer } from '../../lib/api';
+import { getCustomers, Customer } from '../../../lib/api';
 import { calculateCustomerMetrics } from './analyticsHelper';
 
 export default function CustomersPage() {

@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import * as api from '../../lib/api';
-import { InventoryReport, InventoryTransaction } from '../../lib/api';
+import * as api from '../../../lib/api';
+import { InventoryReport, InventoryTransaction } from '../../../lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function StockReportsPage() {
@@ -94,8 +94,8 @@ export default function StockReportsPage() {
                                             key={type}
                                             onClick={() => setFilterType(type)}
                                             className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition-all ${filterType === type
-                                                    ? 'bg-indigo-600 text-white shadow-[0_0_15px_rgba(79,70,229,0.4)]'
-                                                    : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                                                ? 'bg-indigo-600 text-white shadow-[0_0_15px_rgba(79,70,229,0.4)]'
+                                                : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
                                                 }`}
                                         >
                                             {type}
@@ -129,8 +129,8 @@ export default function StockReportsPage() {
                                                         </td>
                                                         <td className="p-6">
                                                             <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-tighter ${t.type === 'sale' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
-                                                                    t.type === 'purchase' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' :
-                                                                        'bg-red-500/10 text-red-400 border border-red-500/20'
+                                                                t.type === 'purchase' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' :
+                                                                    'bg-red-500/10 text-red-400 border border-red-500/20'
                                                                 }`}>
                                                                 {t.type}
                                                             </span>

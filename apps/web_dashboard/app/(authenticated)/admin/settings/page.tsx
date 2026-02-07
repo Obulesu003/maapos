@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getOutletSettings, updateOutletSettings, OutletSettings } from '../../lib/api';
+import { getOutletSettings, updateOutletSettings, OutletSettings } from '../../../lib/api';
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<OutletSettings>({
@@ -77,8 +77,8 @@ export default function SettingsPage() {
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all ${activeTab === tab.id
-                ? 'bg-indigo-600 text-white'
-                : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+              ? 'bg-indigo-600 text-white'
+              : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
               }`}
           >
             <span>{tab.icon}</span>

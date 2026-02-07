@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getStockItems, createProduct, StockItem, getCategories, Category, getStockCategories, StockCategory } from '../../../lib/api';
+import { getStockItems, createProduct, StockItem, getCategories, Category, getStockCategories, StockCategory } from '../../../../lib/api';
 
 interface ImportStockModalProps {
     onClose: () => void;
@@ -143,8 +143,8 @@ export default function ImportStockModal({ onClose, onSuccess }: ImportStockModa
                                             if (matchingCat) setCategoryId(matchingCat.id);
                                         }}
                                         className={`w-full text-left p-3 rounded-lg mb-1 transition-colors border border-transparent ${selectedStockItem?.id === item.id
-                                                ? 'bg-indigo-600 text-white border-indigo-500'
-                                                : 'hover:bg-slate-800 text-slate-300 border-slate-800'
+                                            ? 'bg-indigo-600 text-white border-indigo-500'
+                                            : 'hover:bg-slate-800 text-slate-300 border-slate-800'
                                             }`}
                                     >
                                         <div className="flex justify-between items-start">

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getProducts, updateProduct, deleteProduct, Product } from '../../lib/api';
+import { getProducts, updateProduct, deleteProduct, Product } from '../../../lib/api';
 import ProductModal from './components/ProductModal';
 import ImportStockModal from './components/ImportStockModal';
 import ManageCategoriesModal from './components/ManageCategoriesModal';

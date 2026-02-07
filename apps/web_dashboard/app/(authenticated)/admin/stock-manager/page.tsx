@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getIngredients, updateStock, Ingredient } from '../../lib/api';
+import { getIngredients, updateStock, Ingredient } from '../../../lib/api';
 
 export default function StockManagerPage() {
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);

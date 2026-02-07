@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getIngredients, getProductRecipe, saveProductRecipe, Ingredient, RecipeItem } from '../../../lib/api';
+import { getIngredients, getProductRecipe, saveProductRecipe, Ingredient, RecipeItem } from '../../../../lib/api';
 
 interface RecipeEditorProps {
     productId: string;

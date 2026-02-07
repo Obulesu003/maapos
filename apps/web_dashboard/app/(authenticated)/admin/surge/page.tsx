@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { supabase } from '../../lib/supabaseClient';
-import { getCategories } from '../../lib/api';
+import { supabase } from '../../../lib/supabaseClient';
+import { getCategories } from '../../../lib/api';
 
 interface SurgeConfig {
     id?: string;
@@ -139,8 +139,8 @@ export default function SurgeManagementPage() {
                 {/* Message */}
                 {message && (
                     <div className={`mb-6 p-4 rounded-xl border ${message.type === 'success'
-                            ? 'bg-green-500/10 border-green-500/30 text-green-400'
-                            : 'bg-red-500/10 border-red-500/30 text-red-400'
+                        ? 'bg-green-500/10 border-green-500/30 text-green-400'
+                        : 'bg-red-500/10 border-red-500/30 text-red-400'
                         }`}>
                         {message.text}
                     </div>
@@ -239,8 +239,8 @@ export default function SurgeManagementPage() {
                                     key={cat.id}
                                     onClick={() => toggleCategory(cat.id)}
                                     className={`p-3 rounded-xl border text-left transition-all ${isExcluded
-                                            ? 'bg-red-500/20 border-red-500/50 text-red-400'
-                                            : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
+                                        ? 'bg-red-500/20 border-red-500/50 text-red-400'
+                                        : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
                                         }`}
                                 >
                                     <div className="flex items-center gap-2">

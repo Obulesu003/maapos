@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Product, Category, createProduct, updateProduct, getCategories } from '../../../lib/api';
+import { Product, Category, createProduct, updateProduct, getCategories } from '../../../../lib/api';
 import ModifierManager from './ModifierManager';
 import RecipeEditor from './RecipeEditor';
 

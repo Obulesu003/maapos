@@ -1,5 +1,5 @@
 
-import { Customer } from '../../lib/api';
+import { Customer } from '../../../lib/api';
 
 export function calculateCustomerMetrics(customers: Customer[]) {
     const totalCustomers = customers.length;

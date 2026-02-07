@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Category, getCategories, createCategory, updateCategory, deleteCategory } from '../../../lib/api';
+import { Category, getCategories, createCategory, updateCategory, deleteCategory } from '../../../../lib/api';
 
 interface CategoryManagerModalProps {
     onClose: () => void;

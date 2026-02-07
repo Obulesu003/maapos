@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getStaff, createStaff, updateStaff, Staff } from '../../lib/api';
+import { getStaff, createStaff, updateStaff, Staff } from '../../../lib/api';
 
 export default function StaffManagerPage() {
   const [staff, setStaff] = useState<Staff[]>([]);

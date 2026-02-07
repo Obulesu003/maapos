@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getActiveShift, getShiftHistory, openShift, closeShift, Shift } from '../../lib/api';
+import { getActiveShift, getShiftHistory, openShift, closeShift, Shift } from '../../../lib/api';
 
 export default function ShiftsPage() {
   const [activeShift, setActiveShift] = useState<Shift | null>(null);

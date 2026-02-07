@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getPurchaseOrders, createPurchaseOrder, getIngredients, PurchaseOrder, Ingredient } from '../../lib/api';
+import { getPurchaseOrders, createPurchaseOrder, getIngredients, PurchaseOrder, Ingredient } from '../../../lib/api';
 
 export default function PurchaseOrdersPage() {
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);

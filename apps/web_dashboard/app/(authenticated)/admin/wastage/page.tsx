@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { logWastage, getWastageLog, getIngredients, WastageLog, Ingredient } from '../../lib/api';
+import { logWastage, getWastageLog, getIngredients, WastageLog, Ingredient } from '../../../lib/api';
 
 export default function WastagePage() {
   const [wastageLog, setWastageLog] = useState<WastageLog[]>([]);
