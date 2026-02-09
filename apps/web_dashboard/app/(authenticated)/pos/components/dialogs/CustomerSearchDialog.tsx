@@ -100,6 +100,23 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
     }
   }
 
+  // Check user role to hide stats
+  const [isStaff, setIsStaff] = useState(false);
+  useEffect(() => {
+    try {
+      const userStr = localStorage.getItem('maa_user');
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        // Hide sensitive stats for staff/waiter roles
+        if (user.role === 'staff' || user.role === 'waiter' || user.role === 'cashier') {
+          setIsStaff(true);
+        }
+      }
+    } catch (e) {
+      console.error('Error checking user role', e);
+    }
+  }, []);
+
   // Handle Selection Final Confirmation
   const confirmSelection = () => {
     if (selectedProfile) {
@@ -150,95 +167,104 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
             ) : profileStats && (
               <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
 
-                {/* 2. Key Stats Grid */}
-                <div className="grid grid-cols-4 gap-2">
-                  <div className="bg-white/5 rounded-xl p-3 border border-white/5 text-center">
-                    <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Total</p>
-                    <p className="text-xl font-bold text-white">{profileStats.totalVisits}</p>
-                    <p className="text-[10px] text-emerald-400">+{profileStats.visitsThisMonth} Mo.</p>
+                {/* Staff View - Hide Analytics */}
+                {isStaff ? (
+                  <div className="py-8 text-center bg-white/5 rounded-xl border border-white/5">
+                    <p className="text-slate-400 text-sm">Customer analytics hidden for staff</p>
                   </div>
-                  <div className="bg-white/5 rounded-xl p-3 border border-white/5 text-center">
-                    <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Avg Bill</p>
-                    <p className="text-xl font-bold text-white">₹{Math.round(profileStats.averageBill)}</p>
-                  </div>
-                  <div className="col-span-2 bg-white/5 rounded-xl p-3 border border-white/5 flex flex-col justify-between">
-                    <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1">Weekly Pattern</p>
-                    <div className="flex items-end justify-between h-8 gap-1">
-                      {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => {
-                        const count = profileStats.visitsByDay[day] || 0;
-                        const max = Math.max(...Object.values(profileStats.visitsByDay), 1);
-                        const height = Math.max((count / max) * 100, 10); // Min 10% height
-                        return (
-                          <div key={day} className="flex flex-col items-center gap-1 flex-1">
-                            <div
-                              className={`w-full rounded-t-sm ${count > 0 ? 'bg-indigo-500' : 'bg-white/10'}`}
-                              style={{ height: `${height}%` }}
-                            />
-                            <span className="text-[8px] text-slate-500 uppercase">{day.charAt(0)}</span>
-                          </div>
-                        );
-                      })}
+                ) : (
+                  <>
+                    {/* 2. Key Stats Grid */}
+                    <div className="grid grid-cols-4 gap-2">
+                      <div className="bg-white/5 rounded-xl p-3 border border-white/5 text-center">
+                        <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Total</p>
+                        <p className="text-xl font-bold text-white">{profileStats.totalVisits}</p>
+                        <p className="text-[10px] text-emerald-400">+{profileStats.visitsThisMonth} Mo.</p>
+                      </div>
+                      <div className="bg-white/5 rounded-xl p-3 border border-white/5 text-center">
+                        <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Avg Bill</p>
+                        <p className="text-xl font-bold text-white">₹{Math.round(profileStats.averageBill)}</p>
+                      </div>
+                      <div className="col-span-2 bg-white/5 rounded-xl p-3 border border-white/5 flex flex-col justify-between">
+                        <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1">Weekly Pattern</p>
+                        <div className="flex items-end justify-between h-8 gap-1">
+                          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => {
+                            const count = profileStats.visitsByDay[day] || 0;
+                            const max = Math.max(...Object.values(profileStats.visitsByDay), 1);
+                            const height = Math.max((count / max) * 100, 10); // Min 10% height
+                            return (
+                              <div key={day} className="flex flex-col items-center gap-1 flex-1">
+                                <div
+                                  className={`w-full rounded-t-sm ${count > 0 ? 'bg-indigo-500' : 'bg-white/10'}`}
+                                  style={{ height: `${height}%` }}
+                                />
+                                <span className="text-[8px] text-slate-500 uppercase">{day.charAt(0)}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
 
-                {/* 2b. Timings & Insights */}
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="bg-white/5 rounded-xl p-3 border border-white/5">
-                    <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-2">Busy Hours</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {Object.entries(profileStats.visitsByHour)
-                        .sort(([, a], [, b]) => b - a)
-                        .slice(0, 3)
-                        .map(([hour, count]) => (
-                          <span key={hour} className="text-xs bg-slate-800 text-indigo-300 px-2 py-1 rounded-md border border-white/5">
-                            {hour} <span className="text-slate-500 text-[10px]">({count})</span>
-                          </span>
-                        ))}
-                      {Object.keys(profileStats.visitsByHour).length === 0 && <span className="text-xs text-slate-500">No data yet</span>}
+                    {/* 2b. Timings & Insights */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="bg-white/5 rounded-xl p-3 border border-white/5">
+                        <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-2">Busy Hours</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {Object.entries(profileStats.visitsByHour)
+                            .sort(([, a], [, b]) => b - a)
+                            .slice(0, 3)
+                            .map(([hour, count]) => (
+                              <span key={hour} className="text-xs bg-slate-800 text-indigo-300 px-2 py-1 rounded-md border border-white/5">
+                                {hour} <span className="text-slate-500 text-[10px]">({count})</span>
+                              </span>
+                            ))}
+                          {Object.keys(profileStats.visitsByHour).length === 0 && <span className="text-xs text-slate-500">No data yet</span>}
+                        </div>
+                      </div>
+                      <div className="bg-white/5 rounded-xl p-3 border border-white/5 flex items-center justify-between">
+                        <div>
+                          <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Preferred Time</p>
+                          <p className="text-lg font-bold text-white">{profileStats.preferredTime}</p>
+                        </div>
+                        <div className="text-2xl">
+                          {profileStats.preferredTime === 'Morning' ? '🌅' : profileStats.preferredTime === 'Afternoon' ? '☀️' : '🌙'}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="bg-white/5 rounded-xl p-3 border border-white/5 flex items-center justify-between">
-                    <div>
-                      <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Preferred Time</p>
-                      <p className="text-lg font-bold text-white">{profileStats.preferredTime}</p>
-                    </div>
-                    <div className="text-2xl">
-                      {profileStats.preferredTime === 'Morning' ? '🌅' : profileStats.preferredTime === 'Afternoon' ? '☀️' : '🌙'}
-                    </div>
-                  </div>
-                </div>
 
-                {/* 3. Recent Transactions Table */}
-                <div className="bg-slate-950/50 rounded-xl border border-white/5 overflow-hidden">
-                  <div className="px-3 py-2 border-b border-white/5 bg-white/5 flex justify-between items-center">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Recent Orders</h4>
-                  </div>
-                  {profileStats.recentOrders.length > 0 ? (
-                    <table className="w-full text-left text-sm">
-                      <thead className="text-xs text-slate-500 border-b border-white/5">
-                        <tr>
-                          <th className="px-3 py-2 font-medium">Inv #</th>
-                          <th className="px-3 py-2 font-medium">Date</th>
-                          <th className="px-3 py-2 font-medium">Method</th>
-                          <th className="px-3 py-2 font-medium text-right">Amt</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/5">
-                        {profileStats.recentOrders.map(order => (
-                          <tr key={order.id} className="hover:bg-white/5 transition-colors">
-                            <td className="px-3 py-2 text-indigo-300 font-mono text-xs">#{order.orderNumber}</td>
-                            <td className="px-3 py-2 text-slate-400 text-xs">{order.date}</td>
-                            <td className="px-3 py-2 text-slate-300 text-xs capitalize">{order.paymentMethod}</td>
-                            <td className="px-3 py-2 text-white font-medium text-right">₹{order.total}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  ) : (
-                    <div className="p-4 text-center text-xs text-slate-500">No recent orders found</div>
-                  )}
-                </div>
+                    {/* 3. Recent Transactions Table */}
+                    <div className="bg-slate-950/50 rounded-xl border border-white/5 overflow-hidden">
+                      <div className="px-3 py-2 border-b border-white/5 bg-white/5 flex justify-between items-center">
+                        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Recent Orders</h4>
+                      </div>
+                      {profileStats.recentOrders.length > 0 ? (
+                        <table className="w-full text-left text-sm">
+                          <thead className="text-xs text-slate-500 border-b border-white/5">
+                            <tr>
+                              <th className="px-3 py-2 font-medium">Inv #</th>
+                              <th className="px-3 py-2 font-medium">Date</th>
+                              <th className="px-3 py-2 font-medium">Method</th>
+                              <th className="px-3 py-2 font-medium text-right">Amt</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/5">
+                            {profileStats.recentOrders.map(order => (
+                              <tr key={order.id} className="hover:bg-white/5 transition-colors">
+                                <td className="px-3 py-2 text-indigo-300 font-mono text-xs">#{order.orderNumber}</td>
+                                <td className="px-3 py-2 text-slate-400 text-xs">{order.date}</td>
+                                <td className="px-3 py-2 text-slate-300 text-xs capitalize">{order.paymentMethod}</td>
+                                <td className="px-3 py-2 text-white font-medium text-right">₹{order.total}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      ) : (
+                        <div className="p-4 text-center text-xs text-slate-500">No recent orders found</div>
+                      )}
+                    </div>
+                  </>
+                )}
 
               </div>
             )}

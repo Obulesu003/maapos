@@ -161,9 +161,9 @@ export default function POSPage() {
 
   // Modified addToCart to handle Unit Selection (Pack vs Loose) and Modifiers
   async function addToCart(product: Product) {
-    // 1. Check for Unit Selection (e.g. Cigarettes Pack vs Loose)
-    // If product has pricePerPiece, it's a multi-unit item
-    if (product.pricePerPiece && product.pricePerPiece > 0) {
+    // 1. Check for Unit Selection (e.g. Cigarettes Pack vs Loose) OR Pack Variations
+    // If product has pricePerPiece OR packVariations, it's a multi-unit item
+    if ((product.pricePerPiece && product.pricePerPiece > 0) || (product.packVariations && product.packVariations.length > 0)) {
       setSelectedProductForUnit(product);
       setShowUnitDialog(true);
       return;
@@ -251,7 +251,7 @@ export default function POSPage() {
       setCart([...cart, {
         id: crypto.randomUUID(),
         productId: product.id,
-        productName: unitName ? `${product.name} (${unitName})` : product.name,
+        productName: unitName && unitName !== 'Pack' && unitName !== 'Piece' ? `${product.name} - ${unitName}` : (unitName ? `${product.name} (${unitName})` : product.name),
         quantity,
         unitPrice,
         saleUnit: defaultUnit as 'pack' | 'piece',
@@ -463,45 +463,46 @@ export default function POSPage() {
       <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-indigo-600/10 rounded-full blur-[100px] -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
       <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-emerald-600/10 rounded-full blur-[100px] translate-x-1/2 translate-y-1/2 pointer-events-none" />
 
-      <header className="mx-2 mt-2 mb-2 md:mx-4 md:mt-4 bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl h-14 md:h-16 flex items-center justify-between px-3 md:px-6 shrink-0 shadow-2xl relative z-20 gap-4 overflow-x-auto scrollbar-hide">
-        <div className="flex items-center gap-3 md:gap-6 shrink-0">
-          <h1 className="text-lg md:text-xl font-bold text-white flex items-center gap-2 font-display shrink-0">
-            <div className="p-2 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg shadow-lg shadow-indigo-500/20">
-              <Store className="w-5 h-5 text-white" />
+      {/* Header - COMPACT */}
+      <header className="mx-2 mt-1 mb-1 md:mx-3 md:mt-2 bg-white/5 backdrop-blur-xl border border-white/10 rounded-xl h-12 md:h-14 flex items-center justify-between px-3 md:px-4 shrink-0 shadow-lg relative z-20 gap-3 overflow-x-auto scrollbar-hide">
+        <div className="flex items-center gap-2 md:gap-4 shrink-0">
+          <h1 className="text-base md:text-lg font-bold text-white flex items-center gap-2 font-display shrink-0">
+            <div className="p-1.5 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg shadow-lg shadow-indigo-500/20">
+              <Store className="w-4 h-4 text-white" />
             </div>
             <span className="bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400 hidden sm:inline">MAA POS</span>
           </h1>
 
-          <div className="flex bg-slate-900/50 p-1 rounded-xl border border-white/5 shrink-0">
+          <div className="flex bg-slate-900/50 p-1 rounded-lg border border-white/5 shrink-0">
             <button
               onClick={() => setOrderType('dine_in')}
-              className={`flex items-center gap-2 px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-medium transition-all duration-300 ${orderType === 'dine_in' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all duration-300 ${orderType === 'dine_in' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
               title="Dine In"
             >
-              <Utensils className="w-4 h-4" />
+              <Utensils className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Dine In</span>
             </button>
             <button
               onClick={() => setOrderType('takeaway')}
-              className={`flex items-center gap-2 px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-medium transition-all duration-300 ${orderType === 'takeaway' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all duration-300 ${orderType === 'takeaway' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
               title="Takeaway"
             >
-              <ShoppingBag className="w-4 h-4" />
+              <ShoppingBag className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Takeaway</span>
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 md:gap-4 shrink-0">
+        <div className="flex items-center gap-2 md:gap-3 shrink-0">
           <NightPricingBadge />
 
-          {/* Table Selector - Compact on Mobile */}
+          {/* Table Selector - Compact */}
           {orderType === 'dine_in' && (
             <div className="relative group">
               <select
                 value={selectedTable?.id || ''}
                 onChange={(e) => setSelectedTable(tables.find(t => t.id === e.target.value) || null)}
-                className="appearance-none bg-slate-900/50 border border-white/10 rounded-xl px-2 md:px-4 py-2 pl-9 md:pl-10 text-white text-xs md:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all hover:bg-slate-900/80 cursor-pointer w-10 md:w-auto overflow-hidden text-transparent md:text-white focus:text-white"
+                className="appearance-none bg-slate-900/50 border border-white/10 rounded-lg px-2 md:px-3 py-1.5 pl-8 md:pl-9 text-white text-xs focus:ring-1 focus:ring-indigo-500 focus:border-transparent transition-all hover:bg-slate-900/80 cursor-pointer w-9 md:w-auto overflow-hidden text-transparent md:text-white focus:text-white"
                 title="Select Table"
               >
                 <option value="">Table</option>
@@ -509,27 +510,27 @@ export default function POSPage() {
                   <option key={table.id} value={table.id} className="text-black">Table {table.number}</option>
                 ))}
               </select>
-              <Armchair className="absolute left-2 md:left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none w-5 h-5" />
+              <Armchair className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none w-4 h-4" />
               {/* Show selected table number on mobile overlay if selected */}
               {selectedTable && (
-                <span className="md:hidden absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold text-indigo-400 bg-slate-900 rounded px-1 pointer-events-none">{selectedTable.number}</span>
+                <span className="md:hidden absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-indigo-400 bg-slate-900 rounded px-1 pointer-events-none">{selectedTable.number}</span>
               )}
             </div>
           )}
 
-          {/* Customer Button - Compact on Mobile */}
-          <div className="flex items-center bg-slate-900/50 border border-white/10 rounded-xl overflow-hidden hover:border-indigo-500 transition-colors group">
+          {/* Customer Button - Compact */}
+          <div className="flex items-center bg-slate-900/50 border border-white/10 rounded-lg overflow-hidden hover:border-indigo-500 transition-colors group">
             <button
               onClick={() => setShowCustomerDialog(true)}
-              className="flex items-center gap-2 px-3 md:px-4 py-2 text-white hover:bg-white/5 transition-colors text-xs md:text-sm"
+              className="flex items-center gap-2 px-3 py-1.5 text-white hover:bg-white/5 transition-colors text-xs"
               title={selectedCustomer ? selectedCustomer.name : 'Add Customer'}
             >
-              {selectedCustomer ? <User className="w-5 h-5 text-indigo-400" /> : <UserPlus className="w-5 h-5 text-slate-400 group-hover:text-white" />}
+              {selectedCustomer ? <User className="w-4 h-4 text-indigo-400" /> : <UserPlus className="w-4 h-4 text-slate-400 group-hover:text-white" />}
 
               {selectedCustomer ? (
                 <span className="text-indigo-300 font-bold max-w-[80px] truncate hidden sm:inline">{selectedCustomer.name}</span>
               ) : (
-                <span className="text-slate-300 group-hover:text-white hidden sm:inline">Add Customer</span>
+                <span className="text-slate-300 group-hover:text-white hidden sm:inline">Add User</span>
               )}
             </button>
             {selectedCustomer && (
@@ -538,20 +539,20 @@ export default function POSPage() {
                   e.stopPropagation();
                   setSelectedCustomer(null);
                 }}
-                className="px-2 py-2 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border-l border-white/10 transition-colors"
+                className="px-2 py-1.5 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border-l border-white/10 transition-colors"
                 title="Remove Customer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3 h-3" />
               </button>
             )}
           </div>
 
           <button
             onClick={handleLogout}
-            className="h-10 w-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl hover:bg-red-600 hover:text-white hover:shadow-lg hover:shadow-red-600/30 transition-all duration-300"
+            className="h-8 w-8 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-400 rounded-lg hover:bg-red-600 hover:text-white hover:shadow-lg hover:shadow-red-600/30 transition-all duration-300"
             title="Logout"
           >
-            <LogOut className="w-5 h-5" />
+            <LogOut className="w-4 h-4" />
           </button>
         </div>
 
@@ -567,12 +568,11 @@ export default function POSPage() {
       </header>
 
       {/* Main Content */}
-      <div className="flex flex-1 overflow-hidden px-0 pb-0 md:px-4 md:pb-4 gap-0 md:gap-4">
-        {/* Menu Grid - Left Side */}
-        <div className="flex-1 w-full min-w-0 rounded-none md:rounded-2xl bg-slate-950 md:bg-white/5 md:backdrop-blur-md border-0 md:border border-white/10 overflow-hidden relative group">
-          {/* Inner shadow for depth */}
-          <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_40px_rgba(0,0,0,0.5)] z-10 rounded-2xl" />
-          <div className="h-full overflow-hidden p-0 z-0">
+      {/* Main Content - Fixed Height with Independent Scrolling */}
+      <div className="flex flex-1 overflow-hidden px-2 pb-2 md:px-3 md:pb-3 gap-2 md:gap-3 min-h-0">
+        {/* Menu Grid - Left Side - Flex Grow to take available space */}
+        <div className="flex-1 min-w-0 h-full rounded-none md:rounded-xl bg-slate-950 md:bg-white/5 md:backdrop-blur-md border-0 md:border border-white/5 overflow-hidden relative group">
+          <div className="h-full overflow-hidden p-0 z-0 relative">
             <MenuGrid
               products={products}
               categories={categories}
@@ -582,8 +582,8 @@ export default function POSPage() {
           </div>
         </div>
 
-        {/* Cart - Right Side (Desktop) */}
-        <div className="hidden lg:flex w-[300px] xl:w-[360px] flex-col rounded-2xl overflow-hidden bg-slate-900/40 backdrop-blur-xl border border-white/10 shadow-2xl shrink-0">
+        {/* Cart - Right Side (Desktop) - Fixed Width, Full Height */}
+        <div className="hidden md:flex w-[280px] lg:w-[320px] flex-col h-full rounded-xl overflow-hidden bg-slate-900 border border-white/10 shadow-2xl shadow-black/50 shrink-0 ring-1 ring-white/5">
           <Cart
             items={cart}
             onUpdateQuantity={updateQuantity}
@@ -612,7 +612,7 @@ export default function POSPage() {
 
       {/* Mobile Cart Toggle Button */}
       {cart.length > 0 && (
-        <div className="lg:hidden fixed bottom-4 left-4 right-4 z-40">
+        <div className="md:hidden fixed bottom-4 left-4 right-4 z-40">
           <button
             onClick={() => setShowMobileCart(true)}
             className="w-full bg-indigo-600 text-white p-4 rounded-2xl shadow-xl shadow-indigo-600/30 flex items-center justify-between font-bold backdrop-blur-md border border-white/10 active:scale-95 transition-transform"
@@ -633,7 +633,7 @@ export default function POSPage() {
 
       {/* Mobile Cart Overlay */}
       {showMobileCart && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-slate-950 flex flex-col animate-in slide-in-from-bottom duration-200">
+        <div className="md:hidden fixed inset-0 z-50 bg-slate-950 flex flex-col animate-in slide-in-from-bottom duration-200">
           <div className="flex-1 overflow-hidden flex flex-col">
             <Cart
               items={cart}

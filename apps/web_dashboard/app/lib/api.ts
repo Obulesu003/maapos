@@ -89,7 +89,7 @@ export async function getProducts() {
   if (error) throw error;
 
   // Map snake_case DB to camelCase Interface
-  return data.map((p: any) => ({
+  const allProducts = data.map((p: any) => ({
     id: p.id,
     name: p.name,
     description: p.description,
@@ -106,6 +106,19 @@ export async function getProducts() {
     packVariations: p.pack_variations || [],
     modifiers: [],
   })) as Product[];
+
+  // Deduplicate by name (keep first occurrence)
+  const uniqueProducts: Product[] = [];
+  const seenNames = new Set<string>();
+
+  for (const product of allProducts) {
+    if (!seenNames.has(product.name)) {
+      seenNames.add(product.name);
+      uniqueProducts.push(product);
+    }
+  }
+
+  return uniqueProducts;
 }
 
 export async function createProduct(data: Partial<Product> | FormData) {
@@ -139,6 +152,16 @@ export async function createProduct(data: Partial<Product> | FormData) {
       pieces_per_pack: p.piecesPerPack,
       night_surcharge_rs: p.nightSurcharge
     };
+  }
+  // Check for duplicates
+  const { data: existing } = await supabase
+    .from('products')
+    .select('id')
+    .ilike('name', productData.name)
+    .single();
+
+  if (existing) {
+    throw new Error(`Product with name "${productData.name}" already exists`);
   }
 
   const { data: newProd, error } = await supabase
@@ -439,7 +462,21 @@ export async function bulkCreateProducts(products: any[]) {
     is_available: p.isAvailable !== undefined ? p.isAvailable : true
   }));
 
-  const { data: createdProds, error } = await supabase.from('products').insert(dbProds).select();
+  // Check for duplicates
+  const names = dbProds.map(p => p.name);
+  const { data: existing } = await supabase
+    .from('products')
+    .select('name')
+    .in('name', names);
+
+  const existingNames = new Set(existing?.map(e => e.name) || []);
+  const uniqueProds = dbProds.filter(p => !existingNames.has(p.name));
+
+  if (uniqueProds.length === 0) {
+    return { success: true, count: 0, products: [] };
+  }
+
+  const { data: createdProds, error } = await supabase.from('products').insert(uniqueProds).select();
   if (error) throw error;
 
   // Create recipes for items that have recipeIngredientId
@@ -1452,28 +1489,7 @@ export async function getGuestByPhone(phone: string): Promise<GuestProfile | nul
   };
 }
 
-export async function createGuestOrder(order: CreateOrderRequest, guest: { name: string, phone: string, address: string }) {
-  // 1. Upsert Guest Profile
-  const { error: guestError } = await supabase
-    .from('guest_profiles')
-    .upsert({
-      phone: guest.phone,
-      name: guest.name,
-      address: guest.address,
-      last_visit: new Date().toISOString()
-    }, { onConflict: 'phone' });
-
-  if (guestError) {
-    console.error('Failed to save guest profile:', guestError);
-    // Proceed anyway, usually not a hard blocker for the order itself, but good to know
-  }
-
-  // 2. Create Order linked to Guest
-  // Ensure the request has the guestPhone attached
-  const orderRequest = { ...order, guestPhone: guest.phone, customerId: undefined }; // Guests are not "Customers" in the CRM sense unless we merge them.
-
-  return await createOrder(orderRequest);
-}
+// Duplicate removed
 
 
 export async function getInventoryReport(date: string): Promise<InventoryReport> {
@@ -2416,4 +2432,79 @@ export async function getAnalytics(
       avgValue: calcChange(avgOrderValue, prevAvg)
     }
   };
+}
+export interface CreateGuestOrderRequest {
+  outletId: string;
+  staffId: string;
+  orderType: 'dine_in' | 'takeaway' | 'delivery';
+  items: CartItem[];
+  total: number;
+  guestPhone?: string;
+  paymentStatus?: 'pending' | 'completed' | 'failed';
+  paymentMethod?: string;
+  transactionId?: string;
+  notes?: string;
+}
+
+// Add CartItem if missing
+export interface CartItem {
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  variantId?: string; // Add variant support
+  saleUnit?: 'pack' | 'piece';
+}
+
+export async function createGuestOrder(order: CreateGuestOrderRequest, profile: GuestProfile) {
+  // 1. Create/Update Guest Profile
+  const { error: profileError } = await supabase
+    .from('guest_profiles')
+    .upsert({
+      phone: profile.phone,
+      name: profile.name,
+      address: profile.address,
+      last_visit: new Date().toISOString()
+    }, { onConflict: 'phone' });
+
+  if (profileError) {
+    console.warn('Guest profile upsert failed, proceeding with order...', profileError);
+  }
+
+  // 2. Create Order
+  const { data: orderData, error: orderError } = await supabase
+    .from('orders')
+    .insert({
+      outlet_id: order.outletId,
+      staff_id: order.staffId, // 'guest_user'
+      order_type: order.orderType,
+      status: 'pending', // Kitchen needs to accept
+      total_amount: order.total,
+      guest_phone: order.guestPhone,
+      payment_status: order.paymentStatus || 'pending',
+      payment_method: order.paymentMethod || 'cash',
+      notes: order.transactionId ? `UTR: ${order.transactionId}` : (order.notes || null)
+    })
+    .select()
+    .single();
+
+  if (orderError) throw orderError;
+
+  // 3. Create Order Items
+  const orderItems = order.items.map(item => ({
+    order_id: orderData.id,
+    product_name: item.productName,
+    quantity: item.quantity,
+    unit_price: item.unitPrice,
+    total_price: item.unitPrice * item.quantity,
+    status: 'pending'
+  }));
+
+  const { error: itemsError } = await supabase
+    .from('order_items')
+    .insert(orderItems);
+
+  if (itemsError) throw itemsError;
+
+  return orderData;
 }

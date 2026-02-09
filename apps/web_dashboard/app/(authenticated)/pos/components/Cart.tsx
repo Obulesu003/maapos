@@ -1,7 +1,7 @@
 'use client';
 
 import { CartItem } from '../page';
-import { Moon } from 'lucide-react';
+import { Moon, ShoppingBag, ShoppingCart } from 'lucide-react';
 
 interface CartProps {
   items: CartItem[];
@@ -31,9 +31,11 @@ export default function Cart({
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-transparent">
       {/* Cart Header */}
-      <div className="p-4 border-b border-white/5 bg-gradient-to-r from-slate-900/50 to-slate-800/50 backdrop-blur-md flex-shrink-0 flex items-center justify-between">
-        <h2 className="text-lg font-bold text-white flex items-center gap-2 font-display">
-          <span className="bg-gradient-to-br from-amber-400 to-orange-500 text-transparent bg-clip-text">🥡</span>
+      <div className="p-4 border-b border-white/10 bg-slate-800 shadow-lg z-10 flex-shrink-0 flex items-center justify-between">
+        <h2 className="text-xl font-black text-white flex items-center gap-3 font-display tracking-wide">
+          <div className="p-2 bg-indigo-500/20 rounded-lg border border-indigo-500/30">
+            <ShoppingBag className="w-5 h-5 text-indigo-400" />
+          </div>
           Current Order
         </h2>
 
@@ -53,12 +55,12 @@ export default function Cart({
         </div>
       </div>
 
-      {/* Cart Items */}
-      <div className="flex-1 overflow-auto p-4 space-y-3 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
+      {/* Cart Items - Scrollable Area with min-h-0 for Flexbox */}
+      <div className="flex-1 overflow-y-auto min-h-0 p-3 space-y-2 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-slate-500 opacity-60">
             <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mb-3 border border-white/5">
-              <span className="text-3xl opacity-50 grayscale">🛒</span>
+              <ShoppingCart className="w-8 h-8 opacity-50 text-slate-400" />
             </div>
             <p className="font-bold text-base text-slate-400">Cart is empty</p>
             <p className="text-xs text-slate-600">Start adding items</p>
@@ -77,7 +79,7 @@ export default function Cart({
       </div>
 
       {/* Order Summary */}
-      <div className="p-5 border-t border-white/10 bg-slate-900/90 backdrop-blur-xl relative flex-shrink-0">
+      <div className="p-5 border-t border-white/10 bg-slate-900 relative flex-shrink-0 shadow-[0_-5px_20px_rgba(0,0,0,0.2)]">
         <div className="space-y-2 mb-3">
           <div className="flex justify-between text-slate-400 text-xs font-medium">
             <span>Subtotal</span>

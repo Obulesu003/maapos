@@ -1,9 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { getProducts, getCategories, Product, Category } from '../../lib/api';
 import MenuGrid from '../../(authenticated)/pos/components/MenuGrid';
+import CategoryPills from './components/CategoryPills';
+import SearchBar from './components/SearchBar';
+import Recommended from './components/Recommended';
+import GuestMenuGrid from './components/GuestMenuGrid';
 import { ShoppingBag, Loader2 } from 'lucide-react';
 
 export default function GuestMenuPage() {
@@ -14,52 +18,148 @@ export default function GuestMenuPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [cartCount, setCartCount] = useState(0);
 
+    // UI State
+    const [searchQuery, setSearchQuery] = useState('');
+    const [selectedCategory, setSelectedCategory] = useState('');
+
+    const [error, setError] = useState<string | null>(null);
+
     useEffect(() => {
+        let isMounted = true;
+
+        async function loadData() {
+            try {
+                // Timeout promise to prevent hanging
+                const timeoutPromise = new Promise((_, reject) =>
+                    setTimeout(() => reject(new Error('Request timed out')), 10000)
+                );
+
+                // Fetch data with timeout
+                const [prods, cats] = await Promise.race([
+                    Promise.all([getProducts(), getCategories()]),
+                    timeoutPromise
+                ]) as [Product[], Category[]];
+
+                if (isMounted) {
+                    setProducts(prods || []);
+                    setCategories((cats || []).filter((c: Category) => c.isActive));
+                }
+            } catch (err: any) {
+                console.error('Failed to load menu:', err);
+                if (isMounted) setError(err.message || 'Failed to load menu. Please try again.');
+            } finally {
+                if (isMounted) setIsLoading(false);
+            }
+        }
+
         loadData();
+
         // Load cart count locally
         const savedCart = localStorage.getItem('guest_cart');
         if (savedCart) {
-            const items = JSON.parse(savedCart);
-            setCartCount(items.reduce((sum: number, item: any) => sum + item.quantity, 0));
+            try {
+                const items = JSON.parse(savedCart);
+                if (Array.isArray(items)) {
+                    setCartCount(items.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0));
+                }
+            } catch (e) {
+                console.error("Cart parse error", e);
+            }
+        }
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
+
+    const filteredProducts = useMemo(() => {
+        return products.filter(p => {
+            const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                p.description?.toLowerCase().includes(searchQuery.toLowerCase());
+            const matchesCategory = selectedCategory ? p.categoryId === selectedCategory : true;
+            return matchesSearch && matchesCategory;
+        });
+    }, [products, searchQuery, selectedCategory]);
+
+    const recommendedProducts = useMemo(() => {
+        // Simple logic: Take top 5 items, or random
+        // ideally backend would provide this
+        return products.slice(0, 5);
+    }, [products]);
+
+    // Cart State lifted to Page
+    const [cart, setCart] = useState<any[]>([]);
+
+    useEffect(() => {
+        // Load cart on mount
+        const saved = localStorage.getItem('guest_cart');
+        if (saved) {
+            try {
+                const items = JSON.parse(saved);
+                if (Array.isArray(items)) {
+                    setCart(items);
+                    setCartCount(items.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0));
+                }
+            } catch (e) {
+                console.error("Cart parse error", e);
+            }
         }
     }, []);
 
-    async function loadData() {
-        try {
-            const [prods, cats] = await Promise.all([
-                getProducts(),
-                getCategories()
-            ]);
-            setProducts(prods);
-            setCategories(cats.filter((c: Category) => c.isActive));
-        } catch (err) {
-            console.error('Failed to load menu:', err);
-        } finally {
-            setIsLoading(false);
-        }
-    }
+    // Persist cart changes
+    const updateCart = (newCart: any[]) => {
+        setCart(newCart);
+        setCartCount(newCart.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0));
+        localStorage.setItem('guest_cart', JSON.stringify(newCart));
+    };
 
-    const handleAddToCart = (product: Product) => {
-        // Add to LocalStorage Cart
-        const currentCart = JSON.parse(localStorage.getItem('guest_cart') || '[]');
-        const existingIndex = currentCart.findIndex((item: any) => item.productId === product.id);
+    const handleAddToCart = (product: Product, variant: 'pack' | 'piece' = 'pack') => {
+        const currentCart = [...cart];
+        // Unique key: ProductID + Variant
+        const existingIndex = currentCart.findIndex((item: any) =>
+            item.productId === product.id && (item.variant || 'pack') === variant
+        );
+
+        const price = variant === 'piece' ? (product.pricePerPiece || product.price) : product.price;
+        const unitName = variant === 'piece' ? 'Piece' : 'Pack';
+        // Note: product.name might need ' (Piece)' suffix if variant is piece
 
         if (existingIndex >= 0) {
             currentCart[existingIndex].quantity += 1;
         } else {
             currentCart.push({
                 productId: product.id,
-                productName: product.name,
-                unitPrice: product.price,
+                productName: `${product.name} (${unitName})`,
+                baseName: product.name, // Store original name
+                unitPrice: price,
                 quantity: 1,
-                // Default minimal fields
+                variant: variant,
+                isVeg: product.isVeg
             });
         }
+        updateCart(currentCart);
+    };
 
-        localStorage.setItem('guest_cart', JSON.stringify(currentCart));
+    const handleUpdateQuantity = (productId: string, variant: string, delta: number) => {
+        const currentCart = [...cart];
+        const index = currentCart.findIndex((item: any) =>
+            item.productId === productId && (item.variant || 'pack') === variant
+        );
 
-        // Update count
-        setCartCount(prev => prev + 1);
+        if (index >= 0) {
+            const newQty = currentCart[index].quantity + delta;
+            if (newQty <= 0) {
+                currentCart.splice(index, 1); // Remove if 0
+            } else {
+                currentCart[index].quantity = newQty;
+            }
+            updateCart(currentCart);
+        }
+    };
+
+    const getItemQuantity = (productId: string, variant: string) => {
+        const item = cart.find((i: any) => i.productId === productId && (i.variant || 'pack') === variant);
+        return item ? item.quantity : 0;
     };
 
     if (isLoading) {
@@ -70,21 +170,65 @@ export default function GuestMenuPage() {
         );
     }
 
+    if (error) {
+        return (
+            <div className="flex flex-col items-center justify-center h-screen text-slate-400 p-4 text-center">
+                <div className="mb-4 text-rose-500 font-bold">⚠️ Error</div>
+                <p>{error}</p>
+                <button
+                    onClick={() => window.location.reload()}
+                    className="mt-4 px-4 py-2 bg-slate-800 rounded-lg hover:bg-slate-700"
+                >
+                    Retry
+                </button>
+            </div>
+        );
+    }
+
     return (
-        <div className="relative pb-24">
+        <div className="relative pb-24 bg-slate-900 min-h-screen">
             {/* Header */}
-            <div className="bg-slate-900/80 backdrop-blur-md p-4 sticky top-0 z-20 border-b border-white/5">
-                <h1 className="text-lg font-bold text-white">Guest Menu</h1>
+            <div className="bg-slate-900/95 backdrop-blur-md p-4 sticky top-0 z-20 border-b border-white/5">
+                <h1 className="text-xl font-bold text-white">Guest Menu</h1>
                 <p className="text-xs text-slate-400">Order for Pickup / Delivery</p>
+
+                <div className="mt-4">
+                    <SearchBar value={searchQuery} onChange={setSearchQuery} />
+                    <CategoryPills
+                        categories={categories}
+                        selectedId={selectedCategory}
+                        onSelect={setSelectedCategory}
+                    />
+                </div>
             </div>
 
-            {/* Menu Grid */}
-            <MenuGrid
-                products={products}
-                categories={categories}
-                onAddToCart={handleAddToCart}
-                getItemQuantity={() => 0} // Sync with cart later if needed
-            />
+            <div className="p-4">
+                {/* Recommended Section (Only show if no filters active) */}
+                {!searchQuery && !selectedCategory && (
+                    <Recommended products={recommendedProducts} onAdd={handleAddToCart} />
+                )}
+
+                {/* Main Grid */}
+                {filteredProducts.length === 0 ? (
+                    <div className="text-center py-12 text-slate-500">
+                        <p>No items found</p>
+                        <button
+                            onClick={() => { setSearchQuery(''); setSelectedCategory(''); }}
+                            className="text-indigo-400 text-sm mt-2"
+                        >
+                            Clear filters
+                        </button>
+                    </div>
+                ) : (
+
+                    <GuestMenuGrid
+                        products={filteredProducts}
+                        onAdd={handleAddToCart}
+                        onUpdateQuantity={handleUpdateQuantity}
+                        getItemQuantity={getItemQuantity}
+                    />
+                )}
+            </div>
 
             {/* Floating Cart Button */}
             {cartCount > 0 && (
@@ -99,7 +243,7 @@ export default function GuestMenuPage() {
                             </div>
                             <span className="font-semibold">View Order</span>
                         </div>
-                        <ShoppingBag className="w-5 h-5 opacity-80" />
+                        <span className="opacity-90 text-sm font-medium">Checkout →</span>
                     </button>
                 </div>
             )}

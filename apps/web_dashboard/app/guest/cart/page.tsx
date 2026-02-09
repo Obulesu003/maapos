@@ -2,16 +2,23 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ShoppingBag, ChevronLeft, Loader2, CheckCircle } from 'lucide-react';
-import { createGuestOrder, getGuestByPhone, GuestProfile } from '../../lib/api';
+import { ShoppingBag, ChevronLeft, Loader2, CheckCircle, CreditCard, Banknote, MessageCircle } from 'lucide-react';
+import { createGuestOrder, getGuestByPhone, GuestProfile, CreateGuestOrderRequest, CartItem } from '../../lib/api';
+import { generateWhatsAppMessage, openWhatsApp, OrderDetails } from '../../lib/whatsapp_utils';
 
 export default function GuestCartPage() {
     const router = useRouter();
     const [cart, setCart] = useState<any[]>([]);
     const [details, setDetails] = useState({ name: '', phone: '', address: '' });
-    const [isLoading, setIsLoading] = useState(false); // submitting
-    const [isFetchingGuest, setIsFetchingGuest] = useState(false); // fetching profile
+    const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Online'>('Cash');
+    const [transactionId, setTransactionId] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+    const [isFetchingGuest, setIsFetchingGuest] = useState(false);
     const [cartTotal, setCartTotal] = useState(0);
+
+    // TODO: Get from env or settings
+    const RESTAURANT_UPI = 'paytm.s1zbjqx@pty';
+    const RESTAURANT_WHATSAPP = '919876543210'; // Replace with actual owner number
 
     useEffect(() => {
         const saved = localStorage.getItem('guest_cart');
@@ -43,28 +50,77 @@ export default function GuestCartPage() {
         }
     };
 
+    const handleSendToWhatsApp = () => {
+        if (!details.name || !details.phone) {
+            alert('Please enter Name and Phone first');
+            return;
+        }
+
+        const orderDetails: OrderDetails = {
+            orderId: 'DRAFT-' + Date.now().toString().slice(-4),
+            items: cart.map(i => ({ name: i.productName, quantity: i.quantity, price: i.unitPrice })),
+            total: cartTotal,
+            customer: details,
+            paymentMethod: paymentMethod === 'Online' ? 'Online (Paytm)' : 'Cash'
+        };
+
+        const msg = generateWhatsAppMessage(orderDetails);
+        // Send to RESTAURANT number
+        openWhatsApp(RESTAURANT_WHATSAPP, msg);
+    };
+
+    const handlePayOnline = () => {
+        // Generate UPI Intent Link
+        // Format: upi://pay?pa=ADDRESS&pn=NAME&am=AMOUNT&cu=INR
+        const upiLink = `upi://pay?pa=${RESTAURANT_UPI}&pn=MaaPOS&am=${cartTotal}&cu=INR`;
+
+        // In a real mobile app, this opens the UPI app picker.
+        // In a web browser, it tries to open installed apps.
+        window.location.href = upiLink;
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (cart.length === 0) return;
 
         setIsLoading(true);
+
+        // Validation
+        if (paymentMethod === 'Online') {
+            if (!transactionId || transactionId.length < 4) {
+                alert('Please enter a valid Transaction ID / UTR number.');
+                setIsLoading(false);
+                return;
+            }
+        }
+
         try {
-            // Create request object matching backend
-            const orderRequest: any = {
-                outletId: 'default', // TODO: Get from params/env
-                staffId: 'guest_user', // Placeholder
-                orderType: 'dine_in', // simplified
-                items: cart,
+            // Map cart items
+            const mappedItems = cart.map((item: any) => ({
+                productId: item.productId,
+                productName: item.productName || item.name,
+                unitPrice: item.unitPrice,
+                quantity: item.quantity,
+                saleUnit: item.variant // 'pack' | 'piece'
+            }));
+
+            const orderRequest: CreateGuestOrderRequest = {
+                outletId: 'default', // Ideally fetched from context
+                staffId: 'guest_user',
+                orderType: 'dine_in',
+                items: mappedItems,
                 total: cartTotal,
-                guestPhone: details.phone
+                guestPhone: details.phone,
+                paymentStatus: paymentMethod === 'Online' ? 'completed' : 'pending',
+                paymentMethod: paymentMethod.toLowerCase(),
+                transactionId: paymentMethod === 'Online' ? transactionId : undefined,
+                notes: details.address ? `Address/Table: ${details.address}` : undefined
             };
 
             await createGuestOrder(orderRequest, details);
 
-            // Success
             localStorage.removeItem('guest_cart');
-            alert('Order Placed Successfully! Please wait for confirmation.');
-            // router.push('/guest/success'); // Future improvement
+            alert('Order Placed Successfully!');
             router.back();
 
         } catch (err) {
@@ -164,6 +220,65 @@ export default function GuestCartPage() {
                 </form>
             </div>
 
+            {/* Payment Method */}
+            <div className="bg-slate-900/50 p-4 rounded-xl border border-white/5 space-y-4">
+                <h3 className="font-bold text-sm text-slate-400 uppercase tracking-wider mb-2">Payment Method</h3>
+
+                <div className="flex gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setPaymentMethod('Cash')}
+                        className={`flex-1 p-3 rounded-lg border flex items-center justify-center gap-2 transition-colors ${paymentMethod === 'Cash'
+                            ? 'bg-emerald-600/20 border-emerald-500 text-emerald-400'
+                            : 'bg-slate-800 border-white/5 text-slate-400 hover:bg-slate-700'
+                            }`}
+                    >
+                        <Banknote className="w-5 h-5" />
+                        <span>Cash</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setPaymentMethod('Online')}
+                        className={`flex-1 p-3 rounded-lg border flex items-center justify-center gap-2 transition-colors ${paymentMethod === 'Online'
+                            ? 'bg-indigo-600/20 border-indigo-500 text-indigo-400'
+                            : 'bg-slate-800 border-white/5 text-slate-400 hover:bg-slate-700'
+                            }`}
+                    >
+                        <CreditCard className="w-5 h-5" />
+                        <span>Pay Online (UPI)</span>
+                    </button>
+                </div>
+
+                {/* Online Payment Logic */}
+                {paymentMethod === 'Online' && (
+                    <div className="space-y-3 pt-2">
+                        <div className="bg-indigo-900/20 p-4 rounded-lg border border-indigo-500/30">
+                            <p className="text-sm text-indigo-300 mb-3">
+                                Pay <b>₹{cartTotal}</b> directly to our UPI ID using any app (GPay, PhonePe, Paytm).
+                            </p>
+
+                            <button
+                                type="button"
+                                onClick={handlePayOnline} // Triggers UPI Intent
+                                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-lg shadow-lg shadow-indigo-600/20 mb-3 flex items-center justify-center gap-2"
+                            >
+                                Pay Now
+                            </button>
+
+                            <div className="text-center text-xs text-slate-500 mb-2">- After paying, enter Transaction ID below -</div>
+
+                            <input
+                                type="text"
+                                value={transactionId}
+                                onChange={e => setTransactionId(e.target.value)}
+                                placeholder="Enter Transaction ID / UTR (Last 4 digits)"
+                                className="w-full bg-slate-800 border border-white/10 rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none placeholder:text-slate-600"
+                            />
+                        </div>
+                    </div>
+                )}
+            </div>
+
             {/* Submit Button */}
             <button
                 type="submit"
@@ -172,7 +287,11 @@ export default function GuestCartPage() {
                 className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-bold py-4 rounded-xl shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all active:scale-95"
             >
                 {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle className="w-5 h-5" />}
-                {isLoading ? 'Placing Order...' : `Place Order • ₹${cartTotal}`}
+                {isLoading ? 'Placing Order...' : (
+                    paymentMethod === 'Online'
+                        ? `Confirm Payment & Order • ₹${cartTotal}`
+                        : `Place Order • ₹${cartTotal}`
+                )}
             </button>
         </div>
     );
