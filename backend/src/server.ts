@@ -79,6 +79,7 @@ import orderRoutes from './routes/orders';
 import modifierRoutes from './routes/modifiers';
 import recipeRoutes from './routes/recipes';
 import purchaseOrderRoutes from './routes/purchase_orders';
+import kdsRoutes from './routes/kds';
 
 app.use('/api', authRoutes);
 app.use('/api', inventoryRoutes);
@@ -88,6 +89,7 @@ app.use('/api', orderRoutes);
 app.use('/api', modifierRoutes);
 app.use('/api', recipeRoutes);
 app.use('/api', purchaseOrderRoutes);
+app.use('/api', kdsRoutes);
 
 // Create HTTP server and attach Socket.IO
 const server = createServer(app);
