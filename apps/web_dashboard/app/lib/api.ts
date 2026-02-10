@@ -2484,6 +2484,152 @@ export interface CartItem {
   saleUnit?: 'pack' | 'piece';
 }
 
+// ==========================================
+// Kitchen Stations
+// ==========================================
+export interface KitchenStation {
+  id: string;
+  outletId?: string;
+  name: string;
+  emoji: string;
+  displayOrder: number;
+  isActive: boolean;
+  targetTatMinutes: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export async function getStations(): Promise<KitchenStation[]> {
+  const { data, error } = await supabase
+    .from('kitchen_stations')
+    .select('*')
+    .order('display_order', { ascending: true });
+
+  if (error) throw error;
+
+  return data.map((s: any) => ({
+    id: s.id,
+    outletId: s.outlet_id,
+    name: s.name,
+    emoji: s.emoji || '',
+    displayOrder: s.display_order ?? 0,
+    isActive: s.is_active ?? true,
+    targetTatMinutes: s.target_tat_minutes ?? 10,
+    createdAt: s.created_at,
+    updatedAt: s.updated_at,
+  }));
+}
+
+export async function createStation(data: { name: string; emoji: string; targetTatMinutes: number; outletId?: string }): Promise<KitchenStation> {
+  // Get max display_order to append at end
+  const { data: existing } = await supabase
+    .from('kitchen_stations')
+    .select('display_order')
+    .order('display_order', { ascending: false })
+    .limit(1);
+
+  const nextOrder = (existing?.[0]?.display_order ?? 0) + 1;
+
+  const { data: station, error } = await supabase
+    .from('kitchen_stations')
+    .insert({
+      name: data.name,
+      emoji: data.emoji,
+      target_tat_minutes: data.targetTatMinutes,
+      outlet_id: data.outletId || null,
+      display_order: nextOrder,
+      is_active: true,
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+
+  return {
+    id: station.id,
+    outletId: station.outlet_id,
+    name: station.name,
+    emoji: station.emoji || '',
+    displayOrder: station.display_order ?? 0,
+    isActive: station.is_active ?? true,
+    targetTatMinutes: station.target_tat_minutes ?? 10,
+    createdAt: station.created_at,
+    updatedAt: station.updated_at,
+  };
+}
+
+export async function updateStation(id: string, data: Partial<{ name: string; emoji: string; displayOrder: number; isActive: boolean; targetTatMinutes: number }>): Promise<KitchenStation> {
+  const updates: any = {};
+  if (data.name !== undefined) updates.name = data.name;
+  if (data.emoji !== undefined) updates.emoji = data.emoji;
+  if (data.displayOrder !== undefined) updates.display_order = data.displayOrder;
+  if (data.isActive !== undefined) updates.is_active = data.isActive;
+  if (data.targetTatMinutes !== undefined) updates.target_tat_minutes = data.targetTatMinutes;
+  updates.updated_at = new Date().toISOString();
+
+  const { data: station, error } = await supabase
+    .from('kitchen_stations')
+    .update(updates)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+
+  return {
+    id: station.id,
+    outletId: station.outlet_id,
+    name: station.name,
+    emoji: station.emoji || '',
+    displayOrder: station.display_order ?? 0,
+    isActive: station.is_active ?? true,
+    targetTatMinutes: station.target_tat_minutes ?? 10,
+    createdAt: station.created_at,
+    updatedAt: station.updated_at,
+  };
+}
+
+export async function deleteStation(id: string): Promise<void> {
+  const { error } = await supabase
+    .from('kitchen_stations')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+}
+
+export async function getProductStations(productId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('product_stations')
+    .select('station_id')
+    .eq('product_id', productId);
+
+  if (error) throw error;
+  return data.map((r: any) => r.station_id);
+}
+
+export async function updateProductStations(productId: string, stationIds: string[]): Promise<void> {
+  // Delete existing mappings
+  await supabase
+    .from('product_stations')
+    .delete()
+    .eq('product_id', productId);
+
+  // Insert new mappings
+  if (stationIds.length > 0) {
+    const inserts = stationIds.map(sid => ({
+      product_id: productId,
+      station_id: sid,
+    }));
+
+    const { error } = await supabase
+      .from('product_stations')
+      .insert(inserts);
+
+    if (error) throw error;
+  }
+}
+
 export async function createGuestOrder(order: CreateGuestOrderRequest, profile: GuestProfile) {
   // 1. Create/Update Guest Profile
   const { error: profileError } = await supabase

@@ -37,6 +37,7 @@ const navItems: NavItem[] = [
     permission: 'admin',
     children: [
       { href: '/admin/menu-manager', label: 'Menu Manager', icon: '📝' },
+      { href: '/admin/stations', label: 'Stations', icon: '🍳' },
       { href: '/admin/stock-manager', label: 'Stock', icon: '📊' },
       { href: '/admin/stock-history', label: 'Stock History', icon: '📈' },
       { href: '/admin/staff-manager', label: 'Staff', icon: '👥' },

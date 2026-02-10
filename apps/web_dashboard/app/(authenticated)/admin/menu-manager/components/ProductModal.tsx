@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Product, Category, createProduct, updateProduct, getCategories } from '../../../../lib/api';
+import { Product, Category, KitchenStation, createProduct, updateProduct, getCategories, getStations, getProductStations, updateProductStations } from '../../../../lib/api';
 import ModifierManager from './ModifierManager';
 import RecipeEditor from './RecipeEditor';
 
@@ -23,6 +23,8 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
     const [description, setDescription] = useState(product?.description || '');
     const [isVeg, setIsVeg] = useState(product?.isVeg ?? true);
     const [kitchenStation, setKitchenStation] = useState(product?.kitchenStation || 'hot');
+    const [allStations, setAllStations] = useState<KitchenStation[]>([]);
+    const [selectedStationIds, setSelectedStationIds] = useState<string[]>([]);
     const [nightSurcharge, setNightSurcharge] = useState(product?.nightSurcharge?.toString() || '');
     const [pricePerPiece, setPricePerPiece] = useState(product?.pricePerPiece?.toString() || '');
     const [piecesPerPack, setPiecesPerPack] = useState(product?.piecesPerPack?.toString() || '20');
@@ -35,6 +37,7 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
 
     useEffect(() => {
         loadCategories();
+        loadStationsData();
         return () => {
             if (previewUrl && previewUrl.startsWith('blob:')) {
                 URL.revokeObjectURL(previewUrl);
@@ -52,6 +55,27 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
         } catch (error) {
             console.error('Failed to load categories');
         }
+    }
+
+    async function loadStationsData() {
+        try {
+            const stationsList = await getStations();
+            setAllStations(stationsList.filter(s => s.isActive));
+            if (product) {
+                const productStationIds = await getProductStations(product.id);
+                setSelectedStationIds(productStationIds);
+            }
+        } catch (err) {
+            console.error('Failed to load stations:', err);
+        }
+    }
+
+    function toggleStationSelection(stationId: string) {
+        setSelectedStationIds(prev =>
+            prev.includes(stationId)
+                ? prev.filter(id => id !== stationId)
+                : [...prev, stationId]
+        );
     }
 
     const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -88,8 +112,14 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
 
             if (product) {
                 await updateProduct(product.id, formData);
+                if (selectedStationIds.length > 0) {
+                    await updateProductStations(product.id, selectedStationIds);
+                }
             } else {
-                await createProduct(formData);
+                const result = await createProduct(formData);
+                if (result.product && selectedStationIds.length > 0) {
+                    await updateProductStations(result.product.id, selectedStationIds);
+                }
             }
 
             onSuccess();
@@ -247,24 +277,47 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
                                     </div>
                                 </div>
 
-                                {/* Station Select */}
+                                {/* Station Multi-Select */}
                                 <div>
-                                    <label className="block text-sm font-medium text-slate-400 mb-2">Kitchen Station</label>
-                                    <div className="flex gap-2">
-                                        {['hot', 'cold', 'bar'].map(station => (
-                                            <button
-                                                key={station}
-                                                type="button"
-                                                onClick={() => setKitchenStation(station as any)}
-                                                className={`px-4 py-2 rounded-lg text-sm font-medium capitalize transition-all border ${kitchenStation === station
-                                                    ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-600/20'
-                                                    : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700 hover:text-white'
+                                    <label className="block text-sm font-medium text-slate-400 mb-2">Kitchen Stations</label>
+                                    {allStations.length > 0 ? (
+                                        <div className="flex flex-wrap gap-2">
+                                            {allStations.map(station => (
+                                                <button
+                                                    key={station.id}
+                                                    type="button"
+                                                    onClick={() => toggleStationSelection(station.id)}
+                                                    className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border flex items-center gap-1.5 ${
+                                                        selectedStationIds.includes(station.id)
+                                                            ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-600/20'
+                                                            : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700 hover:text-white'
                                                     }`}
-                                            >
-                                                {station}
-                                            </button>
-                                        ))}
-                                    </div>
+                                                >
+                                                    <span className="text-base">{station.emoji}</span>
+                                                    {station.name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <div className="flex gap-2">
+                                            {['hot', 'cold', 'bar'].map(station => (
+                                                <button
+                                                    key={station}
+                                                    type="button"
+                                                    onClick={() => setKitchenStation(station as any)}
+                                                    className={`px-4 py-2 rounded-lg text-sm font-medium capitalize transition-all border ${kitchenStation === station
+                                                        ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-600/20'
+                                                        : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700 hover:text-white'
+                                                        }`}
+                                                >
+                                                    {station}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {allStations.length > 0 && selectedStationIds.length === 0 && (
+                                        <p className="text-xs text-amber-400 mt-1">Select at least one station</p>
+                                    )}
                                 </div>
                             </div>
 
