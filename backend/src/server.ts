@@ -4,6 +4,8 @@ import dotenv from 'dotenv';
 import helmet from 'helmet';
 import compression from 'compression';
 import { v4 as uuidv4 } from 'uuid';
+import { createServer } from 'http';
+import { initSocketIO } from './services/socketio.js';
 
 // Load environment variables
 dotenv.config();
@@ -87,8 +89,12 @@ app.use('/api', modifierRoutes);
 app.use('/api', recipeRoutes);
 app.use('/api', purchaseOrderRoutes);
 
+// Create HTTP server and attach Socket.IO
+const server = createServer(app);
+initSocketIO(server);
+
 // Start Server
-app.listen(PORT, () => {
+server.listen(PORT, () => {
     console.log(`\n🚀 Server running on http://localhost:${PORT}`);
     console.log(`👉 API Endpoint: http://localhost:${PORT}/api`);
 });
