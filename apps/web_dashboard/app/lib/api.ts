@@ -603,13 +603,41 @@ export async function getOrders(filters?: { status?: string; date?: string }) {
   })) as Order[];
 }
 
-// KDS - Stubbed for now
-export async function getKdsOrders(station?: string) {
-  return [] as KdsOrder[];
+// KDS - Express backend API
+const KDS_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071';
+
+function getAuthHeaders(): HeadersInit {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
+  const params = new URLSearchParams();
+  if (station) params.set('station', station);
+  const qs = params.toString();
+  const url = `${KDS_API_URL}/api/kds/orders${qs ? `?${qs}` : ''}`;
+
+  const res = await fetch(url, { headers: getAuthHeaders() });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch KDS orders: ${res.status}`);
+  }
+  return res.json();
 }
 
 export async function updateKdsOrderStatus(orderId: string, itemId: string, status: string) {
-  return { success: true };
+  const url = `${KDS_API_URL}/api/kds/orders/${orderId}/items/${itemId}`;
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to update KDS order status: ${res.status}`);
+  }
+  return res.json();
 }
 
 
