@@ -3,7 +3,7 @@
  * TypeScript Type-Safe Database Layer
  */
 
-import { pgTable, uuid, varchar, text, boolean, integer, decimal, timestamp, jsonb, serial, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, boolean, integer, decimal, timestamp, jsonb, serial, uniqueIndex, index } from 'drizzle-orm/pg-core';
 
 // ============================================
 // CORE TABLES
@@ -32,7 +32,9 @@ export const staff = pgTable('staff', {
   isActive: boolean('is_active').default(true),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
-});
+}, (table) => ({
+  phoneIdx: index('staff_phone_idx').on(table.phone),
+}));
 
 export const categories = pgTable('categories', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -41,7 +43,9 @@ export const categories = pgTable('categories', {
   sortOrder: integer('sort_order').default(0),
   isActive: boolean('is_active').default(true),
   createdAt: timestamp('created_at').defaultNow(),
-});
+}, (table) => ({
+  outletIdIdx: index('categories_outlet_id_idx').on(table.outletId),
+}));
 
 export const products = pgTable('products', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -58,7 +62,9 @@ export const products = pgTable('products', {
   nightSurchargeRs: decimal('night_surcharge_rs', { precision: 10, scale: 2 }).default('0'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
-});
+}, (table) => ({
+  outletIdIdx: index('products_outlet_id_idx').on(table.outletId),
+}));
 
 export const ingredients = pgTable('ingredients', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -93,7 +99,9 @@ export const customers = pgTable('customers', {
   lastVisit: timestamp('last_visit'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
-});
+}, (table) => ({
+  phoneIdx: index('customers_phone_idx').on(table.phone),
+}));
 
 // ============================================
 // ORDERS
@@ -131,7 +139,9 @@ export const orders = pgTable('orders', {
   syncStatus: varchar('sync_status', { length: 20 }).default('synced'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
-});
+}, (table) => ({
+  outletCreatedIdx: index('orders_outlet_id_created_at_idx').on(table.outletId, table.createdAt),
+}));
 
 export const orderItems = pgTable('order_items', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -148,7 +158,9 @@ export const orderItems = pgTable('order_items', {
   kotStatus: varchar('kot_status', { length: 20 }).default('pending'),
   kotPrintedAt: timestamp('kot_printed_at'),
   createdAt: timestamp('created_at').defaultNow(),
-});
+}, (table) => ({
+  orderIdIdx: index('order_items_order_id_idx').on(table.orderId),
+}));
 
 export const aggregatorOrders = pgTable('aggregator_orders', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -254,7 +266,9 @@ export const stockItems = pgTable('stock_items', {
   isActive: boolean('is_active').default(true),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
-});
+}, (table) => ({
+  outletIdIdx: index('stock_items_outlet_id_idx').on(table.outletId),
+}));
 
 export const stockVariants = pgTable('stock_variants', {
   id: uuid('id').primaryKey().defaultRandom(),

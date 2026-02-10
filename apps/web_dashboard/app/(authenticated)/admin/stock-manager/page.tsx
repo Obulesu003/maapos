@@ -97,6 +97,7 @@ export default function StockManagerPage() {
             {ingredients.length} ingredients |
             <span className={lowStockCount > 0 ? 'text-red-400' : 'text-emerald-400'}>
               {' '}{lowStockCount} low stock
+              <span className="sr-only">{lowStockCount > 0 ? ' - attention needed' : ' - all items healthy'}</span>
             </span>
           </p>
         </div>
@@ -117,7 +118,9 @@ export default function StockManagerPage() {
 
       {/* Filters */}
       <div className="flex gap-4 mb-6">
+        <label htmlFor="stock-search" className="sr-only">Search ingredients</label>
         <input
+          id="stock-search"
           type="text"
           placeholder="Search ingredients..."
           value={searchQuery}
@@ -130,6 +133,8 @@ export default function StockManagerPage() {
             ? 'bg-red-600 text-white'
             : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
             }`}
+          aria-pressed={showLowStock}
+          aria-label={showLowStock ? 'Show all stock items' : 'Show low stock items only'}
         >
           {showLowStock ? '✕ Show All' : '⚠️ Low Stock Only'}
         </button>
@@ -168,7 +173,7 @@ export default function StockManagerPage() {
                   </td>
                   <td className="p-4">
                     <div className="w-24">
-                      <div className="h-2 bg-slate-700 rounded-full overflow-hidden">
+                      <div className="h-2 bg-slate-700 rounded-full overflow-hidden" role="progressbar" aria-valuenow={Math.round(Math.min(stockPercent, 100))} aria-valuemin={0} aria-valuemax={100} aria-label={`Stock level for ${ing.name}`}>
                         <div
                           className={`h-full rounded-full ${stockPercent > 100 ? 'bg-emerald-500' :
                             stockPercent > 50 ? 'bg-amber-500' :
@@ -177,6 +182,9 @@ export default function StockManagerPage() {
                           style={{ width: `${Math.min(stockPercent, 100)}%` }}
                         ></div>
                       </div>
+                      <span className="sr-only">
+                        {stockPercent > 100 ? 'Healthy stock' : stockPercent > 50 ? 'Moderate stock' : 'Low stock'}: {Math.round(stockPercent)}%
+                      </span>
                     </div>
                   </td>
                   <td className="p-4 text-slate-400">
@@ -186,6 +194,7 @@ export default function StockManagerPage() {
                     <button
                       onClick={() => setAdjustingItem(ing)}
                       className="px-3 py-1 bg-indigo-600 rounded text-white text-sm hover:bg-indigo-500"
+                      aria-label={`Adjust stock for ${ing.name}`}
                     >
                       Adjust Stock
                     </button>
@@ -199,11 +208,11 @@ export default function StockManagerPage() {
 
       {/* Adjust Stock Modal */}
       {adjustingItem && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-label={`Adjust stock for ${adjustingItem.name}`}>
           <div className="bg-slate-900 rounded-2xl w-full max-w-md border border-slate-800">
             <div className="p-4 border-b border-slate-800 flex items-center justify-between">
               <h2 className="text-lg font-bold text-white">Adjust Stock: {adjustingItem.name}</h2>
-              <button onClick={() => setAdjustingItem(null)} className="text-slate-500 hover:text-white">✕</button>
+              <button onClick={() => setAdjustingItem(null)} className="text-slate-500 hover:text-white" aria-label="Close dialog">✕</button>
             </div>
             <div className="p-4 space-y-4">
               <div>
@@ -212,8 +221,9 @@ export default function StockManagerPage() {
                 </p>
               </div>
               <div>
-                <label className="block text-sm text-slate-400 mb-1">Adjustment (+ to add, - to remove)</label>
+                <label htmlFor="stock-adjustment-value" className="block text-sm text-slate-400 mb-1">Adjustment (+ to add, - to remove)</label>
                 <input
+                  id="stock-adjustment-value"
                   type="number"
                   value={adjustmentValue}
                   onChange={(e) => setAdjustmentValue(e.target.value)}
@@ -222,8 +232,9 @@ export default function StockManagerPage() {
                 />
               </div>
               <div>
-                <label className="block text-sm text-slate-400 mb-1">Reason</label>
+                <label htmlFor="stock-adjustment-reason" className="block text-sm text-slate-400 mb-1">Reason</label>
                 <select
+                  id="stock-adjustment-reason"
                   value={adjustmentReason}
                   onChange={(e) => setAdjustmentReason(e.target.value)}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"

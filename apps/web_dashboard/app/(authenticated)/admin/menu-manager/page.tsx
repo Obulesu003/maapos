@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { getProducts, updateProduct, deleteProduct, Product } from '../../../lib/api';
+import { useConfirm } from '../../../lib/confirm-context';
 import ProductModal from './components/ProductModal';
 import ImportStockModal from './components/ImportStockModal';
 import ManageCategoriesModal from './components/ManageCategoriesModal';
@@ -16,6 +18,7 @@ export default function MenuManagerPage() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
+  const { confirm } = useConfirm();
 
   useEffect(() => {
     loadProducts();
@@ -62,7 +65,13 @@ export default function MenuManagerPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Are you sure you want to delete this item?')) return;
+    const confirmed = await confirm({
+      title: 'Delete Item',
+      message: 'Are you sure you want to delete this item?',
+      confirmText: 'Delete',
+      type: 'danger',
+    });
+    if (!confirmed) return;
 
     setIsDeleting(id);
     try {
@@ -115,8 +124,10 @@ export default function MenuManagerPage() {
       {/* Filters */}
       <div className="flex gap-4 mb-6">
         <div className="flex-1 relative">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+          <label htmlFor="menu-search" className="sr-only">Search menu items</label>
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true">🔍</span>
           <input
+            id="menu-search"
             type="text"
             placeholder="Search menu items..."
             value={searchQuery}
@@ -124,7 +135,9 @@ export default function MenuManagerPage() {
             className="w-full bg-slate-800 border border-slate-700 rounded-lg pl-10 pr-4 py-2 text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none"
           />
         </div>
+        <label htmlFor="menu-category-filter" className="sr-only">Filter by category</label>
         <select
+          id="menu-category-filter"
           value={selectedCategory || ''}
           onChange={(e) => setSelectedCategory(e.target.value || null)}
           className="bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -156,9 +169,15 @@ export default function MenuManagerPage() {
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-lg bg-slate-800 border border-slate-700 overflow-hidden flex-shrink-0 relative group">
                       {product.imageUrl ? (
-                        <img src={product.imageUrl} alt="" className="w-full h-full object-cover" />
+                        <Image
+                          src={product.imageUrl}
+                          alt={product.name}
+                          width={48}
+                          height={48}
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-xl">
+                        <div className="w-full h-full flex items-center justify-center text-xl" aria-hidden="true">
                           {product.isVeg ? '🥬' : '🍖'}
                         </div>
                       )}
@@ -167,7 +186,7 @@ export default function MenuManagerPage() {
                       <p className="font-medium text-white text-lg">{product.name}</p>
                       <div className="flex items-center gap-2 mt-0.5">
                         <span className={`w-2 h-2 rounded-full ${product.isVeg ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]'
-                          }`}></span>
+                          }`} aria-hidden="true"></span>
                         <span className="text-xs text-slate-400">{product.isVeg ? 'Veg' : 'Non-Veg'}</span>
                       </div>
                     </div>
@@ -205,6 +224,7 @@ export default function MenuManagerPage() {
                       onClick={() => setEditingProduct(product)}
                       className="p-2 bg-slate-800 hover:bg-indigo-600/20 hover:text-indigo-400 rounded-lg text-slate-400 transition-colors"
                       title="Edit"
+                      aria-label={`Edit ${product.name}`}
                     >
                       ✎
                     </button>
@@ -213,6 +233,7 @@ export default function MenuManagerPage() {
                       disabled={isDeleting === product.id}
                       className="p-2 bg-slate-800 hover:bg-red-600/20 hover:text-red-400 rounded-lg text-slate-400 transition-colors disabled:opacity-50"
                       title="Delete"
+                      aria-label={`Delete ${product.name}`}
                     >
                       {isDeleting === product.id ? '...' : '🗑'}
                     </button>

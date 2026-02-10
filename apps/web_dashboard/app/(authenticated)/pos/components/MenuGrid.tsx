@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import Image from 'next/image';
 import { Product } from '../../../lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, ChevronDown, Plus, Leaf, Drumstick, Salad, Package, Coffee, CupSoda, Pizza, Sandwich } from 'lucide-react';
@@ -43,7 +44,9 @@ export default function MenuGrid({ products, categories, onAddToCart, getItemQua
         <div className="flex gap-2 h-8">
           {/* Search Input - Compact */}
           <div className="relative flex-1">
+            <label htmlFor="pos-menu-search" className="sr-only">Search menu items</label>
             <input
+              id="pos-menu-search"
               type="text"
               placeholder="Search..."
               value={searchQuery}
@@ -56,6 +59,7 @@ export default function MenuGrid({ products, categories, onAddToCart, getItemQua
                 onClick={() => setSearchQuery('')}
                 className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white bg-white/10 hover:bg-white/20 rounded-full w-4 h-4 flex items-center justify-center text-[10px] transition-colors"
                 title="Clear Search"
+                aria-label="Clear search"
               >
                 <X className="w-2.5 h-2.5" />
               </button>
@@ -67,24 +71,32 @@ export default function MenuGrid({ products, categories, onAddToCart, getItemQua
             <button
               onClick={() => setDietFilter('all')}
               className={`px-2.5 rounded text-[10px] font-bold transition-all h-full flex items-center justify-center ${dietFilter === 'all' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+              aria-label="Show all items"
+              aria-pressed={dietFilter === 'all'}
             >
               All
             </button>
-            <div className="w-px bg-white/5 mx-0.5 my-1"></div>
+            <div className="w-px bg-white/5 mx-0.5 my-1" aria-hidden="true"></div>
             <button
               onClick={() => setDietFilter(dietFilter === 'veg' ? 'all' : 'veg')}
               className={`px-2.5 rounded text-[10px] font-bold transition-all h-full flex items-center justify-center ${dietFilter === 'veg' ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/50' : 'text-slate-400 hover:text-emerald-400 hover:bg-white/5'}`}
               title="Veg Only"
+              aria-label="Filter vegetarian items"
+              aria-pressed={dietFilter === 'veg'}
             >
-              <div className={`w-1.5 h-1.5 rounded-full ${dietFilter === 'veg' ? 'bg-emerald-500' : 'bg-emerald-500/50'}`}></div>
+              <div className={`w-1.5 h-1.5 rounded-full ${dietFilter === 'veg' ? 'bg-emerald-500' : 'bg-emerald-500/50'}`} aria-hidden="true"></div>
+              <span className="sr-only">Veg</span>
             </button>
-            <div className="w-px bg-white/5 mx-0.5 my-1"></div>
+            <div className="w-px bg-white/5 mx-0.5 my-1" aria-hidden="true"></div>
             <button
               onClick={() => setDietFilter(dietFilter === 'non-veg' ? 'all' : 'non-veg')}
               className={`px-2.5 rounded text-[10px] font-bold transition-all h-full flex items-center justify-center ${dietFilter === 'non-veg' ? 'bg-rose-600/20 text-rose-400 border border-rose-500/50' : 'text-slate-400 hover:text-rose-400 hover:bg-white/5'}`}
               title="Non-Veg Only"
+              aria-label="Filter non-vegetarian items"
+              aria-pressed={dietFilter === 'non-veg'}
             >
-              <div className={`w-1.5 h-1.5 rounded-full ${dietFilter === 'non-veg' ? 'bg-rose-500' : 'bg-rose-500/50'}`}></div>
+              <div className={`w-1.5 h-1.5 rounded-full ${dietFilter === 'non-veg' ? 'bg-rose-500' : 'bg-rose-500/50'}`} aria-hidden="true"></div>
+              <span className="sr-only">Non-Veg</span>
             </button>
           </div>
         </div>
@@ -199,21 +211,24 @@ function ProductCard({ product, quantity, onClick }: ProductCardProps) {
         {/* Image / Icon Area - Compact 16:9 aspect ratio */}
         <div className={`aspect-video w-full relative overflow-hidden bg-gradient-to-br ${getGradient()}`}>
           {product.imageUrl && !imgError && product.imageUrl !== 'null' ? (
-            <img
+            <Image
               src={`${product.imageUrl.startsWith('/uploads') ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071') : ''}${product.imageUrl}`}
               alt={product.name}
-              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+              fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              className="object-cover transition-transform duration-500 group-hover:scale-110"
               onError={() => setImgError(true)}
-              loading="lazy"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center">
+            <div className="w-full h-full flex items-center justify-center" aria-hidden="true">
               {getSmartIcon()}
             </div>
           )}
 
           {/* Type Indicator - Small dot */}
-          <div className={`absolute top-1.5 left-1.5 w-2 h-2 rounded-full z-10 shadow-sm border border-black/10 ${product.isVeg ? 'bg-emerald-500 shadow-emerald-500/50' : 'bg-rose-500 shadow-rose-500/50'}`} />
+          <div className={`absolute top-1.5 left-1.5 w-2 h-2 rounded-full z-10 shadow-sm border border-black/10 ${product.isVeg ? 'bg-emerald-500 shadow-emerald-500/50' : 'bg-rose-500 shadow-rose-500/50'}`} aria-hidden="true">
+            <span className="sr-only">{product.isVeg ? 'Vegetarian' : 'Non-vegetarian'}</span>
+          </div>
 
           {/* Qty Badge */}
           {quantity > 0 && (

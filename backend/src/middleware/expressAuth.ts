@@ -1,8 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
-import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 
-// Use same secret as before
-const JWT_SECRET = process.env.JWT_SECRET || 'maa-pos-secret-key-change-in-prod';
+const JWT_SECRET = process.env.JWT_SECRET;
+
+if (!JWT_SECRET && process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET environment variable is required in production');
+}
+
+const SECRET = JWT_SECRET || 'maa-pos-dev-only-secret';
 
 export interface AuthenticatedRequest extends Request {
     user?: {
@@ -11,6 +16,10 @@ export interface AuthenticatedRequest extends Request {
         role: 'waiter' | 'captain' | 'manager' | 'admin';
         name?: string;
     };
+}
+
+export function signToken(payload: { sub: string; outletId: string | null; role: string; name: string }): string {
+    return jwt.sign(payload, SECRET, { expiresIn: '24h' });
 }
 
 export const authenticate = (roles: string[] = []) => {
@@ -24,29 +33,13 @@ export const authenticate = (roles: string[] = []) => {
         const token = authHeader.split(' ')[1];
 
         try {
-            // Verify Signature (Manual HMAC-SHA256 as originally implemented)
-            const [headerB64, payloadB64, signature] = token.split('.');
-            if (!headerB64 || !payloadB64 || !signature) throw new Error('Invalid structure');
-
-            const expectedSignature = crypto
-                .createHmac('sha256', JWT_SECRET)
-                .update(`${headerB64}.${payloadB64}`)
-                .digest('base64url');
-
-            if (signature !== expectedSignature) throw new Error('Invalid signature');
-
-            // Decode Payload
-            const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString());
-            const now = Math.floor(Date.now() / 1000);
-
-            if (payload.exp < now) throw new Error('Token expired');
+            const payload = jwt.verify(token, SECRET) as AuthenticatedRequest['user'];
 
             // Role Check
-            if (roles.length > 0 && !roles.includes(payload.role)) {
+            if (roles.length > 0 && !roles.includes(payload!.role)) {
                 return res.status(403).json({ error: 'Insufficient permissions' });
             }
 
-            // Attach user to request
             req.user = payload;
             next();
         } catch (error) {

@@ -1,35 +1,60 @@
 import express, { Request, Response } from 'express';
 import { db, purchaseOrders, purchaseOrderItems, stockItems, inventoryTransactions } from '../database/db';
-import { eq, desc, sql } from 'drizzle-orm';
+import { eq, desc, sql, count, inArray } from 'drizzle-orm';
 import { authenticate, AuthenticatedRequest } from '../middleware/expressAuth';
 import { z } from 'zod';
 
 const router = express.Router();
 
-// Get All POs
+// Get All POs (with LEFT JOIN instead of N+1, paginated)
 router.get('/getPurchaseOrders', authenticate(['admin', 'manager']), async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const pos = await db.select().from(purchaseOrders).orderBy(desc(purchaseOrders.createdAt));
+        const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 200);
+        const offset = Math.max(parseInt(req.query.offset as string) || 0, 0);
 
-        // Fetch items for each PO (N+1 query but acceptable for low volume)
-        const posWithItems = await Promise.all(pos.map(async (po) => {
-            const items = await db.select({
-                id: purchaseOrderItems.id,
-                stockItemId: purchaseOrderItems.stockItemId,
-                quantity: purchaseOrderItems.quantity,
-                unitCost: purchaseOrderItems.unitCost,
-                totalCost: purchaseOrderItems.totalCost,
-                stockItemName: stockItems.name,
-                unit: stockItems.unit
-            })
-                .from(purchaseOrderItems)
-                .leftJoin(stockItems, eq(purchaseOrderItems.stockItemId, stockItems.id))
-                .where(eq(purchaseOrderItems.purchaseOrderId, po.id));
+        // Get total count
+        const [{ total }] = await db.select({ total: count() }).from(purchaseOrders);
 
-            return { ...po, items };
+        // Fetch POs with pagination
+        const pos = await db.select().from(purchaseOrders)
+            .orderBy(desc(purchaseOrders.createdAt))
+            .limit(limit)
+            .offset(offset);
+
+        if (pos.length === 0) {
+            return res.json({ data: [], total: Number(total) });
+        }
+
+        // Batch-fetch all items for the page of POs in a single query
+        const poIds = pos.map(po => po.id);
+        const allItems = await db.select({
+            id: purchaseOrderItems.id,
+            purchaseOrderId: purchaseOrderItems.purchaseOrderId,
+            stockItemId: purchaseOrderItems.stockItemId,
+            quantity: purchaseOrderItems.quantity,
+            unitCost: purchaseOrderItems.unitCost,
+            totalCost: purchaseOrderItems.totalCost,
+            stockItemName: stockItems.name,
+            unit: stockItems.unit
+        })
+            .from(purchaseOrderItems)
+            .leftJoin(stockItems, eq(purchaseOrderItems.stockItemId, stockItems.id))
+            .where(inArray(purchaseOrderItems.purchaseOrderId, poIds));
+
+        // Group items by PO ID in JS
+        const itemsByPoId = new Map<string, typeof allItems>();
+        for (const item of allItems) {
+            const key = item.purchaseOrderId!;
+            if (!itemsByPoId.has(key)) itemsByPoId.set(key, []);
+            itemsByPoId.get(key)!.push(item);
+        }
+
+        const posWithItems = pos.map(po => ({
+            ...po,
+            items: itemsByPoId.get(po.id) || []
         }));
 
-        res.json(posWithItems);
+        res.json({ data: posWithItems, total: Number(total) });
     } catch (error) {
         console.error('Get POs Error:', error);
         res.status(500).json({ error: 'Failed to fetch purchase orders' });
