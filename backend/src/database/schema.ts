@@ -3,7 +3,8 @@
  * TypeScript Type-Safe Database Layer
  */
 
-import { pgTable, uuid, varchar, text, boolean, integer, decimal, timestamp, jsonb, serial, uniqueIndex, index } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, boolean, integer, decimal, timestamp, jsonb, serial, uniqueIndex, index, primaryKey } from 'drizzle-orm/pg-core';
+import { relations } from 'drizzle-orm';
 
 // ============================================
 // CORE TABLES
@@ -154,12 +155,41 @@ export const orderItems = pgTable('order_items', {
   modifiers: jsonb('modifiers').default([]),
   notes: text('notes'),
   kitchenStation: varchar('kitchen_station', { length: 20 }),
+  stationId: uuid('station_id').references(() => kitchenStations.id),
   saleUnit: varchar('sale_unit', { length: 20 }).default('piece'),
   kotStatus: varchar('kot_status', { length: 20 }).default('pending'),
   kotPrintedAt: timestamp('kot_printed_at'),
+  bumpedAt: timestamp('bumped_at'),
   createdAt: timestamp('created_at').defaultNow(),
 }, (table) => ({
   orderIdIdx: index('order_items_order_id_idx').on(table.orderId),
+}));
+
+// ============================================
+// KITCHEN DISPLAY SYSTEM
+// ============================================
+
+export const kitchenStations = pgTable('kitchen_stations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  outletId: uuid('outlet_id').references(() => outlets.id),
+  name: varchar('name', { length: 50 }).notNull(),
+  emoji: varchar('emoji', { length: 10 }),
+  displayOrder: integer('display_order').default(0),
+  isActive: boolean('is_active').default(true),
+  targetTatMinutes: integer('target_tat_minutes').default(10),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  outletIdIdx: index('kitchen_stations_outlet_id_idx').on(table.outletId),
+}));
+
+export const productStations = pgTable('product_stations', {
+  productId: uuid('product_id').references(() => products.id, { onDelete: 'cascade' }).notNull(),
+  stationId: uuid('station_id').references(() => kitchenStations.id, { onDelete: 'cascade' }).notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.productId, table.stationId] }),
+  productIdIdx: index('product_stations_product_id_idx').on(table.productId),
+  stationIdIdx: index('product_stations_station_id_idx').on(table.stationId),
 }));
 
 export const aggregatorOrders = pgTable('aggregator_orders', {
@@ -350,3 +380,18 @@ export const purchaseOrderItems = pgTable('purchase_order_items', {
   unitCost: decimal('unit_cost', { precision: 10, scale: 2 }).notNull(),
   totalCost: decimal('total_cost', { precision: 12, scale: 2 }).notNull(),
 });
+
+// ============================================
+// RELATIONS (Kitchen Display System)
+// ============================================
+
+export const kitchenStationsRelations = relations(kitchenStations, ({ one, many }) => ({
+  outlet: one(outlets, { fields: [kitchenStations.outletId], references: [outlets.id] }),
+  productStations: many(productStations),
+  orderItems: many(orderItems),
+}));
+
+export const productStationsRelations = relations(productStations, ({ one }) => ({
+  product: one(products, { fields: [productStations.productId], references: [products.id] }),
+  station: one(kitchenStations, { fields: [productStations.stationId], references: [kitchenStations.id] }),
+}));
