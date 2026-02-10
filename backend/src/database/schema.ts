@@ -158,11 +158,15 @@ export const orderItems = pgTable('order_items', {
   stationId: uuid('station_id').references(() => kitchenStations.id),
   saleUnit: varchar('sale_unit', { length: 20 }).default('piece'),
   kotStatus: varchar('kot_status', { length: 20 }).default('pending'),
+  kdsStatus: varchar('kds_status', { length: 20 }).default('pending'), // pending, in-progress, ready, bumped
   kotPrintedAt: timestamp('kot_printed_at'),
+  startedAt: timestamp('started_at'),
   bumpedAt: timestamp('bumped_at'),
+  recalledAt: timestamp('recalled_at'),
   createdAt: timestamp('created_at').defaultNow(),
 }, (table) => ({
   orderIdIdx: index('order_items_order_id_idx').on(table.orderId),
+  stationIdIdx: index('order_items_station_id_idx').on(table.stationId),
 }));
 
 // ============================================

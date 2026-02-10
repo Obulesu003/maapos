@@ -12,6 +12,7 @@
     "generate": "drizzle-kit generate",
     "migrate": "drizzle-kit push",
     "seed": "npx ts-node src/scripts/seedUsers.ts",
+    "seed:kds": "npx ts-node src/scripts/seedKitchenStations.ts",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
