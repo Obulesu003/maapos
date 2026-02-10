@@ -1,9 +1,10 @@
 import { Router, Response } from 'express';
-import { db, orders, orderItems, recipes, stockItems, inventoryTransactions, stockVariants } from '../database/db';
+import { db, orders, orderItems, recipes, stockItems, inventoryTransactions, stockVariants, productStations, kitchenStations, tables } from '../database/db';
 import { eq, sql, inArray, desc } from 'drizzle-orm';
 import { authenticate, AuthenticatedRequest } from '../middleware/expressAuth';
 import { CreateOrderSchema } from '../middleware/validation';
 import { logAudit } from '../middleware/audit';
+import { emitKdsEvent, KDS_EVENTS } from '../services/socketio';
 
 const router = Router();
 
@@ -89,6 +90,30 @@ router.post('/createOrder', authenticate(['waiter', 'captain', 'manager', 'admin
             }
         }
 
+        // 3B. Look up station assignments for all products
+        const stationsByProduct = new Map<string, { stationId: string; stationName: string }>();
+        if (productIds.length > 0) {
+            const stationMappings = await db
+                .select({
+                    productId: productStations.productId,
+                    stationId: productStations.stationId,
+                    stationName: kitchenStations.name,
+                })
+                .from(productStations)
+                .innerJoin(kitchenStations, eq(productStations.stationId, kitchenStations.id))
+                .where(inArray(productStations.productId, productIds));
+
+            for (const mapping of stationMappings) {
+                // Use first station assignment per product
+                if (!stationsByProduct.has(mapping.productId)) {
+                    stationsByProduct.set(mapping.productId, {
+                        stationId: mapping.stationId,
+                        stationName: mapping.stationName,
+                    });
+                }
+            }
+        }
+
         // 4. Insert Order (Transaction)
         const result = await db.transaction(async (tx) => {
             // Insert order
@@ -104,20 +129,25 @@ router.post('/createOrder', authenticate(['waiter', 'captain', 'manager', 'admin
                 notes: orderData.notes,
             }).returning({ id: orders.id, orderNumber: orders.orderNumber });
 
-            // Batch insert all items
+            // Batch insert all items (with stationId from product_stations lookup)
+            let insertedItems: any[] = [];
             if (orderData.items.length > 0) {
-                const itemsToInsert = orderData.items.map(item => ({
-                    orderId: newOrder.id,
-                    productId: item.productId,
-                    productName: item.productName,
-                    quantity: item.quantity,
-                    unitPrice: item.unitPrice.toString(),
-                    totalPrice: (item.unitPrice * item.quantity).toString(),
-                    modifiers: item.modifiers || [],
-                    notes: item.notes,
-                }));
+                const itemsToInsert = orderData.items.map(item => {
+                    const stationInfo = stationsByProduct.get(item.productId);
+                    return {
+                        orderId: newOrder.id,
+                        productId: item.productId,
+                        productName: item.productName,
+                        quantity: item.quantity,
+                        unitPrice: item.unitPrice.toString(),
+                        totalPrice: (item.unitPrice * item.quantity).toString(),
+                        modifiers: item.modifiers || [],
+                        notes: item.notes,
+                        stationId: stationInfo?.stationId || null,
+                    };
+                });
 
-                await tx.insert(orderItems).values(itemsToInsert as any);
+                insertedItems = await tx.insert(orderItems).values(itemsToInsert as any).returning();
             }
 
             // OPTIMIZATION: Batch update inventory
@@ -184,17 +214,66 @@ router.post('/createOrder', authenticate(['waiter', 'captain', 'manager', 'admin
                 }
             }
 
-            return newOrder;
+            return { order: newOrder, items: insertedItems };
         });
 
-        // 5. Audit log
-        // (Audit disabled temporarily or simplified for Express migration speed - strictly speaking context.log logic differs)
-        // Ignoring audit call for now or treating logAudit differently
+        // 5. Emit KDS Socket.IO event AFTER transaction commits
+        if (outletId && result.items.length > 0) {
+            // Resolve table name for the event payload
+            let tableNumber: string | undefined;
+            if (orderData.tableId) {
+                const [table] = await db
+                    .select({ name: tables.name })
+                    .from(tables)
+                    .where(eq(tables.id, orderData.tableId))
+                    .limit(1);
+                tableNumber = table?.name;
+            }
+
+            // Build KDS event payload
+            const kdsItems = result.items.map((item: any) => {
+                const stationInfo = stationsByProduct.get(item.productId);
+                return {
+                    id: item.id,
+                    productName: item.productName,
+                    quantity: item.quantity,
+                    modifiers: item.modifiers || [],
+                    notes: item.notes,
+                    station: stationInfo?.stationName || item.kitchenStation || 'hot',
+                    status: 'pending',
+                };
+            });
+
+            const kdsPayload = {
+                id: result.order.id,
+                orderId: result.order.id,
+                orderNumber: result.order.orderNumber,
+                tableNumber,
+                items: kdsItems,
+                priority: orderData.notes?.toLowerCase().includes('rush') ? 'rush' : 'normal',
+                createdAt: new Date().toISOString(),
+            };
+
+            // Collect unique stations and emit to each station room
+            const stationNames = new Set<string>();
+            for (const item of kdsItems) {
+                stationNames.add(item.station);
+            }
+
+            for (const stationName of stationNames) {
+                emitKdsEvent(outletId, stationName, KDS_EVENTS.NEW_ORDER, kdsPayload);
+            }
+
+            // Also emit to outlet-wide room (if not already covered)
+            if (stationNames.size === 0) {
+                emitKdsEvent(outletId, null, KDS_EVENTS.NEW_ORDER, kdsPayload);
+            }
+        }
 
         res.status(201).json({
             success: true,
-            orderId: result.id,
-            orderNumber: result.orderNumber,
+            orderId: result.order.id,
+            orderNumber: result.order.orderNumber,
             total: totalAmount,
         });
 
