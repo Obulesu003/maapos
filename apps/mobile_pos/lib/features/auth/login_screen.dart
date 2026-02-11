@@ -39,7 +39,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final password = _passwordController.text.trim();
 
     if (phone.isEmpty || password.isEmpty) {
-      MaaToast.show(context, 'Please enter phone and password', isError: true);
+      MaaToast.show(context, 'Please enter username and password', isError: true);
       return;
     }
     
@@ -104,15 +104,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 32),
                     
-                    // Phone Input
+                    // Username Input
                     TextFormField(
                       controller: _phoneController,
-                      keyboardType: TextInputType.phone,
+                      keyboardType: TextInputType.text,
                       style: GoogleFonts.inter(color: Colors.white),
                       decoration: InputDecoration(
-                        labelText: 'Phone Number',
+                        labelText: 'Username',
                         labelStyle: TextStyle(color: AppTheme.kTextSecondary),
-                        prefixIcon: Icon(Icons.phone, color: AppTheme.kTextSecondary),
+                        prefixIcon: Icon(Icons.person, color: AppTheme.kTextSecondary),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide(color: Colors.white24),
@@ -131,6 +131,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextFormField(
                       controller: _passwordController,
                       obscureText: !_isPasswordVisible,
+                      keyboardType: TextInputType.text,
                       style: GoogleFonts.inter(color: Colors.white),
                       decoration: InputDecoration(
                         labelText: 'Password',
