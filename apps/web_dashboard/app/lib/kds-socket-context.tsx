@@ -53,6 +53,8 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
       dispatch({ type: 'SET_ORDERS', payload: orders });
     } catch (err) {
       console.error('[KDS Socket] Failed to fetch orders:', err);
+      // Set loading to false even on error to prevent infinite loading
+      dispatch({ type: 'SET_LOADING', payload: false });
     }
   }, [station, dispatch]);
 
