@@ -12,7 +12,10 @@ const router = Router();
 // ============================================
 
 const ItemUpdateSchema = z.object({
-    kotStatus: z.enum(['pending', 'preparing', 'ready']),
+    kotStatus: z.enum(['pending', 'preparing', 'ready']).optional(),
+    kdsStatus: z.enum(['pending', 'in-progress', 'ready', 'bumped']).optional(),
+}).refine(data => data.kotStatus || data.kdsStatus, {
+    message: 'Either kotStatus or kdsStatus must be provided',
 });
 
 const BumpQuerySchema = z.object({
@@ -55,10 +58,10 @@ router.get('/kds/orders', authenticate(['captain', 'manager', 'admin']), async (
             return res.status(400).json({ error: 'outletId required' });
         }
 
-        // Default statuses: pending, preparing
+        // Default statuses: pending, preparing, in-progress
         const statuses = statusFilter
             ? statusFilter.split(',').map(s => s.trim())
-            : ['pending', 'preparing'];
+            : ['pending', 'preparing', 'in-progress'];
 
         // Fetch active orders for this outlet
         const activeOrders = await db
@@ -146,11 +149,18 @@ router.patch('/kds/orders/:orderId/items/:itemId', authenticate(['captain', 'man
             return res.status(400).json({ error: 'Validation failed', details: validation.error.flatten() });
         }
 
-        const { kotStatus } = validation.data;
+        const { kotStatus, kdsStatus } = validation.data;
         const now = new Date();
 
-        const updateData: Record<string, any> = { kotStatus };
-        if (kotStatus === 'ready') {
+        const updateData: Record<string, any> = {};
+        if (kotStatus) updateData.kotStatus = kotStatus;
+        if (kdsStatus) updateData.kdsStatus = kdsStatus;
+
+        // Set timestamps based on status
+        if (kdsStatus === 'in-progress' && !updateData.startedAt) {
+            updateData.startedAt = now;
+        }
+        if (kdsStatus === 'bumped' || kotStatus === 'ready') {
             updateData.bumpedAt = now;
         }
 
@@ -175,13 +185,15 @@ router.patch('/kds/orders/:orderId/items/:itemId', authenticate(['captain', 'man
             emitKdsEvent(order.outletId, updated.kitchenStation, KDS_EVENTS.ITEM_UPDATE, {
                 orderId,
                 itemId,
-                kotStatus,
-                bumpedAt: updateData.bumpedAt || null,
+                kotStatus: updated.kotStatus,
+                kdsStatus: updated.kdsStatus,
+                startedAt: updated.startedAt,
+                bumpedAt: updated.bumpedAt,
             });
         }
 
-        // Auto-complete: check if all items for this order are 'ready'
-        if (kotStatus === 'ready' && order) {
+        // Auto-complete: check if all items for this order are 'ready' or 'bumped'
+        if ((kotStatus === 'ready' || kdsStatus === 'bumped') && order) {
             await checkAndCompleteOrder(orderId, order.outletId!);
         }
 
@@ -234,7 +246,11 @@ router.patch('/kds/orders/:orderId/bump', authenticate(['captain', 'manager', 'a
 
             const updated = await tx
                 .update(orderItems)
-                .set({ kotStatus: 'ready', bumpedAt: now })
+                .set({
+                    kotStatus: 'ready',
+                    kdsStatus: 'bumped',
+                    bumpedAt: now
+                })
                 .where(and(
                     eq(orderItems.orderId, orderId),
                     stationCondition,
@@ -314,7 +330,12 @@ router.post('/kds/orders/:orderId/recall', authenticate(['captain', 'manager', '
 
         const recalled = await db
             .update(orderItems)
-            .set({ kotStatus: 'pending', bumpedAt: null })
+            .set({
+                kotStatus: 'pending',
+                kdsStatus: 'pending',
+                bumpedAt: null,
+                recalledAt: new Date(),
+            })
             .where(and(...conditions))
             .returning();
 
