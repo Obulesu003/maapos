@@ -19,8 +19,8 @@ VALUES (
 ON CONFLICT (id) DO NOTHING;
 
 -- 2. Create Staff Users (with bcrypt hashed passwords)
--- Admin: Phone 9606309213, PIN @ccesseR831
--- Staff: Phone 7995474572, PIN @12345678Ab
+-- Admin: Phone ufc2026, PIN 9519511108
+-- Staff: Phone staff, PIN 112233
 
 INSERT INTO staff (id, outlet_id, name, phone, pin, role, is_active, created_at, updated_at)
 VALUES
@@ -28,8 +28,8 @@ VALUES
     gen_random_uuid(),
     '11111111-1111-1111-1111-111111111111',
     'Admin User',
-    '9606309213',
-    '$2b$10$rJ7qGZQXZ5hU7mKvYz9.4eDr8pJY4H3ZqW0nK5wQ7J8fL5nR3zX2a', -- Bcrypt hash of @ccesseR831
+    'ufc2026',
+    '$2b$10$yqypzkziXI3ays9GDukoOujm1J4yRERfeiGMhuEKpRfQcSfaKFKIC', -- Bcrypt hash of 9519511108
     'admin',
     true,
     NOW(),
@@ -39,8 +39,8 @@ VALUES
     gen_random_uuid(),
     '11111111-1111-1111-1111-111111111111',
     'Staff Member',
-    '7995474572',
-    '$2b$10$aB3cD5eF7gH9iJ1kL3mN5oPqR7sT9uV1wX3yZ5aB7cD9eF1gH3iJ5k', -- Bcrypt hash of @12345678Ab
+    'staff',
+    '$2b$10$kggAj.pmajxsLGt.H6zWoOWJbBfQxY7Evv5EEjZS66JI5Rpehxks6', -- Bcrypt hash of 112233
     'waiter',
     true,
     NOW(),
@@ -100,23 +100,7 @@ VALUES
   )
 ON CONFLICT (id) DO NOTHING;
 
--- 5. Create Sample Ingredient
-INSERT INTO ingredients (id, outlet_id, name, category, current_stock, min_stock, unit, cost_per_unit, created_at, updated_at)
-VALUES (
-  '55555555-5555-5555-5555-555555555555',
-  '11111111-1111-1111-1111-111111111111',
-  'Burger Bun',
-  'Bakery',
-  100,
-  10,
-  'pieces',
-  5.00,
-  NOW(),
-  NOW()
-)
-ON CONFLICT (id) DO NOTHING;
-
--- 6. Kitchen Stations (should already exist from migration, but ensuring)
+-- 5. Kitchen Stations (should already exist from migration, but ensuring)
 INSERT INTO kitchen_stations (id, outlet_id, name, emoji, display_order, is_active, target_tat_minutes, created_at, updated_at)
 VALUES
   (
@@ -176,7 +160,7 @@ VALUES
   )
 ON CONFLICT (id) DO NOTHING;
 
--- 7. Assign Products to Stations
+-- 6. Assign Products to Stations
 INSERT INTO product_stations (product_id, station_id)
 VALUES
   ('33333333-3333-3333-3333-333333333333', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), -- Chicken Burger → Grill
@@ -208,5 +192,5 @@ JOIN products p ON ps.product_id = p.id
 JOIN kitchen_stations ks ON ps.station_id = ks.id;
 
 SELECT '✅ Seed complete! You can now login with:' as status;
-SELECT 'Phone: 9606309213, PIN: @ccesseR831 (Admin)' as credentials;
-SELECT 'Phone: 7995474572, PIN: @12345678Ab (Staff)' as credentials;
+SELECT 'Phone: ufc2026, PIN: 9519511108 (Admin)' as credentials;
+SELECT 'Phone: staff, PIN: 112233 (Staff)' as credentials;

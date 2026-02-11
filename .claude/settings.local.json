@@ -48,7 +48,22 @@
       "Bash(\"/c/Program Files/GitHub CLI/gh.exe\" issue create --repo \"Obulesu003/maapos\" --title \"Socket.IO server — attach to Express, JWT auth, rooms, event broadcasting\" --body-file /tmp/task-002.md --label \"task,epic:kds\")",
       "Bash(\"/c/Program Files/GitHub CLI/gh.exe\" issue edit 1 --repo \"Obulesu003/maapos\" --body-file /tmp/epic-body-updated.md)",
       "Bash(\"/c/Program Files/GitHub CLI/gh.exe\" issue edit 1 --repo \"Obulesu003/maapos\" --body-file \"C:\\\\Users\\\\boss\\\\AppData\\\\Local\\\\Temp\\\\epic-body-updated.md\")",
-      "Skill(pm:epic-start)"
+      "Skill(pm:epic-start)",
+      "Bash(git checkout:*)",
+      "Bash(git pull:*)",
+      "Bash(git add:*)",
+      "Bash(git commit -m \"$\\(cat <<''EOF''\nIssue #4: Add station admin UI and product-station assignment\n\n- Add KitchenStation CRUD functions to api.ts \\(getStations, createStation, updateStation, deleteStation\\)\n- Add product-station junction functions \\(getProductStations, updateProductStations\\)\n- Create stations admin page with list, create/edit modal, reorder, active toggle\n- Update ProductModal with multi-select station picker replacing single dropdown\n- Add Stations navigation link in sidebar under Admin section\n\nCo-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>\nEOF\n\\)\")",
+      "Bash(nslookup:*)",
+      "Bash(node:*)",
+      "Bash(npm run generate:*)",
+      "Bash(npm run migrate:*)",
+      "Bash(git commit:*)",
+      "Bash(npm run type-check:*)",
+      "Bash(npm run build:*)",
+      "Bash(curl:*)",
+      "Bash(bash:*)",
+      "Bash(npm run seed:*)",
+      "Bash(npx ts-node:*)"
     ]
   }
 }

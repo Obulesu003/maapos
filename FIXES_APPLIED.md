@@ -135,8 +135,8 @@ Run the seed SQL manually in **Supabase SQL Editor**.
 **What it does:**
 1. Creates outlet with ID `11111111-1111-1111-1111-111111111111`
 2. Creates 2 staff members:
-   - **Admin:** Phone `9606309213`, PIN `@ccesseR831`
-   - **Staff:** Phone `7995474572`, PIN `@12345678Ab`
+   - **Admin:** Phone `ufc2026`, PIN `9519511108`
+   - **Staff:** Phone `staff`, PIN `112233`
 3. Creates sample category "Burgers"
 4. Creates 2 sample products (Chicken Burger, Veg Burger)
 5. Creates 5 kitchen stations (Grill, Fryer, Salad, Drinks, Expo)
@@ -158,7 +158,7 @@ Once you run the seed script in Supabase, test authentication:
 ```bash
 curl -X POST http://localhost:7071/api/login \
   -H "Content-Type: application/json" \
-  -d '{"phone":"9606309213","pin":"@ccesseR831","outletId":"11111111-1111-1111-1111-111111111111"}'
+  -d '{"phone":"ufc2026","pin":"9519511108","outletId":"11111111-1111-1111-1111-111111111111"}'
 ```
 
 **Expected Response:**
@@ -170,7 +170,7 @@ curl -X POST http://localhost:7071/api/login \
     "id": "...",
     "name": "Admin User",
     "role": "admin",
-    "phone": "9606309213",
+    "phone": "ufc2026",
     "outletId": "11111111-1111-1111-1111-111111111111"
   },
   "expiresIn": 86400

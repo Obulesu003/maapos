@@ -45,26 +45,26 @@ async function seed() {
   const saltRounds = 10;
   
   // Staff (Waiter)
-  const staffPass = await bcrypt.hash('@12345678Ab', saltRounds);
+  const staffPass = await bcrypt.hash('112233', saltRounds);
   await db.insert(staff).values({
     name: 'Staff Member',
-    phone: '7995474572',
+    phone: 'staff',
     pin: staffPass,
     role: 'waiter',
     outletId: OUTLET_ID,
     isActive: true,
   }).onConflictDoUpdate({
     target: staff.phone,
-    set: { pin: staffPass, isActive: true } 
+    set: { pin: staffPass, isActive: true }
   });
-  console.log('✅ Staff user seeded: 7995474572');
+  console.log('✅ Staff user seeded: staff');
 
   // Admin
-  const adminPass = await bcrypt.hash('@ccesseR831', saltRounds);
+  const adminPass = await bcrypt.hash('9519511108', saltRounds);
   await db.insert(staff).values({
     name: 'Admin User',
-    phone: '9606309213',
-    pin: adminPass, 
+    phone: 'ufc2026',
+    pin: adminPass,
     role: 'admin',
     outletId: OUTLET_ID,
     isActive: true,
@@ -72,7 +72,7 @@ async function seed() {
     target: staff.phone,
     set: { pin: adminPass, isActive: true }
   });
-  console.log('✅ Admin user seeded: 9606309213');
+  console.log('✅ Admin user seeded: ufc2026');
 
   // 3. Create Sample Categories
   const catId = '22222222-2222-2222-2222-222222222222';
@@ -91,16 +91,6 @@ async function seed() {
     name: 'Veg Burger (Real)',
     price: '150.00',
     isVeg: true,
-  }).onConflictDoNothing();
-
-  // 5. Create Sample Ingredient
-  const ingId = '44444444-4444-4444-4444-444444444444';
-  await db.insert(ingredients).values({
-    id: ingId,
-    outletId: OUTLET_ID,
-    name: 'Burger Bun',
-    unit: 'pieces',
-    currentStock: '100.000',
   }).onConflictDoNothing();
 
   console.log('🌱 Seed completed successfully.');

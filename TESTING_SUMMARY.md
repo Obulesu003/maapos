@@ -103,7 +103,7 @@ POSTGRES_PASSWORD=P7ZpLV%8ge/K-mu
 Run in Supabase SQL Editor:
 ```sql
 -- Check if staff exists
-SELECT * FROM staff WHERE phone = '9606309213';
+SELECT * FROM staff WHERE phone = 'ufc2026';
 
 -- If missing, insert:
 INSERT INTO staff (id, outlet_id, name, phone, pin, role, is_active)
@@ -111,8 +111,8 @@ VALUES (
   gen_random_uuid(),
   '11111111-1111-1111-1111-111111111111',
   'Admin User',
-  '9606309213',
-  '$2b$10$HASH_OF_@ccesseR831',  -- Use bcrypt hash
+  'ufc2026',
+  '$2b$10$yqypzkziXI3ays9GDukoOujm1J4yRERfeiGMhuEKpRfQcSfaKFKIC',  -- Bcrypt hash of 9519511108
   'admin',
   true
 );
@@ -249,7 +249,7 @@ emitKdsEvent(order.outletId, null, KDS_EVENTS.NEW_ORDER, {
    # Step 3: Test login again
    curl -X POST http://localhost:7071/api/login \
      -H "Content-Type: application/json" \
-     -d '{"phone":"9606309213","pin":"@ccesseR831","outletId":"11111111-1111-1111-1111-111111111111"}'
+     -d '{"phone":"ufc2026","pin":"9519511108","outletId":"11111111-1111-1111-1111-111111111111"}'
    ```
 
 2. **Verify Staff Exists**
