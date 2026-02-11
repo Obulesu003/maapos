@@ -620,7 +620,10 @@ function mapKotStatusToKds(dbStatus: string | null): KdsOrderItem['status'] {
 }
 
 export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
-  const { data, error } = await supabase
+  // Try with tables join first, fallback without it
+  let data: any[] | null = null;
+
+  const { data: d1, error: e1 } = await supabase
     .from('orders')
     .select(`
       id,
@@ -635,7 +638,29 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
     .in('status', ['active', 'ready'])
     .order('created_at', { ascending: true });
 
-  if (error) throw error;
+  if (e1) {
+    console.warn('[KDS] Query with tables join failed, retrying without:', e1.message);
+    const { data: d2, error: e2 } = await supabase
+      .from('orders')
+      .select(`
+        id,
+        order_number,
+        table_id,
+        notes,
+        status,
+        created_at,
+        order_items (*)
+      `)
+      .in('status', ['active', 'ready'])
+      .order('created_at', { ascending: true });
+
+    if (e2) throw e2;
+    data = d2;
+  } else {
+    data = d1;
+  }
+
+  console.log('[KDS] Raw query returned', data?.length ?? 0, 'orders');
 
   // Build KdsOrder list grouped by order
   const orders: KdsOrder[] = [];

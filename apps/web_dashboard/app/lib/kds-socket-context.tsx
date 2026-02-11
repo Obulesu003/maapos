@@ -10,7 +10,7 @@ import {
   ReactNode,
 } from 'react';
 import { supabase } from './supabaseClient';
-import type { KdsOrder, KdsOrderItem } from './kds-types';
+import { getKdsOrders } from './api';
 import { useKdsReducer, type KdsState, type KdsDispatch } from './useKdsReducer';
 
 const POLL_INTERVAL = 15_000; // 15s fallback polling
@@ -36,116 +36,18 @@ interface KdsSocketProviderProps {
   station?: string;
 }
 
-// Map DB row to KdsOrder + KdsOrderItem
-function mapDbToKdsOrders(rows: any[]): KdsOrder[] {
-  const orderMap = new Map<string, KdsOrder>();
-
-  for (const row of rows) {
-    if (!orderMap.has(row.id)) {
-      orderMap.set(row.id, {
-        id: row.id,
-        orderNumber: row.order_number ?? 0,
-        tableNumber: row.tables?.name ?? row.table_id ?? undefined,
-        items: [],
-        createdAt: row.created_at,
-        priority: row.notes?.toLowerCase().includes('rush') ? 'rush' : 'normal',
-      });
-    }
-
-    const order = orderMap.get(row.id)!;
-    if (row.order_items) {
-      const items = Array.isArray(row.order_items) ? row.order_items : [row.order_items];
-      for (const item of items) {
-        if (item && item.id) {
-          order.items.push({
-            id: item.id,
-            productName: item.product_name ?? 'Unknown',
-            quantity: item.quantity ?? 1,
-            modifiers: item.modifiers ?? [],
-            notes: item.notes ?? '',
-            station: item.kitchen_station ?? 'default',
-            status: mapKotStatus(item.kot_status),
-          });
-        }
-      }
-    }
-  }
-
-  return Array.from(orderMap.values()).filter(o => o.items.length > 0);
-}
-
-function mapKotStatus(dbStatus: string | null): KdsOrderItem['status'] {
-  switch (dbStatus) {
-    case 'preparing':
-    case 'in-progress':
-      return 'preparing';
-    case 'ready':
-    case 'bumped':
-      return 'ready';
-    default:
-      return 'pending';
-  }
-}
-
-async function fetchKdsOrdersFromSupabase(station?: string): Promise<KdsOrder[]> {
-  // Fetch active orders with their items + table name
-  let query = supabase
-    .from('orders')
-    .select(`
-      id,
-      order_number,
-      table_id,
-      notes,
-      status,
-      created_at,
-      tables (name),
-      order_items (*)
-    `)
-    .in('status', ['active', 'ready'])
-    .order('created_at', { ascending: true });
-
-  const { data, error } = await query;
-
-  if (error) {
-    console.error('[KDS Supabase] Fetch error:', error);
-    throw error;
-  }
-
-  let orders = mapDbToKdsOrders(data || []);
-
-  // Client-side station filter
-  if (station && station !== 'all') {
-    orders = orders
-      .map((order) => ({
-        ...order,
-        items: order.items.filter((item) => item.station === station),
-      }))
-      .filter((order) => order.items.length > 0);
-  }
-
-  // Filter orders to only show items that are not yet "ready"
-  orders = orders
-    .map((order) => ({
-      ...order,
-      items: order.items.filter((item) => item.status !== 'ready'),
-    }))
-    .filter((order) => order.items.length > 0);
-
-  return orders;
-}
-
 export function KdsSocketProvider({ children, station }: KdsSocketProviderProps) {
   const [isConnected, setIsConnected] = useState(false);
   const [state, dispatch] = useKdsReducer();
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const prevStationRef = useRef<string | undefined>(station);
 
-  // Fetch orders from Supabase
+  // Fetch orders using the shared getKdsOrders from api.ts
   const fetchOrders = useCallback(async () => {
     try {
-      const orders = await fetchKdsOrdersFromSupabase(
-        station === 'all' ? undefined : station
-      );
+      const stationFilter = station === 'all' ? undefined : station;
+      console.log('[KDS] Fetching orders, station:', stationFilter);
+      const orders = await getKdsOrders(stationFilter);
+      console.log('[KDS] Received orders:', orders.length, orders);
       dispatch({ type: 'SET_ORDERS', payload: orders });
     } catch (err) {
       console.error('[KDS] Failed to fetch orders:', err);
@@ -158,14 +60,14 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
     // Initial fetch
     fetchOrders();
 
-    // Subscribe to real-time changes on order_items table
+    // Subscribe to real-time changes on order_items and orders tables
     const channel = supabase
       .channel('kds-realtime')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'order_items' },
         () => {
-          // Refetch all KDS orders on any item change
+          console.log('[KDS Realtime] order_items changed, refetching...');
           fetchOrders();
         }
       )
@@ -173,7 +75,7 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
         'postgres_changes',
         { event: '*', schema: 'public', table: 'orders' },
         () => {
-          // Refetch when order status changes (new order, completed, etc.)
+          console.log('[KDS Realtime] orders changed, refetching...');
           fetchOrders();
         }
       )
@@ -208,14 +110,6 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
       }
     };
   }, [isConnected, fetchOrders]);
-
-  // Refetch when station changes
-  useEffect(() => {
-    if (prevStationRef.current !== station) {
-      prevStationRef.current = station;
-      fetchOrders();
-    }
-  }, [station, fetchOrders]);
 
   return (
     <KdsSocketContext.Provider value={{ isConnected, state, dispatch }}>
