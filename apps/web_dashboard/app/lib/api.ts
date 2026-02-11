@@ -607,7 +607,7 @@ export async function getOrders(filters?: { status?: string; date?: string }) {
 const KDS_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071';
 
 function getAuthHeaders(): HeadersInit {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  const token = typeof window !== 'undefined' ? localStorage.getItem('maa_token') : null;
   return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
