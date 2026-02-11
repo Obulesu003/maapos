@@ -670,7 +670,7 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
 
     for (const item of orderItems as any[]) {
       if (!item?.id) continue;
-      const kdsStatus = mapKotStatusToKds(item.kot_status);
+      const kdsStatus = mapKotStatusToKds(item.kds_status);
       // Skip already-ready items for KDS display
       if (kdsStatus === 'ready') continue;
       // Station filter (use kitchen_station if it exists)
@@ -704,12 +704,12 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
 }
 
 export async function updateKdsOrderStatus(orderId: string, itemId: string, status: string) {
-  // Map KDS status to DB kot_status
-  const kotStatus = status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'pending';
+  // Map KDS status to DB kds_status
+  const kdsStatus = status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'pending';
 
   const { data, error } = await supabase
     .from('order_items')
-    .update({ kot_status: kotStatus })
+    .update({ kds_status: kdsStatus })
     .eq('id', itemId)
     .eq('order_id', orderId)
     .select()
@@ -722,12 +722,12 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
     .from('order_items')
     .select('id')
     .eq('order_id', orderId)
-    .neq('kot_status', 'ready');
+    .neq('kds_status', 'ready');
 
   if (pendingItems && pendingItems.length === 0) {
     await supabase
       .from('orders')
-      .update({ status: 'ready', updated_at: new Date().toISOString() })
+      .update({ status: 'completed', updated_at: new Date().toISOString() })
       .eq('id', orderId);
   }
 
