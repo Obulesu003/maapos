@@ -13,7 +13,8 @@ import { supabase } from './supabaseClient';
 import { getKdsOrders } from './api';
 import { useKdsReducer, type KdsState, type KdsDispatch } from './useKdsReducer';
 
-const POLL_INTERVAL = 15_000; // 15s fallback polling
+const POLL_FAST = 5_000;   // 5s when Realtime not confirmed
+const POLL_SLOW = 10_000;  // 10s even when Realtime is active (safety net)
 
 interface KdsSocketContextType {
   isConnected: boolean;
@@ -39,15 +40,13 @@ interface KdsSocketProviderProps {
 export function KdsSocketProvider({ children, station }: KdsSocketProviderProps) {
   const [isConnected, setIsConnected] = useState(false);
   const [state, dispatch] = useKdsReducer();
-  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const pollRef = useRef<NodeJS.Timeout | null>(null);
+  const realtimeWorking = useRef(false);
 
-  // Fetch orders using the shared getKdsOrders from api.ts
   const fetchOrders = useCallback(async () => {
     try {
       const stationFilter = station === 'all' ? undefined : station;
-      console.log('[KDS] Fetching orders, station:', stationFilter);
       const orders = await getKdsOrders(stationFilter);
-      console.log('[KDS] Received orders:', orders.length, orders);
       dispatch({ type: 'SET_ORDERS', payload: orders });
     } catch (err) {
       console.error('[KDS] Failed to fetch orders:', err);
@@ -57,17 +56,15 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
 
   // Supabase Realtime subscription
   useEffect(() => {
-    // Initial fetch
     fetchOrders();
 
-    // Subscribe to real-time changes on order_items and orders tables
     const channel = supabase
       .channel('kds-realtime')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'order_items' },
         () => {
-          console.log('[KDS Realtime] order_items changed, refetching...');
+          realtimeWorking.current = true;
           fetchOrders();
         }
       )
@@ -75,14 +72,12 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
         'postgres_changes',
         { event: '*', schema: 'public', table: 'orders' },
         () => {
-          console.log('[KDS Realtime] orders changed, refetching...');
+          realtimeWorking.current = true;
           fetchOrders();
         }
       )
       .subscribe((status) => {
-        const connected = status === 'SUBSCRIBED';
-        setIsConnected(connected);
-        console.log('[KDS Realtime] Status:', status);
+        setIsConnected(status === 'SUBSCRIBED');
       });
 
     return () => {
@@ -90,26 +85,20 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
     };
   }, [fetchOrders]);
 
-  // Fallback polling when not connected
+  // ALWAYS poll — faster when Realtime isn't confirmed, slower as safety net
   useEffect(() => {
-    if (isConnected) {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = null;
-      }
-    } else {
-      if (!pollIntervalRef.current) {
-        pollIntervalRef.current = setInterval(fetchOrders, POLL_INTERVAL);
-      }
-    }
+    const interval = realtimeWorking.current ? POLL_SLOW : POLL_FAST;
+
+    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current = setInterval(fetchOrders, interval);
 
     return () => {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = null;
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
       }
     };
-  }, [isConnected, fetchOrders]);
+  }, [fetchOrders, isConnected]);
 
   return (
     <KdsSocketContext.Provider value={{ isConnected, state, dispatch }}>
