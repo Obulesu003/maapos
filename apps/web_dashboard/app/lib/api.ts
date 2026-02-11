@@ -49,43 +49,15 @@ export async function login(phone: string, pin: string, outletId: string) {
     outletId: data.outlet_id || outletId, // Fallback
   };
 
-  // Try to obtain a real JWT from the backend for KDS/Socket.IO auth
-  let jwtToken = 'supabase-session';
-  try {
-    const backendUrl = KDS_API_URL; // reuse the same backend URL
-    const backendRes = await fetch(`${backendUrl}/api/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        phone: data.phone,
-        pin: pin.trim(),
-        outletId: data.outlet_id || outletId,
-      }),
-    });
-
-    if (backendRes.ok) {
-      const backendData = await backendRes.json();
-      if (backendData.token) {
-        jwtToken = backendData.token;
-        console.log('[Login] Backend JWT obtained successfully');
-      }
-    } else {
-      console.warn('[Login] Backend auth returned', backendRes.status, '- KDS may not work');
-    }
-  } catch (backendErr) {
-    console.warn('[Login] Backend unreachable, KDS features may not work:', backendErr);
-  }
-
   // Persist to local storage
   if (typeof window !== 'undefined') {
-    localStorage.setItem('maa_token', jwtToken);
-    localStorage.setItem('token', jwtToken); // For KDS Socket.IO
+    localStorage.setItem('maa_token', 'supabase-session');
     localStorage.setItem('maa_user', JSON.stringify(user));
   }
 
   return {
     success: true,
-    token: jwtToken,
+    token: 'supabase-session',
     user,
     expiresIn: 86400 * 7
   };
@@ -631,41 +603,128 @@ export async function getOrders(filters?: { status?: string; date?: string }) {
   })) as Order[];
 }
 
-// KDS - Express backend API
-const KDS_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071';
+// KDS - Supabase Direct
+import type { KdsOrder, KdsOrderItem } from './kds-types';
 
-function getAuthHeaders(): HeadersInit {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('maa_token') : null;
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
+function mapKotStatusToKds(dbStatus: string | null): KdsOrderItem['status'] {
+  switch (dbStatus) {
+    case 'preparing':
+    case 'in-progress':
+      return 'preparing';
+    case 'ready':
+    case 'bumped':
+      return 'ready';
+    default:
+      return 'pending';
+  }
 }
 
 export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
-  const params = new URLSearchParams();
-  if (station) params.set('station', station);
-  const qs = params.toString();
-  const url = `${KDS_API_URL}/api/kds/orders${qs ? `?${qs}` : ''}`;
+  const { data, error } = await supabase
+    .from('orders')
+    .select(`
+      id,
+      order_number,
+      table_id,
+      notes,
+      status,
+      created_at,
+      tables (name),
+      order_items (
+        id,
+        product_name,
+        quantity,
+        kitchen_station,
+        kot_status,
+        notes,
+        modifiers,
+        station_id,
+        started_at,
+        bumped_at
+      )
+    `)
+    .in('status', ['active', 'ready'])
+    .order('created_at', { ascending: true });
 
-  const res = await fetch(url, { headers: getAuthHeaders() });
-  if (!res.ok) {
-    throw new Error(`Failed to fetch KDS orders: ${res.status}`);
+  if (error) throw error;
+
+  // Build KdsOrder list grouped by order
+  const orders: KdsOrder[] = [];
+  for (const row of data || []) {
+    const items: KdsOrderItem[] = [];
+    const orderItems = Array.isArray(row.order_items) ? row.order_items : [];
+
+    for (const item of orderItems) {
+      if (!item?.id) continue;
+      const kdsStatus = mapKotStatusToKds(item.kot_status);
+      // Skip already-ready items for KDS display
+      if (kdsStatus === 'ready') continue;
+      // Station filter
+      if (station && item.kitchen_station !== station) continue;
+
+      items.push({
+        id: item.id,
+        productName: item.product_name ?? 'Unknown',
+        quantity: item.quantity ?? 1,
+        modifiers: item.modifiers ?? [],
+        notes: item.notes ?? '',
+        station: item.kitchen_station ?? 'default',
+        status: kdsStatus,
+      });
+    }
+
+    if (items.length > 0) {
+      orders.push({
+        id: row.id,
+        orderNumber: row.order_number ?? 0,
+        tableNumber: (row as any).tables?.name ?? undefined,
+        items,
+        createdAt: row.created_at,
+        priority: row.notes?.toLowerCase().includes('rush') ? 'rush' : 'normal',
+      });
+    }
   }
-  return res.json();
+
+  return orders;
 }
 
 export async function updateKdsOrderStatus(orderId: string, itemId: string, status: string) {
-  const url = `${KDS_API_URL}/api/kds/orders/${orderId}/items/${itemId}`;
-  const res = await fetch(url, {
-    method: 'PATCH',
-    headers: getAuthHeaders(),
-    body: JSON.stringify({ status }),
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to update KDS order status: ${res.status}`);
+  // Map KDS status to DB kot_status
+  const kotStatus = status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'pending';
+
+  const updates: any = { kot_status: kotStatus };
+  if (kotStatus === 'preparing') {
+    updates.started_at = new Date().toISOString();
   }
-  return res.json();
+  if (kotStatus === 'ready') {
+    updates.bumped_at = new Date().toISOString();
+  }
+
+  const { data, error } = await supabase
+    .from('order_items')
+    .update(updates)
+    .eq('id', itemId)
+    .eq('order_id', orderId)
+    .select()
+    .single();
+
+  if (error) throw error;
+
+  // Check if all items for this order are ready — auto-complete the order
+  const { data: pendingItems } = await supabase
+    .from('order_items')
+    .select('id')
+    .eq('order_id', orderId)
+    .neq('kot_status', 'ready');
+
+  if (pendingItems && pendingItems.length === 0) {
+    await supabase
+      .from('orders')
+      .update({ status: 'ready', updated_at: new Date().toISOString() })
+      .eq('id', orderId);
+  }
+
+  return { success: true, item: data };
 }
 
 
@@ -1486,8 +1545,7 @@ export interface OrderItem { productId: string; productName: string; quantity: n
 export interface CreateOrderRequest { outletId: string; tableId?: string; customerId?: string; staffId: string; orderType: 'dine_in' | 'takeaway' | 'delivery' | 'aggregator'; items: OrderItem[]; notes?: string; discountAmount?: number; discountType?: 'percentage' | 'fixed'; subtotal?: number; tax?: number; total?: number; guestPhone?: string; }
 export interface CreateOrderResponse { success: boolean; orderId: string; orderNumber: number; total: number; }
 export interface Order { id: string; orderNumber: number; tableId?: string; customerId?: string; orderType: string; status: string; items: OrderItem[]; subtotal: number; tax: number; discount: number; total: number; createdAt: string; }
-export interface KdsOrder { id: string; orderNumber: number; tableNumber?: string; items: KdsOrderItem[]; createdAt: string; priority: 'normal' | 'rush'; }
-export interface KdsOrderItem { id: string; productName: string; quantity: number; modifiers?: string[]; notes?: string; station: string; status: 'pending' | 'preparing' | 'ready'; }
+export type { KdsOrder, KdsOrderItem } from './kds-types';
 export interface Discount { id: string; name: string; type: 'percentage' | 'fixed'; value: number; isActive: boolean; }
 export interface Staff { id: string; name: string; phone: string; role: string; isActive: boolean; outletId: string; }
 

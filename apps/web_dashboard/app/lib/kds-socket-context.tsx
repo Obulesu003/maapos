@@ -9,14 +9,11 @@ import {
   useState,
   ReactNode,
 } from 'react';
-import { io, Socket } from 'socket.io-client';
-import { KDS_EVENTS } from './kds-types';
+import { supabase } from './supabaseClient';
 import type { KdsOrder, KdsOrderItem } from './kds-types';
 import { useKdsReducer, type KdsState, type KdsDispatch } from './useKdsReducer';
-import { getKdsOrders } from './api';
 
-const SOCKET_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071';
-const POLL_INTERVAL = 10_000; // 10 seconds fallback polling
+const POLL_INTERVAL = 15_000; // 15s fallback polling
 
 interface KdsSocketContextType {
   isConnected: boolean;
@@ -39,35 +36,177 @@ interface KdsSocketProviderProps {
   station?: string;
 }
 
+// Map DB row to KdsOrder + KdsOrderItem
+function mapDbToKdsOrders(rows: any[]): KdsOrder[] {
+  const orderMap = new Map<string, KdsOrder>();
+
+  for (const row of rows) {
+    if (!orderMap.has(row.id)) {
+      orderMap.set(row.id, {
+        id: row.id,
+        orderNumber: row.order_number ?? 0,
+        tableNumber: row.tables?.name ?? row.table_id ?? undefined,
+        items: [],
+        createdAt: row.created_at,
+        priority: row.notes?.toLowerCase().includes('rush') ? 'rush' : 'normal',
+      });
+    }
+
+    const order = orderMap.get(row.id)!;
+    if (row.order_items) {
+      const items = Array.isArray(row.order_items) ? row.order_items : [row.order_items];
+      for (const item of items) {
+        if (item && item.id) {
+          order.items.push({
+            id: item.id,
+            productName: item.product_name ?? 'Unknown',
+            quantity: item.quantity ?? 1,
+            modifiers: item.modifiers ?? [],
+            notes: item.notes ?? '',
+            station: item.kitchen_station ?? 'default',
+            status: mapKotStatus(item.kot_status),
+          });
+        }
+      }
+    }
+  }
+
+  return Array.from(orderMap.values()).filter(o => o.items.length > 0);
+}
+
+function mapKotStatus(dbStatus: string | null): KdsOrderItem['status'] {
+  switch (dbStatus) {
+    case 'preparing':
+    case 'in-progress':
+      return 'preparing';
+    case 'ready':
+    case 'bumped':
+      return 'ready';
+    default:
+      return 'pending';
+  }
+}
+
+async function fetchKdsOrdersFromSupabase(station?: string): Promise<KdsOrder[]> {
+  // Fetch active orders with their items + table name
+  let query = supabase
+    .from('orders')
+    .select(`
+      id,
+      order_number,
+      table_id,
+      notes,
+      status,
+      created_at,
+      tables (name),
+      order_items (
+        id,
+        product_name,
+        quantity,
+        kitchen_station,
+        kot_status,
+        notes,
+        modifiers,
+        station_id,
+        started_at,
+        bumped_at
+      )
+    `)
+    .in('status', ['active', 'ready'])
+    .order('created_at', { ascending: true });
+
+  const { data, error } = await query;
+
+  if (error) {
+    console.error('[KDS Supabase] Fetch error:', error);
+    throw error;
+  }
+
+  let orders = mapDbToKdsOrders(data || []);
+
+  // Client-side station filter
+  if (station && station !== 'all') {
+    orders = orders
+      .map((order) => ({
+        ...order,
+        items: order.items.filter((item) => item.station === station),
+      }))
+      .filter((order) => order.items.length > 0);
+  }
+
+  // Filter orders to only show items that are not yet "ready"
+  orders = orders
+    .map((order) => ({
+      ...order,
+      items: order.items.filter((item) => item.status !== 'ready'),
+    }))
+    .filter((order) => order.items.length > 0);
+
+  return orders;
+}
+
 export function KdsSocketProvider({ children, station }: KdsSocketProviderProps) {
   const [isConnected, setIsConnected] = useState(false);
   const [state, dispatch] = useKdsReducer();
-  const socketRef = useRef<Socket | null>(null);
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const prevStationRef = useRef<string | undefined>(station);
 
-  // Fetch orders via REST (initial load + fallback polling)
+  // Fetch orders from Supabase
   const fetchOrders = useCallback(async () => {
     try {
-      const orders = await getKdsOrders(station === 'all' ? undefined : station);
+      const orders = await fetchKdsOrdersFromSupabase(
+        station === 'all' ? undefined : station
+      );
       dispatch({ type: 'SET_ORDERS', payload: orders });
     } catch (err) {
-      console.error('[KDS Socket] Failed to fetch orders:', err);
-      // Set loading to false even on error to prevent infinite loading
+      console.error('[KDS] Failed to fetch orders:', err);
       dispatch({ type: 'SET_LOADING', payload: false });
     }
   }, [station, dispatch]);
 
-  // Start/stop fallback polling based on connection status
+  // Supabase Realtime subscription
+  useEffect(() => {
+    // Initial fetch
+    fetchOrders();
+
+    // Subscribe to real-time changes on order_items table
+    const channel = supabase
+      .channel('kds-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'order_items' },
+        () => {
+          // Refetch all KDS orders on any item change
+          fetchOrders();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'orders' },
+        () => {
+          // Refetch when order status changes (new order, completed, etc.)
+          fetchOrders();
+        }
+      )
+      .subscribe((status) => {
+        const connected = status === 'SUBSCRIBED';
+        setIsConnected(connected);
+        console.log('[KDS Realtime] Status:', status);
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [fetchOrders]);
+
+  // Fallback polling when not connected
   useEffect(() => {
     if (isConnected) {
-      // Connected via Socket.IO -- stop polling
       if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;
       }
     } else {
-      // Disconnected -- start fallback polling
       if (!pollIntervalRef.current) {
         pollIntervalRef.current = setInterval(fetchOrders, POLL_INTERVAL);
       }
@@ -81,86 +220,13 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
     };
   }, [isConnected, fetchOrders]);
 
-  // Connect Socket.IO
+  // Refetch when station changes
   useEffect(() => {
-    const token =
-      typeof window !== 'undefined'
-        ? (localStorage.getItem('maa_token') || localStorage.getItem('token'))
-        : null;
-
-    const socket = io(SOCKET_URL, {
-      auth: { token: token || '' },
-      query: { station: station || 'all' },
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 30000,
-      reconnectionAttempts: Infinity,
-    });
-
-    socketRef.current = socket;
-
-    socket.on('connect', () => {
-      console.log('[KDS Socket] Connected:', socket.id);
-      setIsConnected(true);
-      // Fetch initial orders on connect
+    if (prevStationRef.current !== station) {
+      prevStationRef.current = station;
       fetchOrders();
-    });
-
-    socket.on('disconnect', (reason) => {
-      console.log('[KDS Socket] Disconnected:', reason);
-      setIsConnected(false);
-    });
-
-    socket.on('connect_error', (err) => {
-      console.error('[KDS Socket] Connection error:', err.message);
-      setIsConnected(false);
-    });
-
-    // KDS event handlers
-    socket.on(KDS_EVENTS.NEW_ORDER, (order: KdsOrder) => {
-      dispatch({ type: 'ADD_ORDER', payload: order });
-    });
-
-    socket.on(
-      KDS_EVENTS.ITEM_UPDATE,
-      (data: { orderId: string; itemId: string; status: KdsOrderItem['status'] }) => {
-        dispatch({ type: 'UPDATE_ITEM', payload: data });
-      }
-    );
-
-    socket.on(KDS_EVENTS.ORDER_COMPLETE, (data: { orderId: string }) => {
-      dispatch({ type: 'REMOVE_ORDER', payload: data });
-    });
-
-    socket.on(KDS_EVENTS.ORDER_CANCEL, (data: { orderId: string }) => {
-      dispatch({ type: 'REMOVE_ORDER', payload: data });
-    });
-
-    return () => {
-      socket.disconnect();
-      socketRef.current = null;
-    };
-  }, [dispatch, fetchOrders, station]);
-
-  // Handle station changes -- leave old room, join new room
-  useEffect(() => {
-    const socket = socketRef.current;
-    if (!socket || !socket.connected) return;
-
-    const prev = prevStationRef.current;
-    if (prev === station) return;
-
-    // Leave old room and join new via reconnect with updated query
-    // Socket.IO doesn't have a native room-switch from client, so we
-    // emit a custom event the server can handle, or reconnect.
-    // Simplest approach: disconnect and reconnect with new query params.
-    socket.disconnect();
-    socket.io.opts.query = { station: station || 'all' };
-    socket.connect();
-
-    prevStationRef.current = station;
-  }, [station]);
+    }
+  }, [station, fetchOrders]);
 
   return (
     <KdsSocketContext.Provider value={{ isConnected, state, dispatch }}>

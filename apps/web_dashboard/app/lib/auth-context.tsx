@@ -69,7 +69,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     localStorage.removeItem('maa_token');
     localStorage.removeItem('maa_user');
-    localStorage.removeItem('token'); // KDS Socket.IO token
   };
 
   const hasPermission = (permission: string): boolean => {
