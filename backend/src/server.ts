@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import compression from 'compression';
 import { v4 as uuidv4 } from 'uuid';
 import { createServer } from 'http';
-import { initSocketIO } from './services/socketio.js';
+import { initSocketIO } from './services/socketio';
 
 // Load environment variables
 dotenv.config();
