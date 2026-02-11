@@ -94,6 +94,7 @@ export function initSocketIO(httpServer: HttpServer): Server {
 /**
  * Emit a KDS event to the appropriate rooms.
  * Sends to both the station-specific room and the outlet-wide room.
+ * Issue #12: Added error handling to prevent silent failures
  */
 export function emitKdsEvent(
     outletId: string,
@@ -101,13 +102,43 @@ export function emitKdsEvent(
     eventType: KdsEventType,
     payload: unknown
 ): void {
-    const server = getIO();
+    try {
+        const server = getIO();
 
-    // Always emit to the outlet-wide room
-    server.to(`outlet:${outletId}:all`).emit(eventType, payload);
+        // Always emit to the outlet-wide room
+        server.to(`outlet:${outletId}:all`).emit(eventType, payload);
 
-    // Also emit to the station-specific room if provided
-    if (station) {
-        server.to(`outlet:${outletId}:station:${station}`).emit(eventType, payload);
+        // Also emit to the station-specific room if provided
+        if (station) {
+            server.to(`outlet:${outletId}:station:${station}`).emit(eventType, payload);
+        }
+
+        // Success logging (only in development or when verbose logging enabled)
+        if (process.env.LOG_SOCKET_EVENTS === 'true') {
+            console.log('[Socket.IO] Event emitted successfully:', {
+                eventType,
+                outletId,
+                station: station || 'all',
+                timestamp: new Date().toISOString(),
+            });
+        }
+    } catch (error) {
+        // Error logging (always log failures)
+        console.error('[Socket.IO] Failed to emit KDS event:', {
+            error: error instanceof Error ? error.message : 'Unknown error',
+            stack: error instanceof Error ? error.stack : undefined,
+            eventType,
+            outletId,
+            station,
+            timestamp: new Date().toISOString(),
+        });
+
+        // TODO Issue #16: Send to Sentry when observability is implemented
+        // Sentry.captureException(error, {
+        //   extra: { eventType, outletId, station }
+        // });
+
+        // Don't throw - let the operation continue even if Socket.IO fails
+        // KDS updates are important but not critical enough to fail the entire request
     }
 }

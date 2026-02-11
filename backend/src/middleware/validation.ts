@@ -91,7 +91,7 @@ export const StockAdjustmentSchema = z.object({
 // ============================================
 
 export const StaffLoginSchema = z.object({
-  phone: z.string().regex(/^\d{10}$/),
+  phone: z.string().min(3).max(50).regex(/^[a-zA-Z0-9]+$/),  // Allow alphanumeric usernames
   pin: z.string().min(4).max(50),
   outletId: z.string().uuid(),
 });

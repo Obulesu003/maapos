@@ -11,7 +11,7 @@ class AuthService {
   // API Base URL - Configure per environment
   static const String _baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://maapos.azurewebsites.net/api',
+    defaultValue: 'http://localhost:7071/api',  // Change to your Vercel URL when deployed
   );
 
   /// Login with phone and PIN

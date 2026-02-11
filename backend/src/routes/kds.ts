@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { db, orders, orderItems, kitchenStations, productStations, products } from '../database/db';
 import { eq, and, sql, gte, desc, asc, inArray } from 'drizzle-orm';
 import { authenticate, AuthenticatedRequest } from '../middleware/expressAuth';
+import { requireOutletId } from '../middleware/requireOutletId';
 import { emitKdsEvent, KDS_EVENTS } from '../services/socketio';
 import { z } from 'zod';
 
@@ -52,15 +53,11 @@ const AssignProductsSchema = z.object({
 // ============================================
 
 // GET /api/kds/orders — active orders filtered by station
-router.get('/kds/orders', authenticate(['captain', 'manager', 'admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.get('/kds/orders', authenticate(['captain', 'manager', 'admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const outletId = req.query.outletId as string || req.user?.outletId;
+        const outletId = req.query.outletId as string || req.user!.outletId;
         const stationFilter = req.query.station as string | undefined;
         const statusFilter = req.query.status as string | undefined;
-
-        if (!outletId) {
-            return res.status(400).json({ error: 'outletId required' });
-        }
 
         // Default statuses: pending, preparing, in-progress
         const statuses = statusFilter
@@ -143,7 +140,7 @@ router.get('/kds/orders', authenticate(['captain', 'manager', 'admin']), async (
 });
 
 // PATCH /api/kds/orders/:orderId/items/:itemId — update single item kotStatus
-router.patch('/kds/orders/:orderId/items/:itemId', authenticate(['captain', 'manager', 'admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.patch('/kds/orders/:orderId/items/:itemId', authenticate(['captain', 'manager', 'admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const orderId = req.params.orderId as string;
         const itemId = req.params.itemId as string;
@@ -209,7 +206,7 @@ router.patch('/kds/orders/:orderId/items/:itemId', authenticate(['captain', 'man
 });
 
 // PATCH /api/kds/orders/:orderId/bump — bump ALL items for a station
-router.patch('/kds/orders/:orderId/bump', authenticate(['captain', 'manager', 'admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.patch('/kds/orders/:orderId/bump', authenticate(['captain', 'manager', 'admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const orderId = req.params.orderId as string;
         const stationParse = BumpQuerySchema.safeParse({ station: req.query.station });
@@ -286,7 +283,7 @@ router.patch('/kds/orders/:orderId/bump', authenticate(['captain', 'manager', 'a
 });
 
 // POST /api/kds/orders/:orderId/recall — reset bumped items to pending
-router.post('/kds/orders/:orderId/recall', authenticate(['captain', 'manager', 'admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/kds/orders/:orderId/recall', authenticate(['captain', 'manager', 'admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const orderId = req.params.orderId as string;
         const bodyParse = RecallBodySchema.safeParse(req.body);
@@ -375,15 +372,11 @@ router.post('/kds/orders/:orderId/recall', authenticate(['captain', 'manager', '
 // ============================================
 
 // GET /api/kds/allday — aggregated item counts for today
-router.get('/kds/allday', authenticate(['captain', 'manager', 'admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.get('/kds/allday', authenticate(['captain', 'manager', 'admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const outletId = req.query.outletId as string || req.user?.outletId;
+        const outletId = req.query.outletId as string || req.user!.outletId;
         const stationName = req.query.station as string | undefined;
         const dateParam = req.query.date as string | undefined;
-
-        if (!outletId) {
-            return res.status(400).json({ error: 'outletId required' });
-        }
 
         // Use provided date or today
         const targetDate = dateParam ? new Date(dateParam) : new Date();
@@ -438,15 +431,11 @@ router.get('/kds/allday', authenticate(['captain', 'manager', 'admin']), async (
 });
 
 // GET /api/kds/metrics — rolling average TAT per station
-router.get('/kds/metrics', authenticate(['captain', 'manager', 'admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.get('/kds/metrics', authenticate(['captain', 'manager', 'admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const outletId = req.query.outletId as string || req.user?.outletId;
+        const outletId = req.query.outletId as string || req.user!.outletId;
         const stationName = req.query.station as string | undefined;
         const windowMinutes = parseInt(req.query.window as string) || 60;
-
-        if (!outletId) {
-            return res.status(400).json({ error: 'outletId required' });
-        }
 
         const windowStart = new Date(Date.now() - windowMinutes * 60 * 1000);
 
@@ -513,13 +502,9 @@ router.get('/kds/metrics', authenticate(['captain', 'manager', 'admin']), async 
 // ============================================
 
 // GET /api/kds/stations — list stations for outlet
-router.get('/kds/stations', authenticate(['captain', 'manager', 'admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.get('/kds/stations', authenticate(['captain', 'manager', 'admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const outletId = req.query.outletId as string || req.user?.outletId;
-
-        if (!outletId) {
-            return res.status(400).json({ error: 'outletId required' });
-        }
+        const outletId = req.query.outletId as string || req.user!.outletId;
 
         const stations = await db
             .select()
@@ -535,7 +520,7 @@ router.get('/kds/stations', authenticate(['captain', 'manager', 'admin']), async
 });
 
 // POST /api/kds/stations — create station (admin only)
-router.post('/kds/stations', authenticate(['admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/kds/stations', authenticate(['admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const validation = CreateStationSchema.safeParse(req.body);
 
@@ -544,11 +529,7 @@ router.post('/kds/stations', authenticate(['admin']), async (req: AuthenticatedR
         }
 
         const data = validation.data;
-        const outletId = data.outletId || req.user?.outletId;
-
-        if (!outletId) {
-            return res.status(400).json({ error: 'outletId required' });
-        }
+        const outletId = data.outletId || req.user!.outletId;
 
         const [newStation] = await db
             .insert(kitchenStations)
@@ -575,7 +556,7 @@ router.post('/kds/stations', authenticate(['admin']), async (req: AuthenticatedR
 });
 
 // PUT /api/kds/stations/:id — update station (admin only)
-router.put('/kds/stations/:id', authenticate(['admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.put('/kds/stations/:id', authenticate(['admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const stationId = req.params.id as string;
         const validation = UpdateStationSchema.safeParse(req.body);
@@ -612,7 +593,7 @@ router.put('/kds/stations/:id', authenticate(['admin']), async (req: Authenticat
 });
 
 // DELETE /api/kds/stations/:id — soft delete (admin only)
-router.delete('/kds/stations/:id', authenticate(['admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/kds/stations/:id', authenticate(['admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const stationId = req.params.id as string;
 
@@ -643,7 +624,7 @@ router.delete('/kds/stations/:id', authenticate(['admin']), async (req: Authenti
 // ============================================
 
 // GET /api/kds/stations/:id/products — get assigned products for a station
-router.get('/kds/stations/:id/products', authenticate(['captain', 'manager', 'admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.get('/kds/stations/:id/products', authenticate(['captain', 'manager', 'admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const stationId = req.params.id as string;
 
@@ -669,7 +650,7 @@ router.get('/kds/stations/:id/products', authenticate(['captain', 'manager', 'ad
 });
 
 // POST /api/kds/stations/:id/products — assign products to a station (replaces all)
-router.post('/kds/stations/:id/products', authenticate(['admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/kds/stations/:id/products', authenticate(['admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const stationId = req.params.id as string;
         const validation = AssignProductsSchema.safeParse(req.body);
@@ -722,7 +703,7 @@ router.post('/kds/stations/:id/products', authenticate(['admin']), async (req: A
 });
 
 // DELETE /api/kds/stations/:id/products/:productId — remove single product from station
-router.delete('/kds/stations/:stationId/products/:productId', authenticate(['admin']), async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/kds/stations/:stationId/products/:productId', authenticate(['admin']), requireOutletId, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const stationId = req.params.stationId as string;
         const productId = req.params.productId as string;

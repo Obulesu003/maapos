@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { db, orders, orderItems, recipes, stockItems, inventoryTransactions, stockVariants, productStations, kitchenStations, tables } from '../database/db';
 import { eq, sql, inArray, desc } from 'drizzle-orm';
 import { authenticate, AuthenticatedRequest } from '../middleware/expressAuth';
+import { requireOutletId } from '../middleware/requireOutletId';
 import { CreateOrderSchema } from '../middleware/validation';
 import { logAudit } from '../middleware/audit';
 import { emitKdsEvent, KDS_EVENTS } from '../services/socketio';
@@ -165,7 +166,8 @@ router.post('/createOrder', authenticate(['waiter', 'captain', 'manager', 'admin
                 }
             }
 
-            // Execute all ingredient deductions
+            // Execute all ingredient deductions (FIXED: Single deduction, not double!)
+            // Issue #12: Fixed inventory double-deduction bug
             for (const [ingredientId, totalDeduction] of ingredientUpdates) {
                 await tx
                     .update(stockItems)
@@ -174,45 +176,21 @@ router.post('/createOrder', authenticate(['waiter', 'captain', 'manager', 'admin
                         updatedAt: new Date(),
                     })
                     .where(eq(stockItems.id, ingredientId));
+
+                // Log the inventory transaction
+                await tx.insert(inventoryTransactions).values({
+                    outletId: outletId!,
+                    stockItemId: ingredientId,
+                    type: 'sale',
+                    quantity: -totalDeduction,
+                    orderId: newOrder.id,
+                    staffId: orderData.staffId,
+                    notes: `Order #${newOrder.orderNumber} - Batch deduction`,
+                });
             }
 
-            // STOCK ITEMS: Deduct from stockItems/variants
-            for (const item of orderData.items) {
-                // Fetch product-stock linkage via recipe
-                const [productStockInfo] = await tx
-                    .select({
-                        stockItemId: recipes.ingredientId,
-                        piecesPerPack: stockItems.piecesPerPack,
-                    })
-                    .from(recipes)
-                    .innerJoin(stockItems, eq(recipes.ingredientId, stockItems.id))
-                    .where(eq(recipes.productId, item.productId))
-                    .limit(1);
-
-                if (productStockInfo) {
-                    const deductionMultiplier = item.saleUnit === 'piece' ? 1 : (Number(productStockInfo.piecesPerPack) || 1);
-                    const totalPieces = item.quantity * deductionMultiplier;
-
-                    await tx
-                        .update(stockItems)
-                        .set({
-                            currentStock: sql`${stockItems.currentStock} - ${totalPieces}`,
-                            updatedAt: new Date(),
-                        })
-                        .where(eq(stockItems.id, productStockInfo.stockItemId || ''));
-
-                    // Log the transaction
-                    await tx.insert(inventoryTransactions).values({
-                        outletId: outletId!,
-                        stockItemId: productStockInfo.stockItemId,
-                        type: 'sale',
-                        quantity: -totalPieces,
-                        orderId: newOrder.id,
-                        staffId: orderData.staffId,
-                        notes: `Order #${newOrder.orderNumber} (${item.saleUnit || 'unit'})`,
-                    });
-                }
-            }
+            // REMOVED: Second deduction loop (lines 179-215) - This was causing double deduction!
+            // The batch deduction above already handles all inventory updates correctly.
 
             return { order: newOrder, items: insertedItems };
         });
