@@ -2630,6 +2630,38 @@ export async function updateProductStations(productId: string, stationIds: strin
   }
 }
 
+export async function getStationProducts(stationId: string): Promise<any[]> {
+  const { data, error } = await supabase
+    .from('product_stations')
+    .select('product_id, products(id, name, price, image_url, category_id)')
+    .eq('station_id', stationId);
+
+  if (error) throw error;
+  return data.map((r: any) => r.products);
+}
+
+export async function updateStationProducts(stationId: string, productIds: string[]): Promise<void> {
+  // Delete existing mappings for this station
+  await supabase
+    .from('product_stations')
+    .delete()
+    .eq('station_id', stationId);
+
+  // Insert new mappings
+  if (productIds.length > 0) {
+    const inserts = productIds.map(pid => ({
+      product_id: pid,
+      station_id: stationId,
+    }));
+
+    const { error } = await supabase
+      .from('product_stations')
+      .insert(inserts);
+
+    if (error) throw error;
+  }
+}
+
 export async function createGuestOrder(order: CreateGuestOrderRequest, profile: GuestProfile) {
   // 1. Create/Update Guest Profile
   const { error: profileError } = await supabase

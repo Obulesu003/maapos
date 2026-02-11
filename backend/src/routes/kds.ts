@@ -1,5 +1,5 @@
 import { Router, Response } from 'express';
-import { db, orders, orderItems, kitchenStations, productStations } from '../database/db';
+import { db, orders, orderItems, kitchenStations, productStations, products } from '../database/db';
 import { eq, and, sql, gte, desc, asc, inArray } from 'drizzle-orm';
 import { authenticate, AuthenticatedRequest } from '../middleware/expressAuth';
 import { emitKdsEvent, KDS_EVENTS } from '../services/socketio';
@@ -41,6 +41,10 @@ const UpdateStationSchema = z.object({
     displayOrder: z.number().int().optional(),
     isActive: z.boolean().optional(),
     targetTatMinutes: z.number().int().optional(),
+});
+
+const AssignProductsSchema = z.object({
+    productIds: z.array(z.string().uuid()),
 });
 
 // ============================================
@@ -631,6 +635,123 @@ router.delete('/kds/stations/:id', authenticate(['admin']), async (req: Authenti
     } catch (error) {
         console.error('[kds/stations/delete] Error:', error);
         res.status(500).json({ error: 'Failed to delete station' });
+    }
+});
+
+// ============================================
+// Product-Station Assignment
+// ============================================
+
+// GET /api/kds/stations/:id/products — get assigned products for a station
+router.get('/kds/stations/:id/products', authenticate(['captain', 'manager', 'admin']), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+        const stationId = req.params.id as string;
+
+        // Get all product assignments for this station
+        const assignments = await db
+            .select({
+                productId: productStations.productId,
+                stationId: productStations.stationId,
+                productName: products.name,
+                productCategory: products.categoryId,
+                productPrice: products.price,
+                productImageUrl: products.imageUrl,
+            })
+            .from(productStations)
+            .innerJoin(products, eq(productStations.productId, products.id))
+            .where(eq(productStations.stationId, stationId));
+
+        res.json(assignments);
+    } catch (error) {
+        console.error('[kds/stations/products] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch station products' });
+    }
+});
+
+// POST /api/kds/stations/:id/products — assign products to a station (replaces all)
+router.post('/kds/stations/:id/products', authenticate(['admin']), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+        const stationId = req.params.id as string;
+        const validation = AssignProductsSchema.safeParse(req.body);
+
+        if (!validation.success) {
+            return res.status(400).json({ error: 'Validation failed', details: validation.error.flatten() });
+        }
+
+        const { productIds } = validation.data;
+
+        // Verify station exists
+        const [station] = await db
+            .select()
+            .from(kitchenStations)
+            .where(eq(kitchenStations.id, stationId))
+            .limit(1);
+
+        if (!station) {
+            return res.status(404).json({ error: 'Station not found' });
+        }
+
+        // Use transaction to replace all assignments atomically
+        await db.transaction(async (tx) => {
+            // Remove all existing assignments for this station
+            await tx
+                .delete(productStations)
+                .where(eq(productStations.stationId, stationId));
+
+            // Add new assignments
+            if (productIds.length > 0) {
+                const values = productIds.map(productId => ({
+                    productId,
+                    stationId,
+                }));
+                await tx.insert(productStations).values(values);
+            }
+        });
+
+        emitKdsEvent(station.outletId!, null, KDS_EVENTS.STATION_UPDATE, {
+            action: 'products_updated',
+            stationId,
+            productIds,
+        });
+
+        res.json({ success: true, stationId, productCount: productIds.length });
+    } catch (error) {
+        console.error('[kds/stations/products/assign] Error:', error);
+        res.status(500).json({ error: 'Failed to assign products' });
+    }
+});
+
+// DELETE /api/kds/stations/:id/products/:productId — remove single product from station
+router.delete('/kds/stations/:stationId/products/:productId', authenticate(['admin']), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+        const stationId = req.params.stationId as string;
+        const productId = req.params.productId as string;
+
+        await db
+            .delete(productStations)
+            .where(and(
+                eq(productStations.stationId, stationId),
+                eq(productStations.productId, productId)
+            ));
+
+        const [station] = await db
+            .select()
+            .from(kitchenStations)
+            .where(eq(kitchenStations.id, stationId))
+            .limit(1);
+
+        if (station) {
+            emitKdsEvent(station.outletId!, null, KDS_EVENTS.STATION_UPDATE, {
+                action: 'product_removed',
+                stationId,
+                productId,
+            });
+        }
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('[kds/stations/products/remove] Error:', error);
+        res.status(500).json({ error: 'Failed to remove product' });
     }
 });
 

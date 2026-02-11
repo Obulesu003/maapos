@@ -7,6 +7,9 @@ import {
   updateStation,
   deleteStation,
   KitchenStation,
+  getProducts,
+  getStationProducts,
+  updateStationProducts,
 } from '../../../lib/api';
 import { useConfirm } from '../../../lib/confirm-context';
 
@@ -23,11 +26,28 @@ export default function StationsPage() {
   const [formTat, setFormTat] = useState('10');
   const [isSaving, setIsSaving] = useState(false);
 
+  // Product assignment state
+  const [showProductModal, setShowProductModal] = useState(false);
+  const [assigningStation, setAssigningStation] = useState<KitchenStation | null>(null);
+  const [allProducts, setAllProducts] = useState<any[]>([]);
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [isLoadingProducts, setIsLoadingProducts] = useState(false);
+
   const { confirm } = useConfirm();
 
   useEffect(() => {
     loadStations();
+    loadProducts();
   }, []);
+
+  async function loadProducts() {
+    try {
+      const data = await getProducts();
+      setAllProducts(data);
+    } catch (err: any) {
+      console.error('Failed to load products:', err);
+    }
+  }
 
   async function loadStations() {
     try {
@@ -113,6 +133,44 @@ export default function StationsPage() {
       console.error('Failed to toggle station:', err);
       alert(err.message || 'Failed to update station');
     }
+  }
+
+  async function openProductAssignment(station: KitchenStation) {
+    setAssigningStation(station);
+    setIsLoadingProducts(true);
+    setShowProductModal(true);
+    try {
+      const assigned = await getStationProducts(station.id);
+      setSelectedProductIds(assigned.map((p: any) => p.id));
+    } catch (err: any) {
+      console.error('Failed to load station products:', err);
+      setSelectedProductIds([]);
+    } finally {
+      setIsLoadingProducts(false);
+    }
+  }
+
+  async function handleSaveProductAssignment() {
+    if (!assigningStation) return;
+    setIsLoadingProducts(true);
+    try {
+      await updateStationProducts(assigningStation.id, selectedProductIds);
+      setShowProductModal(false);
+      alert(`Successfully assigned ${selectedProductIds.length} products to ${assigningStation.name}`);
+    } catch (err: any) {
+      console.error('Failed to save product assignment:', err);
+      alert(err.message || 'Failed to save product assignment');
+    } finally {
+      setIsLoadingProducts(false);
+    }
+  }
+
+  function toggleProductSelection(productId: string) {
+    setSelectedProductIds(prev =>
+      prev.includes(productId)
+        ? prev.filter(id => id !== productId)
+        : [...prev, productId]
+    );
   }
 
   async function handleDelete(station: KitchenStation) {
@@ -285,6 +343,14 @@ export default function StationsPage() {
                 <td className="p-4">
                   <div className="flex gap-2">
                     <button
+                      onClick={() => openProductAssignment(station)}
+                      className="px-3 py-2 bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 rounded-lg transition-colors text-sm font-medium border border-emerald-600/20"
+                      title="Assign Products"
+                      aria-label={`Assign products to ${station.name}`}
+                    >
+                      📦 Products
+                    </button>
+                    <button
                       onClick={() => openEditForm(station)}
                       className="p-2 bg-slate-800 hover:bg-indigo-600/20 hover:text-indigo-400 rounded-lg text-slate-400 transition-colors"
                       title="Edit"
@@ -390,6 +456,86 @@ export default function StationsPage() {
                 className="flex-1 py-2 bg-indigo-600 rounded-lg text-white disabled:opacity-50 hover:bg-indigo-500 transition-colors"
               >
                 {isSaving ? 'Saving...' : editingStation ? 'Update' : 'Create'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Product Assignment Modal */}
+      {showProductModal && assigningStation && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-label={`Assign products to ${assigningStation.name}`}>
+          <div className="bg-slate-900 rounded-2xl w-full max-w-2xl border border-slate-800 max-h-[80vh] flex flex-col">
+            <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  Assign Products to {assigningStation.emoji} {assigningStation.name}
+                </h2>
+                <p className="text-sm text-slate-400 mt-1">
+                  {selectedProductIds.length} of {allProducts.length} products selected
+                </p>
+              </div>
+              <button
+                onClick={() => setShowProductModal(false)}
+                className="text-slate-500 hover:text-white"
+                aria-label="Close dialog"
+              >
+                X
+              </button>
+            </div>
+
+            <div className="p-4 flex-1 overflow-y-auto">
+              {isLoadingProducts ? (
+                <div className="text-center py-8 text-slate-400">Loading products...</div>
+              ) : (
+                <div className="space-y-2">
+                  {allProducts.length === 0 ? (
+                    <div className="text-center py-8 text-slate-400">No products available</div>
+                  ) : (
+                    allProducts.map((product) => (
+                      <label
+                        key={product.id}
+                        className="flex items-center gap-3 p-3 bg-slate-800/50 rounded-lg hover:bg-slate-800 cursor-pointer transition-colors"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedProductIds.includes(product.id)}
+                          onChange={() => toggleProductSelection(product.id)}
+                          className="w-5 h-5 rounded border-slate-600 text-emerald-500 focus:ring-2 focus:ring-emerald-500 focus:ring-offset-0 focus:ring-offset-slate-900"
+                        />
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-white">{product.name}</span>
+                            {product.isVeg && (
+                              <span className="px-1.5 py-0.5 bg-green-500/10 text-green-400 text-xs rounded border border-green-500/20">
+                                VEG
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-sm text-slate-400">
+                            {product.categoryName} • ₹{product.price}
+                          </div>
+                        </div>
+                      </label>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-slate-800 flex gap-2">
+              <button
+                onClick={() => setShowProductModal(false)}
+                className="flex-1 py-2 bg-slate-800 rounded-lg text-white hover:bg-slate-700 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveProductAssignment}
+                disabled={isLoadingProducts}
+                className="flex-1 py-2 bg-emerald-600 rounded-lg text-white disabled:opacity-50 hover:bg-emerald-500 transition-colors font-medium"
+              >
+                {isLoadingProducts ? 'Saving...' : `Assign ${selectedProductIds.length} Products`}
               </button>
             </div>
           </div>
