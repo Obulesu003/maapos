@@ -5,14 +5,9 @@ import * as path from 'path';
 import * as dotenv from 'dotenv';
 
 // 1. Load Environment Variables BEFORE importing DB
-// Prioritize .env.production if explicitly requested or if .env is missing
-const envProdPath = path.join(__dirname, '../../.env.production');
-if (fs.existsSync(envProdPath)) {
-    dotenv.config({ path: envProdPath });
-    console.log(`✅ Loaded .env.production`);
-} else {
-    dotenv.config(); // Try default
-}
+// Use .env (development/Supabase) by default
+dotenv.config({ path: path.join(__dirname, '../../.env') });
+console.log(`✅ Loaded .env`);
 
 // Try loading local.settings.json if .env didn't provide enough (Azure Functions style)
 const localSettingsPath = path.join(__dirname, '../../local.settings.json');
