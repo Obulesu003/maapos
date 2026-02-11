@@ -704,34 +704,21 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
 }
 
 export async function updateKdsOrderStatus(orderId: string, itemId: string, status: string) {
-  // Map KDS status to DB kds_status
+  // Map KDS status to DB value
   const kdsStatus = status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'pending';
 
-  const { data, error } = await supabase
-    .from('order_items')
-    .update({ kds_status: kdsStatus })
-    .eq('id', itemId)
-    .eq('order_id', orderId)
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc('bump_kds_item', {
+    p_order_id: orderId,
+    p_item_id: itemId,
+    p_status: kdsStatus,
+  });
 
-  if (error) throw error;
-
-  // Check if all items for this order are ready — auto-complete the order
-  const { data: pendingItems } = await supabase
-    .from('order_items')
-    .select('id')
-    .eq('order_id', orderId)
-    .neq('kds_status', 'ready');
-
-  if (pendingItems && pendingItems.length === 0) {
-    await supabase
-      .from('orders')
-      .update({ status: 'completed', updated_at: new Date().toISOString() })
-      .eq('id', orderId);
+  if (error) {
+    console.error('[KDS] Bump RPC failed:', error);
+    throw error;
   }
 
-  return { success: true, item: data };
+  return { success: true, orderCompleted: data?.order_completed ?? false };
 }
 
 
