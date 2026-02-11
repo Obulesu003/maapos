@@ -99,18 +99,7 @@ async function fetchKdsOrdersFromSupabase(station?: string): Promise<KdsOrder[]>
       status,
       created_at,
       tables (name),
-      order_items (
-        id,
-        product_name,
-        quantity,
-        kitchen_station,
-        kot_status,
-        notes,
-        modifiers,
-        station_id,
-        started_at,
-        bumped_at
-      )
+      order_items (*)
     `)
     .in('status', ['active', 'ready'])
     .order('created_at', { ascending: true });

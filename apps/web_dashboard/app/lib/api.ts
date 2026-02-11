@@ -630,18 +630,7 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
       status,
       created_at,
       tables (name),
-      order_items (
-        id,
-        product_name,
-        quantity,
-        kitchen_station,
-        kot_status,
-        notes,
-        modifiers,
-        station_id,
-        started_at,
-        bumped_at
-      )
+      order_items (*)
     `)
     .in('status', ['active', 'ready'])
     .order('created_at', { ascending: true });
@@ -654,13 +643,14 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
     const items: KdsOrderItem[] = [];
     const orderItems = Array.isArray(row.order_items) ? row.order_items : [];
 
-    for (const item of orderItems) {
+    for (const item of orderItems as any[]) {
       if (!item?.id) continue;
       const kdsStatus = mapKotStatusToKds(item.kot_status);
       // Skip already-ready items for KDS display
       if (kdsStatus === 'ready') continue;
-      // Station filter
-      if (station && item.kitchen_station !== station) continue;
+      // Station filter (use kitchen_station if it exists)
+      const itemStation = item.kitchen_station ?? 'default';
+      if (station && itemStation !== station) continue;
 
       items.push({
         id: item.id,
@@ -668,7 +658,7 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
         quantity: item.quantity ?? 1,
         modifiers: item.modifiers ?? [],
         notes: item.notes ?? '',
-        station: item.kitchen_station ?? 'default',
+        station: itemStation,
         status: kdsStatus,
       });
     }
@@ -692,17 +682,9 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
   // Map KDS status to DB kot_status
   const kotStatus = status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'pending';
 
-  const updates: any = { kot_status: kotStatus };
-  if (kotStatus === 'preparing') {
-    updates.started_at = new Date().toISOString();
-  }
-  if (kotStatus === 'ready') {
-    updates.bumped_at = new Date().toISOString();
-  }
-
   const { data, error } = await supabase
     .from('order_items')
-    .update(updates)
+    .update({ kot_status: kotStatus })
     .eq('id', itemId)
     .eq('order_id', orderId)
     .select()
