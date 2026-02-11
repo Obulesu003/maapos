@@ -84,7 +84,9 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
   // Connect Socket.IO
   useEffect(() => {
     const token =
-      typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      typeof window !== 'undefined'
+        ? (localStorage.getItem('maa_token') || localStorage.getItem('token'))
+        : null;
 
     const socket = io(SOCKET_URL, {
       auth: { token: token || '' },

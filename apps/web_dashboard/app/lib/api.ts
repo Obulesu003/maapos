@@ -49,15 +49,43 @@ export async function login(phone: string, pin: string, outletId: string) {
     outletId: data.outlet_id || outletId, // Fallback
   };
 
-  // Persist to local storage manually to match legacy behavior
+  // Try to obtain a real JWT from the backend for KDS/Socket.IO auth
+  let jwtToken = 'supabase-session';
+  try {
+    const backendUrl = KDS_API_URL; // reuse the same backend URL
+    const backendRes = await fetch(`${backendUrl}/api/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        phone: data.phone,
+        pin: pin.trim(),
+        outletId: data.outlet_id || outletId,
+      }),
+    });
+
+    if (backendRes.ok) {
+      const backendData = await backendRes.json();
+      if (backendData.token) {
+        jwtToken = backendData.token;
+        console.log('[Login] Backend JWT obtained successfully');
+      }
+    } else {
+      console.warn('[Login] Backend auth returned', backendRes.status, '- KDS may not work');
+    }
+  } catch (backendErr) {
+    console.warn('[Login] Backend unreachable, KDS features may not work:', backendErr);
+  }
+
+  // Persist to local storage
   if (typeof window !== 'undefined') {
-    localStorage.setItem('maa_token', 'supabase-session');
+    localStorage.setItem('maa_token', jwtToken);
+    localStorage.setItem('token', jwtToken); // For KDS Socket.IO
     localStorage.setItem('maa_user', JSON.stringify(user));
   }
 
   return {
     success: true,
-    token: 'supabase-session',
+    token: jwtToken,
     user,
     expiresIn: 86400 * 7
   };
