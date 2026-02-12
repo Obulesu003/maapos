@@ -9,8 +9,8 @@ import {
 import { Plus, Edit2, Trash2, Save, X, ChefHat, ArrowRight } from 'lucide-react';
 
 import { supabase } from '../../../lib/supabaseClient';
-import { useToastActions } from '../../../../lib/toast-context';
-import { useConfirm } from '../../../../lib/confirm-context';
+import { useToastActions } from '../../../lib/toast-context';
+import { useConfirm } from '../../../lib/confirm-context';
 
 export default function StationsPage() {
   const [stations, setStations] = useState<KitchenStation[]>([]);
