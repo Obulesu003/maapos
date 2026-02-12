@@ -2787,6 +2787,15 @@ export async function updateStation(id: string, data: Partial<{ name: string; em
 }
 
 export async function deleteStation(id: string): Promise<void> {
+  // 1. Unassign all categories first
+  const { error: updateError } = await supabase
+    .from('categories')
+    .update({ kitchen_station_id: null })
+    .eq('kitchen_station_id', id);
+
+  if (updateError) throw updateError;
+
+  // 2. Delete the station
   const { error } = await supabase
     .from('kitchen_stations')
     .delete()
