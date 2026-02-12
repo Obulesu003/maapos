@@ -1,18 +1,39 @@
 -- ============================================================================
--- KDS Station Routing Fix
--- Links categories to kitchen stations so items appear in correct station tabs
+-- KDS Station Routing Fix v2
+-- Properly maps categories to their correct kitchen stations
+-- Run this in Supabase SQL Editor AFTER running BILLING_FIX.sql
 -- ============================================================================
 
--- Step 1: Add kitchen_station_id to categories
+-- Step 1: Add kitchen_station_id to categories (if not already added)
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS kitchen_station_id UUID REFERENCES kitchen_stations(id);
 
--- Step 2: Auto-assign stations to categories where names match
--- This maps categories to stations if they share a similar name
--- You can also manually assign via:
---   UPDATE categories SET kitchen_station_id = '<station_uuid>' WHERE id = '<category_uuid>';
+-- Step 2: Map categories to correct stations
+-- GRILL: Burgers, Sandwich, Burger, Main Course, Chicken by Kilo, Omlette
+UPDATE categories SET kitchen_station_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+WHERE LOWER(name) IN ('burgers', 'burger', 'sandwich', 'main course', 'chicken by kilo', 'omlette');
 
--- For now, default ALL categories to the first station (Grill) so items show up somewhere
--- The user can reassign them later from the dashboard
-UPDATE categories c
-SET kitchen_station_id = (SELECT id FROM kitchen_stations ORDER BY display_order LIMIT 1)
-WHERE c.kitchen_station_id IS NULL;
+-- FRYER: Fries, Rolls, Starters
+UPDATE categories SET kitchen_station_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+WHERE LOWER(name) IN ('fries', 'rolls', 'starters');
+
+-- SALAD: Wraps
+UPDATE categories SET kitchen_station_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
+WHERE LOWER(name) IN ('wraps');
+
+-- DRINKS: Hot Drinks, Milk Shakes, Mojitos, Desserts
+UPDATE categories SET kitchen_station_id = 'dddddddd-dddd-dddd-dddd-dddddddddddd'
+WHERE LOWER(name) IN ('hot drinks', 'milk shakes', 'mojitos', 'desserts');
+
+-- EXPO: Cigarettes, Noodles, Rice, Maggie, Pizza, Gravy (ready-to-serve / assembly)
+UPDATE categories SET kitchen_station_id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'
+WHERE LOWER(name) IN ('cigarettes', 'noodles', 'rice', 'maggie', 'pizza', 'gravy');
+
+-- Catch-all: Anything still unmapped goes to Grill
+UPDATE categories SET kitchen_station_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+WHERE kitchen_station_id IS NULL;
+
+-- Verify the mapping
+SELECT c.name AS category, ks.name AS station
+FROM categories c
+LEFT JOIN kitchen_stations ks ON ks.id = c.kitchen_station_id
+ORDER BY ks.name, c.name;

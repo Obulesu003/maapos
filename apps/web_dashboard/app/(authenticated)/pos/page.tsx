@@ -251,7 +251,16 @@ export default function POSPage() {
       setCart([...cart, {
         id: crypto.randomUUID(),
         productId: product.id,
-        productName: unitName && unitName !== 'Pack' && unitName !== 'Piece' ? `${product.name} - ${unitName}` : (unitName ? `${product.name} (${unitName})` : product.name),
+        productName: (() => {
+          const hasMultiUnits = product.pricePerPiece || (product.packVariations && product.packVariations.length > 0);
+          if (explicitUnitName && explicitUnitName !== 'Pack' && explicitUnitName !== 'Piece') {
+            return `${product.name} - ${explicitUnitName}`;
+          }
+          if (hasMultiUnits && unitName) {
+            return `${product.name} (${unitName})`;
+          }
+          return product.name;
+        })(),
         quantity,
         unitPrice,
         saleUnit: defaultUnit as 'pack' | 'piece',
