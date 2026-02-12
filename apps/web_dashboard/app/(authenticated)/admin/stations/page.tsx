@@ -9,11 +9,15 @@ import {
 import { Plus, Edit2, Trash2, Save, X, ChefHat, ArrowRight } from 'lucide-react';
 
 import { supabase } from '../../../lib/supabaseClient';
+import { useToastActions } from '../../../../lib/toast-context';
+import { useConfirm } from '../../../../lib/confirm-context';
 
 export default function StationsPage() {
   const [stations, setStations] = useState<KitchenStation[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const toast = useToastActions();
+  const { confirm } = useConfirm();
 
   // Form States
   const [isEditing, setIsEditing] = useState<string | null>(null); // Station ID or null
@@ -49,7 +53,7 @@ export default function StationsPage() {
       setCategories(cData);
     } catch (e) {
       console.error(e);
-      alert('Failed to load data');
+      toast.error('Failed to load data');
     } finally {
       setLoading(false);
     }
@@ -64,9 +68,10 @@ export default function StationsPage() {
       setIsCreating(false);
       setFormData({ name: '', emoji: '', targetTatMinutes: 10 });
       loadData();
+      toast.success('Station created successfully');
     } catch (e) {
       console.error(e);
-      alert('Failed to create station');
+      toast.error('Failed to create station');
     }
   }
 
@@ -77,20 +82,30 @@ export default function StationsPage() {
       setIsEditing(null);
       setFormData({ name: '', emoji: '', targetTatMinutes: 10 });
       loadData();
+      toast.success('Station updated successfully');
     } catch (e) {
       console.error(e);
-      alert('Failed to update station');
+      toast.error('Failed to update station');
     }
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Are you sure? This will unassign all items from this station.')) return;
+    const isConfirmed = await confirm({
+      title: 'Delete Station?',
+      message: 'Are you sure? This will unassign all items from this station.',
+      confirmText: 'Delete',
+      type: 'danger'
+    });
+    
+    if (!isConfirmed) return;
+
     try {
       await deleteStation(id);
       loadData();
+      toast.success('Station deleted successfully');
     } catch (e) {
       console.error(e);
-      alert('Failed to delete station');
+      toast.error('Failed to delete station');
     }
   }
 
@@ -108,9 +123,10 @@ export default function StationsPage() {
       // Optimistic update
       setCategories(prev => prev.map(c => c.id === categoryId ? { ...c, kitchenStationId: sid || undefined } : c));
       await updateCategoryStation(categoryId, sid);
+      toast.success('Route updated');
     } catch (e) {
       console.error(e);
-      alert('Failed to update routing');
+      toast.error('Failed to update routing');
       loadData(); // Revert
     }
   }
