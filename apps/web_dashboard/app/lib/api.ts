@@ -621,7 +621,25 @@ function mapKotStatusToKds(dbStatus: string | null): KdsOrderItem['status'] {
 }
 
 export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
-  // Try with tables join first, fallback without it
+  // Step 1: Load product → station mapping (via categories.kitchen_station_id → kitchen_stations.name)
+  let stationMap: Record<string, string> = {};
+  try {
+    const { data: products } = await supabase
+      .from('products')
+      .select('id, categories(kitchen_station_id, kitchen_stations(name))');
+    if (products) {
+      for (const p of products as any[]) {
+        const stationName = p.categories?.kitchen_stations?.name;
+        if (stationName) {
+          stationMap[p.id] = stationName;
+        }
+      }
+    }
+  } catch {
+    console.warn('[KDS] Could not load station map, station filtering disabled');
+  }
+
+  // Step 2: Fetch orders with items
   let data: any[] | null = null;
 
   const { data: d1, error: e1 } = await supabase
@@ -663,7 +681,7 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
 
   console.log('[KDS] Raw query returned', data?.length ?? 0, 'orders');
 
-  // Build KdsOrder list grouped by order
+  // Step 3: Build KdsOrder list with station resolution
   const orders: KdsOrder[] = [];
   for (const row of data || []) {
     const items: KdsOrderItem[] = [];
@@ -674,8 +692,9 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
       const kdsStatus = mapKotStatusToKds(item.kds_status);
       // Skip already-ready items for KDS display
       if (kdsStatus === 'ready') continue;
-      // Station filter (use kitchen_station if it exists)
-      const itemStation = item.kitchen_station ?? 'default';
+
+      // Resolve station: product_id → stationMap → station name
+      const itemStation = stationMap[item.product_id] || item.kitchen_station || 'default';
       if (station && itemStation !== station) continue;
 
       items.push({
