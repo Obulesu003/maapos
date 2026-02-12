@@ -36,9 +36,13 @@ function KDSInner({ selectedStation, onStationChange }: KDSInnerProps) {
 
   // Load stations from API
   useEffect(() => {
+    console.log('[KDS Page] Loading stations...');
     getStations()
-      .then((data) => setStations(data.filter((s) => s.isActive)))
-      .catch(() => {});
+      .then((data) => {
+        console.log('[KDS Page] Stations loaded:', data.length);
+        setStations(data.filter((s) => s.isActive));
+      })
+      .catch((err) => console.error('[KDS Page] Failed to load stations:', err));
   }, []);
 
   // Sort: rush first, then by createdAt

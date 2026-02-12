@@ -701,6 +701,8 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
 
   // Step 2: Fetch orders with items
   let data: any[] | null = null;
+  
+  console.log('[KDS API] Fetching active/ready orders...');
 
   const { data: d1, error: e1 } = await supabase
     .from('orders')
@@ -749,15 +751,31 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
 
     for (const item of orderItems as any[]) {
       if (!item?.id) continue;
+      // Map KDS status
       const kdsStatus = mapKotStatusToKds(item.kds_status);
-      // Skip already-ready items for KDS display
-      if (kdsStatus === 'ready') continue;
+      
+      // LOGGING: Check why items might be skipped
+      // console.log(`[KDS Check] Item: ${item.product_name}, Status: ${item.kds_status} -> ${kdsStatus}, Station: ${itemStation}`);
+
+      // Skip already-ready items for KDS display (uncomment if desired, but user might want to see them)
+      if (kdsStatus === 'ready') {
+         // console.log('Skipping ready item:', item.product_name);
+         continue;
+      }
 
       // Resolve station: Override -> Category -> Legacy
       const itemStation = productStationMap[item.product_id] || categoryStationMap[item.product_id] || item.kitchen_station || null;
+      
       // Skip non-kitchen items (no station assigned, e.g. Cigarettes)
-      if (!itemStation) continue;
-      if (station && itemStation !== station) continue;
+      if (!itemStation) {
+         console.warn(`[KDS Warning] Item skipped (No Station): ${item.product_name} (${item.product_id})`);
+         continue;
+      }
+      
+      if (station && itemStation !== station) {
+        // console.log(`[KDS] Item skipped (Wrong Station): ${item.product_name} (${itemStation} != ${station})`);
+        continue;
+      }
 
       items.push({
         id: item.id,

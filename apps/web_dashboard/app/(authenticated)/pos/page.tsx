@@ -437,10 +437,12 @@ export default function POSPage() {
           subtotal: subtotal,
           tax: tax,
           discount: discountAmount,
-          orderType: orderRequest.orderType, // Fix: Missing in ReceiptDialog
-          tableId: orderRequest.tableId // Fix: Missing in ReceiptDialog
+          nightSurge: nightSurge || 0, // Fix: Pass surge amount
+          orderType: orderRequest.orderType,
+          tableId: orderRequest.tableId
         };
-
+        
+        // Clear cart but keep ReceiptDialog open with this data
         setCart([]);
         setSelectedTable(null);
         setSelectedCustomer(null);
