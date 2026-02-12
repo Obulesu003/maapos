@@ -65,9 +65,9 @@ export default function SettingsPage() {
       // alert('Settings saved successfully!'); 
       // Using simple alert as toast import might be missing/different in this file's context
        alert('Settings saved successfully!');
-    } catch (e) {
-      console.error(e);
-      alert('Failed to save settings');
+    } catch (e: any) {
+      console.error('Save error:', e);
+      alert(`Failed to save settings: ${e.message || JSON.stringify(e)}`);
     } finally {
       setIsSaving(false);
     }

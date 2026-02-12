@@ -613,10 +613,17 @@ export async function createOrder(order: CreateOrderRequest) {
     await supabase.from('orders').update({ guest_phone: order.guestPhone }).eq('id', data);
   }
 
+  // Fetch the generated Serial Number (order_number)
+  const { data: orderRow } = await supabase
+    .from('orders')
+    .select('order_number')
+    .eq('id', data)
+    .single();
+
   return {
     success: true,
     orderId: data, // RPC returns UUID
-    orderNumber: 0, // Serial number not returned by RPC, might need fetch
+    orderNumber: orderRow?.order_number || 0,
     total: rpcParams.p_total
   };
 }
