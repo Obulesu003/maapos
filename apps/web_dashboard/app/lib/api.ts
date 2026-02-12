@@ -2795,37 +2795,7 @@ export async function deleteStation(id: string): Promise<void> {
   if (error) throw error;
 }
 
-export async function getProductStations(productId: string): Promise<string[]> {
-  const { data, error } = await supabase
-    .from('product_stations')
-    .select('station_id')
-    .eq('product_id', productId);
 
-  if (error) throw error;
-  return data.map((r: any) => r.station_id);
-}
-
-export async function updateProductStations(productId: string, stationIds: string[]): Promise<void> {
-  // Delete existing mappings
-  await supabase
-    .from('product_stations')
-    .delete()
-    .eq('product_id', productId);
-
-  // Insert new mappings
-  if (stationIds.length > 0) {
-    const inserts = stationIds.map(sid => ({
-      product_id: productId,
-      station_id: sid,
-    }));
-
-    const { error } = await supabase
-      .from('product_stations')
-      .insert(inserts);
-
-    if (error) throw error;
-  }
-}
 
 export async function getStationProducts(stationId: string): Promise<any[]> {
   const { data, error } = await supabase
