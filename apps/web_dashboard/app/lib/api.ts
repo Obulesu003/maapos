@@ -552,7 +552,8 @@ export async function createOrder(order: CreateOrderRequest) {
       total_price: i.unitPrice * i.quantity,
       sale_unit: i.saleUnit || 'piece',
       pieces_per_pack: i.piecesPerPack || null,
-      variant_id: i.variantId || null
+      variant_id: i.variantId || null,
+      notes: (i as any).notes || null
     }))
   };
 

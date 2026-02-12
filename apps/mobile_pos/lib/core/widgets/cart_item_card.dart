@@ -53,6 +53,16 @@ class CartItemCard extends StatelessWidget {
                     fontSize: 15,
                   ),
                 ),
+                if (item.notes != null && item.notes!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      '📝 ${item.notes}',
+                      style: const TextStyle(color: Colors.amber, fontSize: 12),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 Row(
                   children: [
                     Text(

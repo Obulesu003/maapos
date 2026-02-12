@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'customization_dialog.dart';
+import 'item_notes_dialog.dart';
 import 'split_bill_dialog.dart';
 import 'apply_discount_dialog.dart';
 import '../auth/manager_override_dialog.dart';
@@ -25,8 +26,9 @@ import '../../core/utils/price_calculator.dart';
 class CartItem {
   final Product product;
   int quantity;
+  String? notes;
   
-  CartItem(this.product, {this.quantity = 1});
+  CartItem(this.product, {this.quantity = 1, this.notes});
 
   double get unitPrice {
     if (product.enableNightSurge) {
@@ -354,9 +356,17 @@ class MenuGrid extends ConsumerWidget {
                 final prod = products[index];
                 return _ProductCard(
                   product: prod,
-                  onTap: () {
-                     final currentCart = ref.read(cartProvider);
-                     ref.read(cartProvider.notifier).state = [...currentCart, CartItem(prod)];
+                  onTap: () async {
+                     final result = await ItemNotesDialog.show(context, prod);
+                     if (result != null) {
+                       final qty = result['quantity'] as int? ?? 1;
+                       final notes = result['notes'] as String?;
+                       final currentCart = ref.read(cartProvider);
+                       ref.read(cartProvider.notifier).state = [
+                         ...currentCart,
+                         CartItem(prod, quantity: qty, notes: notes),
+                       ];
+                     }
                   },
                 );
               },

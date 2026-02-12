@@ -57,6 +57,7 @@ class OrderItem {
   final int quantity;
   final double price;
   final List<String>? modifiers;
+  final String? notes;
 
   OrderItem({
     required this.productId,
@@ -64,6 +65,7 @@ class OrderItem {
     required this.quantity,
     required this.price,
     this.modifiers,
+    this.notes,
   });
 
   Map<String, dynamic> toJson() => {
@@ -72,6 +74,7 @@ class OrderItem {
     'quantity': quantity,
     'price': price,
     'modifiers': modifiers,
+    'notes': notes,
   };
 }
 
