@@ -8,6 +8,8 @@ import {
 } from '../../../lib/api';
 import { Plus, Edit2, Trash2, Save, X, ChefHat, ArrowRight } from 'lucide-react';
 
+import { supabase } from '../../../../lib/supabaseClient';
+
 export default function StationsPage() {
   const [stations, setStations] = useState<KitchenStation[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -20,7 +22,24 @@ export default function StationsPage() {
 
   useEffect(() => {
     loadData();
+
+    // specific channel for stations and categories
+    const channel = supabase
+      .channel('kds-management-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'kitchen_stations' }, () => {
+        loadData();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => {
+        loadData();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
+
+
 
   async function loadData() {
     setLoading(true);
@@ -197,7 +216,7 @@ export default function StationsPage() {
                         <p className="text-xs text-slate-400">Target: {station.targetTatMinutes} mins</p>
                       </div>
                     </div>
-                    <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex gap-2">
                       <button onClick={() => startEdit(station)} className="text-slate-400 hover:text-indigo-400"><Edit2 size={16} /></button>
                       <button onClick={() => handleDelete(station.id)} className="text-slate-400 hover:text-red-400"><Trash2 size={16} /></button>
                     </div>
