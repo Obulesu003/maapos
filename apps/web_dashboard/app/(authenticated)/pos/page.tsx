@@ -436,7 +436,9 @@ export default function POSPage() {
           total: total,
           subtotal: subtotal,
           tax: tax,
-          discount: discountAmount
+          discount: discountAmount,
+          orderType: orderRequest.orderType, // Fix: Missing in ReceiptDialog
+          tableId: orderRequest.tableId // Fix: Missing in ReceiptDialog
         };
 
         setCart([]);

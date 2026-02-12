@@ -1502,16 +1502,7 @@ export async function createPurchaseOrder(data: any) {
 // ==========================================
 // Aggregators (Swiggy/Zomato)
 // ==========================================
-export interface AggregatorOrder {
-  id: string;
-  platform: 'swiggy' | 'zomato';
-  externalOrderId: string;
-  customerName: string;
-  items: { name: string; quantity: number; price: number }[];
-  total: number;
-  status: 'pending' | 'accepted' | 'preparing' | 'ready' | 'picked_up';
-  createdAt: string;
-}
+// Duplicate AggregatorOrder interface removed (use definition below)
 
 export async function getAggregatorOrders() {
   return [] as AggregatorOrder[];
@@ -1523,16 +1514,7 @@ export async function updateAggregatorOrderStatus(orderId: string, status: strin
 // Duplicate and dangling getAnalytics removed
 export async function getRolePermissions() { return {} as RolePermissions; }
 export interface OutletSettings {
-  // Enterprise Receipt Fields
-  fssaiNumber?: string;
-  showFssai?: boolean;
-  socialLinks?: Record<string, string>; // { instagram: '@...', facebook: '...' }
-  showSocialLinks?: boolean;
-  openingHours?: string;
-  phoneNumber?: string; // Display phone (can differ from account phone)
-  menuUrl?: string; // For QR Code
-  orderNumberPrefix?: string; // e.g., 'UFC-'
-  orderNumberStoreId?: string; // e.g., '0108'
+// Enterprise Receipt Fields removed (duplicate)
   id?: string;
   outletId: string;
   businessName: string;
@@ -1584,7 +1566,7 @@ export async function getOutletSettings(outletId: string): Promise<OutletSetting
     businessName: data.business_name || '',
     name: data.business_name || '', // Map business_name to name
     address: data.address || '',
-    phone: data.phone || '',
+    phone: data.phone || '', // Account phone
     email: data.email || '',
     gstNumber: data.gst_number || '',
     cin: data.cin || '',
@@ -1596,13 +1578,24 @@ export async function getOutletSettings(outletId: string): Promise<OutletSetting
     timezone: 'Asia/Kolkata',
     printerEnabled: true,
     kdsEnabled: true,
-    aggregatorEnabled: false
+    aggregatorEnabled: false,
+
+    // Enterprise Fields
+    fssaiNumber: data.fssai_number,
+    showFssai: data.show_fssai ?? true,
+    socialLinks: data.social_links || {},
+    showSocialLinks: data.show_social_links ?? true,
+    openingHours: data.opening_hours,
+    phoneNumber: data.phone_number, // Display phone
+    menuUrl: data.menu_url,
+    orderNumberPrefix: data.order_number_prefix || 'UFC-',
+    orderNumberStoreId: data.order_number_store_id || '0108'
   };
 }
 
 export async function updateOutletSettings(outletId: string, settings: Partial<OutletSettings>) {
   // Map camelCase to snake_case for DB
-  const dbData = {
+  const dbData: any = {
     outlet_id: outletId,
     business_name: settings.businessName,
     address: settings.address,
@@ -1610,8 +1603,21 @@ export async function updateOutletSettings(outletId: string, settings: Partial<O
     cin: settings.cin,
     tagline: settings.tagline,
     logo_url: settings.logoUrl,
-    // Add other fields if you created columns for them
+    
+    // Enterprise Fields
+    fssai_number: settings.fssaiNumber,
+    show_fssai: settings.showFssai,
+    social_links: settings.socialLinks,
+    show_social_links: settings.showSocialLinks,
+    opening_hours: settings.openingHours,
+    phone_number: settings.phoneNumber,
+    menu_url: settings.menuUrl,
+    order_number_prefix: settings.orderNumberPrefix,
+    order_number_store_id: settings.orderNumberStoreId
   };
+
+  // Remove undefined keys to avoid overriding with null if partial update
+  Object.keys(dbData).forEach(key => dbData[key] === undefined && delete dbData[key]);
 
   const { data, error } = await supabase
     .from('outlet_settings')
