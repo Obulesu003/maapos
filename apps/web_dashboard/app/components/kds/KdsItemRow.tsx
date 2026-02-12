@@ -56,7 +56,7 @@ export default function KdsItemRow({ item, isSelected, onCycleStatus }: KdsItemR
       </span>
       <div className="flex-1 min-w-0">
         <p
-          className={`font-medium truncate ${
+          className={`font-medium leading-tight ${
             item.status === 'ready'
               ? 'text-emerald-400 line-through'
               : item.status === 'preparing'
@@ -67,9 +67,9 @@ export default function KdsItemRow({ item, isSelected, onCycleStatus }: KdsItemR
           {item.productName}
         </p>
         {item.modifiers && item.modifiers.length > 0 && (
-          <p className="text-xs text-slate-500 truncate">{item.modifiers.join(', ')}</p>
+          <p className="text-xs text-slate-500 leading-tight mt-0.5">{item.modifiers.join(', ')}</p>
         )}
-        {item.notes && <p className="text-xs text-amber-400 mt-0.5 truncate">{item.notes}</p>}
+        {item.notes && <p className="text-xs text-amber-400 leading-tight mt-0.5">{item.notes}</p>}
       </div>
       <span
         className={`text-[10px] px-1.5 py-0.5 rounded font-semibold uppercase tracking-wider ${
