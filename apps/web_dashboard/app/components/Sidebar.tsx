@@ -18,7 +18,7 @@ const navItems: NavItem[] = [
   // POS & Operations
   { href: '/pos', label: 'POS', icon: '💳', permission: 'pos' },
   { href: '/tables', label: 'Tables', icon: '🪑', permission: 'admin' },
-  { href: '/kds', label: 'Kitchen Display', icon: '👨‍🍳', permission: 'admin' },
+  { href: '/kds-display', label: 'Kitchen Display', icon: '👨‍🍳', permission: 'admin' },
   { href: '/aggregator', label: 'Aggregator', icon: '📱', permission: 'admin' },
   // Analytics & Reports
   { href: '/analytics', label: 'Analytics', icon: '📊', permission: 'admin' },
@@ -92,8 +92,8 @@ export default function Sidebar() {
     return rolePermissions[userRole]?.includes(permission) ?? false;
   }
 
-  // ONLY HIDE FOR LOGIN PAGE AND POS (Allow staff to see restricted sidebar on other pages)
-  if (pathname === '/login' || pathname?.startsWith('/pos')) {
+  // ONLY HIDE FOR LOGIN PAGE, POS, AND KDS (full-screen experiences)
+  if (pathname === '/login' || pathname?.startsWith('/pos') || pathname?.startsWith('/kds')) {
     return null;
   }
 
