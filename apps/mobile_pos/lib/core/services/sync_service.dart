@@ -18,6 +18,7 @@ class SyncService {
       final connectivity = await Connectivity().checkConnectivity();
       if (connectivity != ConnectivityResult.none) {
         await syncPendingItems();
+        await _pullRemoteChanges(); // Add Pull Logic
       }
     });
     print('[SYNC] Periodic sync started');
@@ -41,7 +42,9 @@ class SyncService {
 
     try {
       final items = await db.getPendingSyncItems();
-      print('[SYNC] Syncing ${items.length} pending items...');
+      if (items.isNotEmpty) {
+        print('[SYNC] Syncing ${items.length} pending items...');
+      }
 
       for (final item in items) {
         try {
@@ -58,7 +61,9 @@ class SyncService {
       // Also sync any dirty orders
       await _syncDirtyOrders();
 
-      print('[SYNC] Completed: $synced synced, $failed failed');
+      if (synced > 0 || failed > 0) {
+        print('[SYNC] Completed: $synced synced, $failed failed');
+      }
       return SyncResult(synced: synced, failed: failed);
     } finally {
       _isSyncing = false;
@@ -80,27 +85,45 @@ class SyncService {
       case 'ingredient':
         await _syncIngredient(item.entityId, item.operation, payload);
         break;
+      case 'outlet_settings':
+        await _syncOutletSettings(item.entityId, item.operation, payload);
+        break;
       default:
         print('[SYNC] Unknown entity type: ${item.entityType}');
     }
   }
 
   Future<void> _syncOrder(String orderId, String operation, Map<String, dynamic> payload) async {
-    print('[SYNC] Syncing order $orderId ($operation)');
+    // print('[SYNC] Syncing order $orderId ($operation)');
     // Simulate API call
     await Future.delayed(const Duration(milliseconds: 100));
-    // In real app:
-    // await api.post('/orders', body: payload);
   }
 
   Future<void> _syncCustomer(String customerId, String operation, Map<String, dynamic> payload) async {
-    print('[SYNC] Syncing customer $customerId ($operation)');
+    // print('[SYNC] Syncing customer $customerId ($operation)');
     await Future.delayed(const Duration(milliseconds: 100));
   }
 
   Future<void> _syncIngredient(String ingredientId, String operation, Map<String, dynamic> payload) async {
-    print('[SYNC] Syncing ingredient $ingredientId ($operation)');
+    // print('[SYNC] Syncing ingredient $ingredientId ($operation)');
     await Future.delayed(const Duration(milliseconds: 100));
+  }
+
+  Future<void> _syncOutletSettings(String settingsId, String operation, Map<String, dynamic> payload) async {
+    print('[SYNC] Pushing outlet settings update...');
+    // In real app: supabase.from('outlet_settings').upsert(...)
+    await Future.delayed(const Duration(milliseconds: 200));
+  }
+
+  /// Pull remote changes (Settings, Menu, etc.)
+  Future<void> _pullRemoteChanges() async {
+    // print('[SYNC] Pulling remote changes...');
+    
+    // Simulate fetching latest settings from Supabase
+    // final remoteSettings = await supabase.from('outlet_settings').select().single();
+    // if (remoteSettings.updated_at > localSettings.updated_at) {
+    //   await db.saveOutletSettings(...);
+    // }
   }
 
   Future<void> _syncDirtyOrders() async {
@@ -110,7 +133,7 @@ class SyncService {
         // Simulate API call
         await Future.delayed(const Duration(milliseconds: 50));
         await db.markOrderSynced(order.orderId);
-        print('[SYNC] Order ${order.orderId} synced');
+        // print('[SYNC] Order ${order.orderId} synced');
       } catch (e) {
         print('[SYNC] Failed to sync order ${order.orderId}: $e');
       }

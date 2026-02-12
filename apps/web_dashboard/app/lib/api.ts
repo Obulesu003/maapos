@@ -582,7 +582,7 @@ export async function createOrder(order: CreateOrderRequest) {
     p_subtotal: order.subtotal || 0,
     p_tax: order.tax || 0,
     p_total: order.total || 0,
-    p_payment_method: 'cash',
+    p_payment_method: order.paymentMethod || 'cash',
     p_items: order.items.map(i => ({
       product_id: i.productId,
       product_name: i.productName,
@@ -593,7 +593,8 @@ export async function createOrder(order: CreateOrderRequest) {
       pieces_per_pack: i.piecesPerPack || null,
       variant_id: i.variantId || null,
       notes: (i as any).notes || null
-    }))
+    })),
+    p_payment_status: order.paymentStatus || 'completed' // Default to completed for backward compat if not sent
   };
 
   // Fallback: If UI didn't send totals (legacy call), calculate them
@@ -1653,7 +1654,7 @@ export interface Modifier { id: string; name: string; price: number; isRequired?
 export type TableStatus = 'free' | 'occupied' | 'reserved' | 'dirty';
 export interface Table { id: string; number: string; capacity: number; status: TableStatus; currentOrderId?: string; section?: string; posX?: number; posY?: number; }
 export interface OrderItem { productId: string; productName: string; quantity: number; unitPrice: number; saleUnit?: 'pack' | 'piece'; piecesPerPack?: number; variantId?: string; modifiers?: Modifier[]; notes?: string; status?: 'pending' | 'preparing' | 'ready' | 'served'; }
-export interface CreateOrderRequest { outletId: string; tableId?: string; customerId?: string; staffId: string; orderType: 'dine_in' | 'takeaway' | 'delivery' | 'aggregator'; items: OrderItem[]; notes?: string; discountAmount?: number; discountType?: 'percentage' | 'fixed'; subtotal?: number; tax?: number; total?: number; guestPhone?: string; }
+export interface CreateOrderRequest { outletId: string; tableId?: string; customerId?: string; staffId: string; orderType: 'dine_in' | 'takeaway' | 'delivery' | 'aggregator'; items: OrderItem[]; notes?: string; discountAmount?: number; discountType?: 'percentage' | 'fixed'; subtotal?: number; tax?: number; total?: number; guestPhone?: string; paymentMethod?: string; paymentStatus?: 'pending' | 'completed' | 'failed'; }
 export interface CreateOrderResponse { success: boolean; orderId: string; orderNumber: number; total: number; }
 export interface Order { id: string; orderNumber: number; tableId?: string; customerId?: string; orderType: string; status: string; items: OrderItem[]; subtotal: number; tax: number; discount: number; total: number; createdAt: string; }
 export type { KdsOrder, KdsOrderItem } from './kds-types';
@@ -2524,7 +2525,7 @@ export async function getAnalytics(
       .select('*, order_items(*)')
       .gte('created_at', startIso)
       .lte('created_at', endIso)
-      .eq('status', 'completed'),
+      .in('status', ['completed', 'active', 'ready']), // Include active/ready orders
 
     // Active Tables (Snapshot, not historical)
     supabase.from('tables').select('*').eq('status', 'occupied'),
@@ -2534,7 +2535,7 @@ export async function getAnalytics(
       .select('total_amount, id')
       .gte('created_at', prevStart.toISOString())
       .lte('created_at', prevEnd.toISOString())
-      .eq('status', 'completed'),
+      .in('status', ['completed', 'active', 'ready']), // Include active/ready orders
 
     // Staff Names (for mapping)
     supabase.from('staff').select('id, name')

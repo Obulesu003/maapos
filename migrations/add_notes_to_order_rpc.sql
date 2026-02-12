@@ -1,8 +1,3 @@
--- ============================================================================
--- Add 'notes' support to create_order_with_inventory RPC
--- Allows POS to send per-item customer notes (e.g., "No onions")
--- ============================================================================
-
 CREATE OR REPLACE FUNCTION create_order_with_inventory(
     p_outlet_id UUID,
     p_table_id UUID,
@@ -13,7 +8,8 @@ CREATE OR REPLACE FUNCTION create_order_with_inventory(
     p_total DECIMAL,
     p_payment_method TEXT,
     p_items JSONB,
-    p_customer_id UUID DEFAULT NULL
+    p_customer_id UUID DEFAULT NULL,
+    p_payment_status TEXT DEFAULT 'completed' -- Added parameter with default
 ) RETURNS UUID AS $$
 DECLARE
     v_order_id UUID;
@@ -31,10 +27,10 @@ DECLARE
 BEGIN
     -- Create Order (status = 'active' so KDS can track it)
     INSERT INTO orders (outlet_id, table_id, staff_id, customer_id, order_type, subtotal, tax_amount, total_amount, payment_method, payment_status, status)
-    VALUES (p_outlet_id, p_table_id, p_staff_id, p_customer_id, p_order_type, p_subtotal, p_tax, p_total, p_payment_method, 'completed', 'active')
+    VALUES (p_outlet_id, p_table_id, p_staff_id, p_customer_id, p_order_type, p_subtotal, p_tax, p_total, p_payment_method, p_payment_status, 'active')
     RETURNING id INTO v_order_id;
 
-    -- Process Each Sold Item (now includes notes TEXT)
+    -- Process Each Sold Item
     FOR v_item IN SELECT * FROM jsonb_to_recordset(p_items) AS x(
         product_id UUID, product_name TEXT, quantity DECIMAL,
         unit_price DECIMAL, total_price DECIMAL, sale_unit TEXT,
@@ -111,3 +107,4 @@ BEGIN
     RETURN v_order_id;
 END;
 $$ LANGUAGE plpgsql;
+

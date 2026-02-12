@@ -144,6 +144,9 @@ class BillingScreen extends ConsumerWidget {
   }
 }
 
+import '../../core/services/print_service.dart';
+import '../../core/models/settings.dart';
+
 class CartPanel extends ConsumerWidget {
   const CartPanel({super.key});
 
@@ -154,6 +157,10 @@ class CartPanel extends ConsumerWidget {
     final subtotal = cart.fold(0.0, (sum, item) => sum + item.total);
     final loyaltyDiscount = ref.watch(discountProvider);
     final total = subtotal - loyaltyDiscount;
+    final settings = ref.watch(settingsProvider);
+
+    // Generate a temporary Order ID for draft
+    final orderId = 'ORD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
 
     return Container(
       color: AppTheme.kSurface,
@@ -172,10 +179,21 @@ class CartPanel extends ConsumerWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Order #1024', style: GoogleFonts.outfit(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                    IconButton(
-                        icon: const Icon(Icons.more_vert, color: Colors.white70),
-                        onPressed: () {},
+                    Text('Order #$orderId', style: GoogleFonts.outfit(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                    Row(
+                      children: [
+                         IconButton(
+                          icon: const Icon(Icons.share, color: Colors.white70),
+                          tooltip: 'Share Receipt',
+                          onPressed: cart.isEmpty ? null : () {
+                            _printOrShare(context, ref, cart, subtotal, loyaltyDiscount, total, orderId, settings, share: true);
+                          },
+                        ),
+                        IconButton(
+                            icon: const Icon(Icons.more_vert, color: Colors.white70),
+                            onPressed: () {},
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -291,10 +309,12 @@ class CartPanel extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: MaaButton(
-                        text: 'KOT', 
+                        text: 'PRINT BILL', 
                         isSecondary: true, 
                         icon: Icons.print,
-                        onPressed: () {},
+                        onPressed: cart.isEmpty ? null : () {
+                           _printOrShare(context, ref, cart, subtotal, loyaltyDiscount, total, orderId, settings, share: false);
+                        },
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -313,6 +333,64 @@ class CartPanel extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _printOrShare(
+    BuildContext context, 
+    WidgetRef ref, 
+    List<CartItem> cart, 
+    double subtotal, 
+    double discount, 
+    double total,
+    String orderId,
+    AppSettings settings,
+    {required bool share}
+  ) async {
+    final customer = ref.read(customerProvider);
+    final printItems = cart.map((c) => PrintItem(
+      name: c.product.name,
+      quantity: c.quantity,
+      price: c.unitPrice,
+      modifiers: c.notes != null ? [c.notes!] : null,
+    )).toList();
+
+    try {
+      if (share) {
+        await PrintService.shareReceipt(
+          orderNumber: orderId,
+          tableName: 'Walk-in', // Default for POS
+          waiterName: 'Server', // Default
+          items: printItems,
+          subtotal: subtotal,
+          discount: discount,
+          tax: 0, // Calculate tax if needed
+          total: total,
+          customerName: customer?.name,
+          loyaltyPoints: 0, // Calc points if needed
+          settings: settings,
+          paymentMethod: 'Cash', // Default pending actual payment
+        );
+      } else {
+        await PrintService.printReceipt(
+          orderNumber: orderId,
+          tableName: 'Walk-in',
+          waiterName: 'Server',
+          items: printItems,
+          subtotal: subtotal,
+          discount: discount,
+          tax: 0,
+          total: total,
+          customerName: customer?.name,
+          loyaltyPoints: 0,
+          settings: settings,
+          paymentMethod: 'Cash',
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+      );
+    }
   }
 }
 

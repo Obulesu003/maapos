@@ -75,6 +75,15 @@ class SettingsScreen extends ConsumerWidget {
           ),
           
           const SizedBox(height: 24),
+          _SectionHeader('Receipt Branding'),
+          _SettingsTile(
+            icon: Icons.store,
+            title: 'Business Details',
+            subtitle: settings.businessName ?? 'Configure receipt header',
+            onTap: () => _showBrandingDialog(context, ref),
+          ),
+
+          const SizedBox(height: 24),
           _SectionHeader('Reports'),
           _SettingsTile(
             icon: Icons.email,
@@ -101,6 +110,79 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showBrandingDialog(BuildContext context, WidgetRef ref) {
+    final settings = ref.read(settingsProvider);
+    final nameCtrl = TextEditingController(text: settings.businessName);
+    final addressCtrl = TextEditingController(text: settings.address);
+    final gstCtrl = TextEditingController(text: settings.gstNumber);
+    final cinCtrl = TextEditingController(text: settings.cin);
+    final taglineCtrl = TextEditingController(text: settings.tagline);
+    final logoCtrl = TextEditingController(text: settings.logoPath);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: Text('Receipt Branding', style: GoogleFonts.outfit(color: Colors.white)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildTextField('Business Name', nameCtrl),
+              const SizedBox(height: 12),
+              _buildTextField('Address', addressCtrl, maxLines: 2),
+              const SizedBox(height: 12),
+              _buildTextField('GST Number', gstCtrl),
+              const SizedBox(height: 12),
+              _buildTextField('CIN', cinCtrl),
+              const SizedBox(height: 12),
+              _buildTextField('Tagline', taglineCtrl),
+              const SizedBox(height: 12),
+              _buildTextField('Logo URL', logoCtrl),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+            onPressed: () {
+              ref.read(settingsProvider.notifier).updateBranding(
+                businessName: nameCtrl.text,
+                address: addressCtrl.text,
+                gstNumber: gstCtrl.text,
+                cin: cinCtrl.text,
+                tagline: taglineCtrl.text,
+                logoPath: logoCtrl.text,
+              );
+              Navigator.pop(ctx);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTextField(String label, TextEditingController controller, {int maxLines = 1}) {
+    return TextField(
+      controller: controller,
+      maxLines: maxLines,
+      style: const TextStyle(color: Colors.white),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(color: Colors.white54),
+        enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.white10)),
+        focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.green)),
+        filled: true,
+        fillColor: Colors.black26,
       ),
     );
   }

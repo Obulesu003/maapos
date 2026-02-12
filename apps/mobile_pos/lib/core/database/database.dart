@@ -21,6 +21,7 @@ part 'database.g.dart';
   SyncQueue,
   AuditLogs,
   Shifts,
+  OutletSettings,
 ], daos: [
   CustomersDao,
 ])
@@ -236,7 +237,24 @@ class AppDatabase extends _$AppDatabase {
       details: Value(details),
     ));
   }
+
+  // ============================================
+  // OUTLET SETTINGS OPERATIONS
+  // ============================================
+
+  /// Get outlet settings (single row).
+  Future<OutletSettingsData?> getOutletSettings() async {
+    return await select(outletSettings).getSingleOrNull();
+  }
+
+  /// Save or update outlet settings.
+  Future<void> saveOutletSettings(OutletSettingsCompanion settings) async {
+    // Upsert logic for single row (usually ID=1 or matches outletId)
+    // We'll use a transaction to ensure only one row exists or just upsert by ID
+    await into(outletSettings).insertOnConflictUpdate(settings);
+  }
 }
+
 
 /// Open database connection.
 LazyDatabase _openConnection() {

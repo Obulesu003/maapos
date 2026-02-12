@@ -418,6 +418,9 @@ export default function POSPage() {
         // Note: The pure backend schema might not accept these yet, so we'll just log them or attach to notes if needed.
         // For V1 compatibility, we can append payment info to notes if schema prevents it, OR just assume backend ignores extra fields.
         notes: paymentMethod ? `[Payment: ${paymentMethod.toUpperCase()} - ${paymentId || 'N/A'}]` : undefined,
+        // If paymentMethod is provided (Pay button), mark as completed. Otherwise (Print button), mark as pending.
+        paymentStatus: paymentMethod ? 'completed' : 'pending',
+        paymentMethod: paymentMethod, // undefined if Print
       };
 
       console.log('[Order Submit] Creating order with customerId:', orderRequest.customerId);
@@ -428,7 +431,7 @@ export default function POSPage() {
         console.log('[Order Submit] SUCCESS - Clearing cart');
         const orderData = {
           ...response,
-          items: orderRequest.items,
+          items: orderRequest.items, // Ensure items are passed to ReceiptDialog
           orderNumber: (response as any).orderNumber || '...',
           total: total,
           subtotal: subtotal,

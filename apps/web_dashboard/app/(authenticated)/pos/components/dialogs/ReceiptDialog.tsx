@@ -48,7 +48,10 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
 
     return (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4">
-            <div className="bg-white rounded-lg shadow-2xl max-w-lg w-full overflow-hidden text-slate-900 flex flex-col max-h-[90vh]">
+            <div 
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-lg shadow-2xl max-w-lg w-full overflow-hidden text-slate-900 flex flex-col max-h-[90vh]"
+            >
 
                 {/* Receipt Preview (Scrollable) */}
                 <div className="flex-1 overflow-auto p-4 md:p-8 bg-white" ref={componentRef}>
@@ -117,8 +120,11 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                 {/* Actions */}
                 <div className="p-4 bg-slate-50 border-t flex gap-3">
                     <button
-                        onClick={onClose}
-                        className="flex-1 py-3 px-4 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-100"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onClose();
+                        }}
+                        className="flex-1 py-3 px-4 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-100 cursor-pointer"
                     >
                         Close
                     </button>
