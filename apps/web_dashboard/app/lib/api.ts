@@ -82,7 +82,7 @@ export async function verifyPin(pin: string, action: string) {
 export async function getProducts() {
   const { data, error } = await supabase
     .from('products')
-    .select('*, categories(name)')
+    .select('*, categories(name), product_stations(station_id)')
     .neq('is_archived', true) // Filter out archived products
     .order('sort_order', { ascending: true });
 
@@ -105,6 +105,7 @@ export async function getProducts() {
     nightSurcharge: parseFloat(p.night_surcharge_rs || '0'),
     packVariations: p.pack_variations || [],
     modifiers: [],
+    stationIds: p.product_stations?.map((ps: any) => ps.station_id) || [], // Mapped from join
   })) as Product[];
 
   // Deduplicate by name (keep first occurrence)
@@ -138,6 +139,14 @@ export async function createProduct(data: Partial<Product> | FormData) {
       pieces_per_pack: data.get('piecesPerPack') ? parseInt(data.get('piecesPerPack') as string) : 1,
       night_surcharge_rs: data.get('nightSurcharge') ? parseFloat(data.get('nightSurcharge') as string) : 0
     };
+    // Handle stationIds from FormData (expecting JSON string or comma-separated?)
+    // Converting FormData to array is tricky if it's not standard. Let's assume JSON string for array.
+    const sIds = data.get('stationIds');
+    if (sIds) {
+      try {
+        (productData as any).stationIds = JSON.parse(sIds as string);
+      } catch {}
+    }
   } else {
     const p = data as Partial<Product>;
     productData = {
@@ -152,6 +161,7 @@ export async function createProduct(data: Partial<Product> | FormData) {
       pieces_per_pack: p.piecesPerPack,
       night_surcharge_rs: p.nightSurcharge
     };
+    if (p.stationIds) (productData as any).stationIds = p.stationIds;
   }
   // Check for duplicates
   const { data: existing } = await supabase
@@ -172,6 +182,13 @@ export async function createProduct(data: Partial<Product> | FormData) {
 
   if (error) throw error;
 
+  if (error) throw error;
+
+  // Handle Station IDs
+  if ((productData as any).stationIds) {
+    await updateProductStations(newProd.id, (productData as any).stationIds);
+  }
+
   // Map back
   const mapped: Product = {
     id: newProd.id,
@@ -184,7 +201,8 @@ export async function createProduct(data: Partial<Product> | FormData) {
     imageUrl: newProd.image_url,
     pricePerPiece: newProd.price_per_piece,
     piecesPerPack: newProd.pieces_per_pack,
-    nightSurcharge: parseFloat(newProd.night_surcharge_rs || '0')
+    nightSurcharge: parseFloat(newProd.night_surcharge_rs || '0'),
+    stationIds: (productData as any).stationIds || []
   };
 
   return { success: true, product: mapped };
@@ -205,6 +223,7 @@ export async function updateProduct(id: string, data: Partial<Product> | FormDat
     if (data.pricePerPiece !== undefined) updates.price_per_piece = data.pricePerPiece;
     if (data.piecesPerPack !== undefined) updates.pieces_per_pack = data.piecesPerPack;
     if (data.nightSurcharge !== undefined) updates.night_surcharge_rs = data.nightSurcharge;
+    if (data.stationIds) updates.stationIds = data.stationIds;
   } else {
     // Handle FormData update
     if (data.has('name')) updates.name = data.get('name');
@@ -218,6 +237,10 @@ export async function updateProduct(id: string, data: Partial<Product> | FormDat
     if (data.has('pricePerPiece')) updates.price_per_piece = parseFloat(data.get('pricePerPiece') as string);
     if (data.has('piecesPerPack')) updates.pieces_per_pack = parseInt(data.get('piecesPerPack') as string);
     if (data.has('nightSurcharge')) updates.night_surcharge_rs = parseFloat(data.get('nightSurcharge') as string);
+    
+    if (data.has('stationIds')) {
+       try { updates.stationIds = JSON.parse(data.get('stationIds') as string); } catch {}
+    }
   }
 
   const { data: updated, error } = await supabase
@@ -228,6 +251,12 @@ export async function updateProduct(id: string, data: Partial<Product> | FormDat
     .single();
 
   if (error) throw error;
+
+  // Update Stations if provided
+  if (updates.stationIds) {
+    await updateProductStations(id, updates.stationIds);
+  }
+
   return { success: true, product: updated as any };
 }
 
@@ -406,7 +435,8 @@ export async function getCategories() {
     name: c.name,
     icon: c.icon,
     sortOrder: c.sort_order,
-    isActive: c.is_active
+    isActive: c.is_active,
+    kitchenStationId: c.kitchen_station_id // Added for KDS routing
   })) as Category[];
 }
 
@@ -425,6 +455,15 @@ export async function updateCategory(id: string, data: { name?: string; sortOrde
   const { data: res, error } = await supabase.from('categories').update(updates).eq('id', id).select().single();
   if (error) throw error;
   return { success: true, category: { id: res.id, name: res.name } };
+}
+
+export async function updateCategoryStation(id: string, stationId: string | null) {
+  const { error } = await supabase
+    .from('categories')
+    .update({ kitchen_station_id: stationId })
+    .eq('id', id);
+  if (error) throw error;
+  return { success: true };
 }
 
 export async function deleteCategory(id: string) {
@@ -621,22 +660,35 @@ function mapKotStatusToKds(dbStatus: string | null): KdsOrderItem['status'] {
 }
 
 export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
-  // Step 1: Load product → station mapping (via categories.kitchen_station_id → kitchen_stations.name)
-  let stationMap: Record<string, string> = {};
+  // Step 1: Resolve Routing Maps
+  // Priority: Product Override (product_stations) > Category Default (categories.kitchen_station_id) > Legacy Column
+  const categoryStationMap: Record<string, string> = {};
+  const productStationMap: Record<string, string> = {};
+
   try {
+    // 1a. Category Defaults
     const { data: products } = await supabase
       .from('products')
       .select('id, categories(kitchen_station_id, kitchen_stations(name))');
-    if (products) {
-      for (const p of products as any[]) {
-        const stationName = p.categories?.kitchen_stations?.name;
-        if (stationName) {
-          stationMap[p.id] = stationName;
-        }
+    
+    products?.forEach((p: any) => {
+      const sName = p.categories?.kitchen_stations?.name;
+      if (sName) categoryStationMap[p.id] = sName;
+    });
+
+    // 1b. Product Overrides
+    const { data: overrides } = await supabase
+      .from('product_stations')
+      .select('product_id, kitchen_stations(name)');
+    
+    overrides?.forEach((o: any) => {
+      if (o.kitchen_stations?.name) {
+        productStationMap[o.product_id] = o.kitchen_stations.name;
       }
-    }
-  } catch {
-    console.warn('[KDS] Could not load station map, station filtering disabled');
+    });
+
+  } catch (err) {
+    console.warn('[KDS] Routing map load failed:', err);
   }
 
   // Step 2: Fetch orders with items
@@ -693,8 +745,8 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
       // Skip already-ready items for KDS display
       if (kdsStatus === 'ready') continue;
 
-      // Resolve station: product_id → stationMap → station name
-      const itemStation = stationMap[item.product_id] || item.kitchen_station || null;
+      // Resolve station: Override -> Category -> Legacy
+      const itemStation = productStationMap[item.product_id] || categoryStationMap[item.product_id] || item.kitchen_station || null;
       // Skip non-kitchen items (no station assigned, e.g. Cigarettes)
       if (!itemStation) continue;
       if (station && itemStation !== station) continue;
@@ -741,6 +793,48 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
   }
 
   return { success: true, orderCompleted: data?.order_completed ?? false };
+}
+
+// ==========================================
+// Product Stations (Hybrid Routing)
+// ==========================================
+
+export async function getProductStations(productId: string) {
+  const { data, error } = await supabase
+    .from('product_stations')
+    .select('station_id')
+    .eq('product_id', productId);
+    
+  if (error) {
+    console.warn('[getProductStations] Failed to fetch:', error);
+    return [];
+  }
+  return data.map((d: any) => d.station_id) as string[];
+}
+
+export async function updateProductStations(productId: string, stationIds: string[]) {
+  // 1. Delete existing overrides for this product
+  const { error: deleteError } = await supabase
+    .from('product_stations')
+    .delete()
+    .eq('product_id', productId);
+    
+  if (deleteError) throw deleteError;
+
+  // 2. Insert new overrides
+  if (stationIds && stationIds.length > 0) {
+    const inserts = stationIds.map(sid => ({
+      product_id: productId,
+      station_id: sid
+    }));
+    
+    const { error: insertError } = await supabase
+      .from('product_stations')
+      .insert(inserts);
+      
+    if (insertError) throw insertError;
+  }
+  return { success: true };
 }
 
 
@@ -1551,9 +1645,10 @@ export interface Product {
   piecesPerPack?: number;
   nightSurcharge?: number;
   packVariations?: { name: string; price: number; piecesPerPack: number }[];
+  stationIds?: string[];
 }
 
-export interface Category { id: string; name: string; sortOrder?: number; isActive?: boolean; }
+export interface Category { id: string; name: string; sortOrder?: number; isActive?: boolean; kitchenStationId?: string; }
 export interface Modifier { id: string; name: string; price: number; isRequired?: boolean; type?: string; groupName?: string; stockItemId?: string; variantId?: string; }
 export type TableStatus = 'free' | 'occupied' | 'reserved' | 'dirty';
 export interface Table { id: string; number: string; capacity: number; status: TableStatus; currentOrderId?: string; section?: string; posX?: number; posY?: number; }
