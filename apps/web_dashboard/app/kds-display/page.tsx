@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { getStations, getKdsOrders, updateKdsOrderStatus, login, type KitchenStation } from '../../lib/api';
-import type { KdsOrder, KdsOrderItem } from '../../lib/kds-types';
+import { getStations, getKdsOrders, updateKdsOrderStatus, login, type KitchenStation } from '../lib/api';
+import type { KdsOrder, KdsOrderItem } from '../lib/kds-types';
 
 // ── Urgency helpers ──────────────────────────────────────────────
 function getUrgency(createdAt: string, targetTatMinutes: number): 'green' | 'yellow' | 'red' {
