@@ -5,7 +5,7 @@ import {
   getStations, createStation, updateStation, deleteStation, 
   getCategories, updateCategoryStation, 
   type KitchenStation, type Category 
-} from '../../../../lib/api';
+} from '../../../lib/api';
 import { Plus, Edit2, Trash2, Save, X, ChefHat, ArrowRight } from 'lucide-react';
 
 export default function StationsPage() {

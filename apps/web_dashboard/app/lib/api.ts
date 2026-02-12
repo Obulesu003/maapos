@@ -1648,7 +1648,7 @@ export interface Product {
   stationIds?: string[];
 }
 
-export interface Category { id: string; name: string; sortOrder?: number; isActive?: boolean; kitchenStationId?: string; }
+export interface Category { id: string; name: string; sortOrder?: number; isActive?: boolean; kitchenStationId?: string; icon?: string; }
 export interface Modifier { id: string; name: string; price: number; isRequired?: boolean; type?: string; groupName?: string; stockItemId?: string; variantId?: string; }
 export type TableStatus = 'free' | 'occupied' | 'reserved' | 'dirty';
 export interface Table { id: string; number: string; capacity: number; status: TableStatus; currentOrderId?: string; section?: string; posX?: number; posY?: number; }
