@@ -764,16 +764,17 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
       }
 
       // Resolve station: Override -> Category -> Legacy
-      const itemStation = productStationMap[item.product_id] || categoryStationMap[item.product_id] || item.kitchen_station || null;
+      let itemStation = productStationMap[item.product_id] || categoryStationMap[item.product_id] || item.kitchen_station || null;
       
-      // Skip non-kitchen items (no station assigned, e.g. Cigarettes)
+      // FIX: Don't skip items without station. Assign to 'unassigned' placeholder so they appear in 'All' view
       if (!itemStation) {
-         console.warn(`[KDS Warning] Item skipped (No Station): ${item.product_name} (${item.product_id})`);
-         continue;
+         console.warn(`[KDS Warning] Item has no station, assigning to UNASSIGNED: ${item.product_name} (${item.product_id})`);
+         itemStation = 'unassigned';
       }
       
-      if (station && itemStation !== station) {
-        // console.log(`[KDS] Item skipped (Wrong Station): ${item.product_name} (${itemStation} != ${station})`);
+      // Filter by station (if specific station selected)
+      // If selectedStation is 'all', station is undefined, so we show everything including 'unassigned'
+      if (station && station !== 'all' && itemStation !== station) {
         continue;
       }
 
