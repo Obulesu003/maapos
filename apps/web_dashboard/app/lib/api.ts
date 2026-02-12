@@ -1515,8 +1515,85 @@ export async function updateAggregatorOrderStatus(orderId: string, status: strin
 }
 // Duplicate and dangling getAnalytics removed
 export async function getRolePermissions() { return {} as RolePermissions; }
-export async function getOutletSettings(id: string) { return {} as OutletSettings; }
-export async function updateOutletSettings(st: any) { return {} as OutletSettings; }
+export interface OutletSettings {
+  id?: string;
+  outletId: string;
+  businessName: string;
+  name: string; // Deprecated: alias for businessName
+  address: string;
+  phone: string;
+  email: string;
+  gstNumber: string;
+  cin: string;
+  tagline: string;
+  logoUrl: string;
+  taxRate: number;
+  serviceChargeRate: number;
+  currency: string;
+  timezone: string;
+  printerEnabled: boolean;
+  kdsEnabled: boolean;
+  aggregatorEnabled: boolean;
+}
+
+export async function getOutletSettings(outletId: string): Promise<OutletSettings | null> {
+  const { data, error } = await supabase
+    .from('outlet_settings')
+    .select('*')
+    .eq('outlet_id', outletId)
+    .maybeSingle();
+
+  if (error) {
+    console.error('Error fetching settings:', error);
+    return null;
+  }
+
+  if (!data) return null;
+
+  return {
+    id: data.id,
+    outletId: data.outlet_id,
+    businessName: data.business_name || '',
+    name: data.business_name || '', // Map business_name to name
+    address: data.address || '',
+    phone: data.phone || '',
+    email: data.email || '',
+    gstNumber: data.gst_number || '',
+    cin: data.cin || '',
+    tagline: data.tagline || '',
+    logoUrl: data.logo_url || '',
+    taxRate: 5,
+    serviceChargeRate: 0,
+    currency: 'INR',
+    timezone: 'Asia/Kolkata',
+    printerEnabled: true,
+    kdsEnabled: true,
+    aggregatorEnabled: false
+  };
+}
+
+export async function updateOutletSettings(outletId: string, settings: Partial<OutletSettings>) {
+  // Map camelCase to snake_case for DB
+  const dbData = {
+    outlet_id: outletId,
+    business_name: settings.businessName,
+    address: settings.address,
+    gst_number: settings.gstNumber,
+    cin: settings.cin,
+    tagline: settings.tagline,
+    logo_url: settings.logoUrl,
+    // Add other fields if you created columns for them
+  };
+
+  const { data, error } = await supabase
+    .from('outlet_settings')
+    .upsert(dbData, { onConflict: 'outlet_id' })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
 
 
 // ==========================================
@@ -1822,7 +1899,7 @@ export interface CreateStockCategoryRequest { name: string; type?: string; icon?
 export interface AggregatorOrder { id: string; platform: 'swiggy' | 'zomato' | 'other'; externalOrderId: string; customerName: string; items: { name: string; quantity: number; price: number }[]; total: number; status: 'pending' | 'accepted' | 'preparing' | 'ready' | 'picked_up'; createdAt: string; }
 export interface AnalyticsData { totalRevenue: number; grossSales?: number; netSales?: number; totalTax?: number; totalDiscount?: number; totalOrders: number; averageOrderValue: number; topProducts: { name: string; quantity: number; revenue: number }[]; }
 export interface RolePermissions { [role: string]: string[]; }
-export interface OutletSettings { id: string; name: string; address: string; phone: string; email: string; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; printerEnabled: boolean; kdsEnabled: boolean; aggregatorEnabled: boolean; }
+
 
 // Utility to fix missing images, consolidate brands, and sync surge prices
 // Utility to fix missing images, consolidate brands, and sync surge prices

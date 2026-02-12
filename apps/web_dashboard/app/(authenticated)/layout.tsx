@@ -9,13 +9,13 @@ export default function AuthenticatedLayout({
     children: React.ReactNode;
 }) {
     return (
-        <div className="flex min-h-screen">
-            <Sidebar />
-            <main className="flex-1 transition-all duration-300">
-                <AuthCheck>
+        <AuthCheck>
+            <div className="flex min-h-screen">
+                <Sidebar />
+                <main className="flex-1 transition-all duration-300">
                     {children}
-                </AuthCheck>
-            </main>
-        </div>
+                </main>
+            </div>
+        </AuthCheck>
     );
 }

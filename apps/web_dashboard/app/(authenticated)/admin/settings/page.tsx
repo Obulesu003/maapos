@@ -3,20 +3,27 @@
 import { useState, useEffect } from 'react';
 import { getOutletSettings, updateOutletSettings, OutletSettings } from '../../../lib/api';
 
+
 export default function SettingsPage() {
   const [settings, setSettings] = useState<OutletSettings>({
-    id: '', // Added id as it is in the interface
-    name: 'Main Outlet',
-    address: '123 Restaurant Street, City',
-    phone: '9876543210',
+    id: '',
+    outletId: '',
+    businessName: 'Urban Feast',
+    name: 'Urban Feast', // Deprecated
+    address: '',
+    phone: '',
     email: '',
+    gstNumber: '',
+    cin: '',
+    tagline: '',
+    logoUrl: '',
     taxRate: 5,
+    serviceChargeRate: 0,
     currency: 'INR',
+    timezone: 'Asia/Kolkata',
     printerEnabled: true,
     kdsEnabled: true,
     aggregatorEnabled: false,
-    timezone: 'Asia/Kolkata', // Default
-    serviceChargeRate: 0 // Default
   });
 
   const [isSaving, setIsSaving] = useState(false);
@@ -29,7 +36,9 @@ export default function SettingsPage() {
   async function loadSettings() {
     const userStr = localStorage.getItem('maa_user');
     const user = userStr ? JSON.parse(userStr) : {};
-    const outletId = user.outletId || 'default-outlet-id';
+    const outletId = user.outletId;
+
+    if (!outletId) return;
 
     try {
       const data = await getOutletSettings(outletId);
@@ -43,11 +52,19 @@ export default function SettingsPage() {
     setIsSaving(true);
     const userStr = localStorage.getItem('maa_user');
     const user = userStr ? JSON.parse(userStr) : {};
-    const outletId = user.outletId || 'default-outlet-id';
+    const outletId = user.outletId;
+
+    if (!outletId) {
+        alert('No Outlet ID found');
+        setIsSaving(false);
+        return;
+    }
 
     try {
       await updateOutletSettings(outletId, settings);
-      alert('Settings saved successfully!');
+      // alert('Settings saved successfully!'); 
+      // Using simple alert as toast import might be missing/different in this file's context
+       alert('Settings saved successfully!');
     } catch (e) {
       console.error(e);
       alert('Failed to save settings');
@@ -57,7 +74,7 @@ export default function SettingsPage() {
   }
 
   const tabs = [
-    { id: 'general' as const, label: 'General', icon: '⚙️' },
+    { id: 'general' as const, label: 'General & Branding', icon: '⚙️' },
     { id: 'pos' as const, label: 'POS Settings', icon: '💳' },
     { id: 'integrations' as const, label: 'Integrations', icon: '🔌' },
   ];
@@ -91,35 +108,61 @@ export default function SettingsPage() {
       <div className="bg-slate-900 rounded-xl border border-slate-800 p-6">
         {activeTab === 'general' && (
           <div className="space-y-6">
-            <h2 className="text-lg font-bold text-white mb-4">General Settings</h2>
+            <h2 className="text-lg font-bold text-white mb-4">Branding & details</h2>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm text-slate-400 mb-1">Outlet Name</label>
+              <div className="md:col-span-2">
+                <label className="block text-sm text-slate-400 mb-1">Logo URL</label>
                 <input
                   type="text"
-                  value={settings.name}
-                  onChange={(e) => setSettings({ ...settings, name: e.target.value })}
+                  value={settings.logoUrl}
+                  onChange={(e) => setSettings({ ...settings, logoUrl: e.target.value })}
+                  placeholder="https://example.com/logo.png"
+                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+                />
+                {settings.logoUrl && (
+                    <div className="mt-2 w-16 h-16 relative rounded-full overflow-hidden border border-slate-700">
+                        <img src={settings.logoUrl} alt="Logo Preview" className="w-full h-full object-cover" />
+                    </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm text-slate-400 mb-1">Business Name</label>
+                <input
+                  type="text"
+                  value={settings.businessName}
+                  onChange={(e) => setSettings({ ...settings, businessName: e.target.value })}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
                 />
               </div>
 
               <div>
-                <label className="block text-sm text-slate-400 mb-1">Phone</label>
+                <label className="block text-sm text-slate-400 mb-1">Tagline</label>
                 <input
-                  type="tel"
-                  value={settings.phone}
-                  onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
+                  type="text"
+                  value={settings.tagline}
+                  onChange={(e) => setSettings({ ...settings, tagline: e.target.value })}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
                 />
               </div>
 
               <div>
-                <label className="block text-sm text-slate-400 mb-1">Email</label>
+                <label className="block text-sm text-slate-400 mb-1">GST Number</label>
                 <input
-                  type="email"
-                  value={settings.email}
-                  onChange={(e) => setSettings({ ...settings, email: e.target.value })}
+                  type="text"
+                  value={settings.gstNumber}
+                  onChange={(e) => setSettings({ ...settings, gstNumber: e.target.value })}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm text-slate-400 mb-1">FSSAI / CIN</label>
+                <input
+                  type="text"
+                  value={settings.cin}
+                  onChange={(e) => setSettings({ ...settings, cin: e.target.value })}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
                 />
               </div>
