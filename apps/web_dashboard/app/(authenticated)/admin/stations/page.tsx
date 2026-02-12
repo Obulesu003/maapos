@@ -8,7 +8,7 @@ import {
 } from '../../../lib/api';
 import { Plus, Edit2, Trash2, Save, X, ChefHat, ArrowRight } from 'lucide-react';
 
-import { supabase } from '../../../../lib/supabaseClient';
+import { supabase } from '../../../lib/supabaseClient';
 
 export default function StationsPage() {
   const [stations, setStations] = useState<KitchenStation[]>([]);
