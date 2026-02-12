@@ -104,6 +104,13 @@ export default function AdminDashboard() {
       desc: 'Outlet and system settings',
       color: 'from-slate-500 to-slate-600'
     },
+    {
+      href: '/admin/stations',
+      label: 'KDS Management',
+      icon: '🍳',
+      desc: 'Manage kitchen stations and routing',
+      color: 'from-orange-500 to-amber-600'
+    },
   ];
 
   const quickStats = [
