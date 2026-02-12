@@ -6,6 +6,17 @@ ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS cin TEXT;
 ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS tagline TEXT;
 ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS logo_url TEXT;
 
+-- New columns for Enterprise Receipt
+ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS fssai_number TEXT;
+ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS show_fssai BOOLEAN DEFAULT true;
+ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS social_links JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS show_social_links BOOLEAN DEFAULT true;
+ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS opening_hours TEXT;
+ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS phone_number TEXT;
+ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS menu_url TEXT;
+ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS order_number_prefix TEXT DEFAULT 'UFC-';
+ALTER TABLE public.outlet_settings ADD COLUMN IF NOT EXISTS order_number_store_id TEXT DEFAULT '0108';
+
 -- Enable RLS (idempotent)
 ALTER TABLE public.outlet_settings ENABLE ROW LEVEL SECURITY;
 
@@ -13,6 +24,9 @@ ALTER TABLE public.outlet_settings ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Staff can view outlet settings" ON public.outlet_settings;
 DROP POLICY IF EXISTS "Staff can update outlet settings" ON public.outlet_settings;
 DROP POLICY IF EXISTS "Staff can insert outlet settings" ON public.outlet_settings;
+DROP POLICY IF EXISTS "Public can view outlet settings" ON public.outlet_settings;
+DROP POLICY IF EXISTS "Public can update outlet settings" ON public.outlet_settings;
+DROP POLICY IF EXISTS "Public can insert outlet settings" ON public.outlet_settings;
 
 -- Recreate Policies
 CREATE POLICY "Public can view outlet settings" 

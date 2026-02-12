@@ -24,10 +24,20 @@ export default function SettingsPage() {
     printerEnabled: true,
     kdsEnabled: true,
     aggregatorEnabled: false,
+    // Enterprise Defaults
+    fssaiNumber: '',
+    showFssai: true,
+    socialLinks: { instagram: '', facebook: '' },
+    showSocialLinks: true,
+    openingHours: 'Mon-Sun: 11am - 11pm',
+    phoneNumber: '', 
+    menuUrl: '',
+    orderNumberPrefix: 'UFC-',
+    orderNumberStoreId: '0108',
   });
 
   const [isSaving, setIsSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'general' | 'pos' | 'integrations'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'receipt' | 'pos' | 'integrations'>('general');
 
   useEffect(() => {
     loadSettings();
@@ -75,6 +85,7 @@ export default function SettingsPage() {
 
   const tabs = [
     { id: 'general' as const, label: 'General & Branding', icon: '⚙️' },
+    { id: 'receipt' as const, label: 'Receipt & Branding', icon: '🧾' },
     { id: 'pos' as const, label: 'POS Settings', icon: '💳' },
     { id: 'integrations' as const, label: 'Integrations', icon: '🔌' },
   ];
@@ -176,6 +187,139 @@ export default function SettingsPage() {
                   rows={2}
                 />
               </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'receipt' && (
+          <div className="space-y-6">
+            <h2 className="text-lg font-bold text-white mb-4">Receipt Configuration</h2>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Regulatory */}
+              <div className="space-y-4 p-4 bg-slate-800/50 rounded-lg border border-slate-700">
+                <h3 className="text-white font-medium flex items-center gap-2">📜 Regulatory</h3>
+                <div>
+                    <label className="block text-sm text-slate-400 mb-1">FSSAI Number</label>
+                    <div className="flex gap-2">
+                        <input
+                            type="text"
+                            value={settings.fssaiNumber || ''}
+                            onChange={(e) => setSettings({ ...settings, fssaiNumber: e.target.value })}
+                            className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+                            placeholder="Enter FSSAI License No."
+                        />
+                        <button
+                            onClick={() => setSettings({ ...settings, showFssai: !settings.showFssai })}
+                            className={`px-3 py-2 rounded-lg border ${settings.showFssai ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400' : 'bg-slate-700 border-slate-600 text-slate-400'}`}
+                            title="Show on Receipt"
+                        >
+                            {settings.showFssai ? 'Visible' : 'Hidden'}
+                        </button>
+                    </div>
+                </div>
+              </div>
+
+               {/* Contact */}
+               <div className="space-y-4 p-4 bg-slate-800/50 rounded-lg border border-slate-700">
+                <h3 className="text-white font-medium flex items-center gap-2">📞 Contact Info</h3>
+                <div>
+                   <label className="block text-sm text-slate-400 mb-1">Phone Number (Footer)</label>
+                   <input
+                       type="text"
+                       value={settings.phoneNumber || ''}
+                       onChange={(e) => setSettings({ ...settings, phoneNumber: e.target.value })}
+                       className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+                       placeholder="+91 98765 43210"
+                   />
+                </div>
+                <div>
+                   <label className="block text-sm text-slate-400 mb-1">Opening Hours</label>
+                   <input
+                       type="text"
+                       value={settings.openingHours || ''}
+                       onChange={(e) => setSettings({ ...settings, openingHours: e.target.value })}
+                       className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+                       placeholder="Mon-Sun: 11am - 11pm"
+                   />
+                </div>
+              </div>
+
+              {/* QR Code & Social */}
+              <div className="space-y-4 p-4 bg-slate-800/50 rounded-lg border border-slate-700">
+                <h3 className="text-white font-medium flex items-center gap-2">🔗 QR Code & Social</h3>
+                <div>
+                   <label className="block text-sm text-slate-400 mb-1">Menu URL (for QR Code)</label>
+                   <input
+                       type="text"
+                       value={settings.menuUrl || ''}
+                       onChange={(e) => setSettings({ ...settings, menuUrl: e.target.value })}
+                       className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+                       placeholder="https://urbanfeast.com/menu"
+                   />
+                </div>
+                <div>
+                    <div className="flex justify-between mb-1">
+                        <label className="block text-sm text-slate-400">Social Handles</label>
+                        <button
+                            onClick={() => setSettings({ ...settings, showSocialLinks: !settings.showSocialLinks })}
+                            className={`text-xs px-2 py-0.5 rounded ${settings.showSocialLinks ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'}`}
+                        >
+                            {settings.showSocialLinks ? 'Shown' : 'Hidden'}
+                        </button>
+                    </div>
+                    <div className="space-y-2">
+                        <input
+                            type="text"
+                            value={settings.socialLinks?.instagram || ''}
+                            onChange={(e) => setSettings({ ...settings, socialLinks: { ...settings.socialLinks, instagram: e.target.value } })}
+                            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white text-sm"
+                            placeholder="Instagram @handle"
+                        />
+                        <input
+                            type="text"
+                            value={settings.socialLinks?.facebook || ''}
+                            onChange={(e) => setSettings({ ...settings, socialLinks: { ...settings.socialLinks, facebook: e.target.value } })}
+                            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white text-sm"
+                            placeholder="Facebook Page"
+                        />
+                    </div>
+                </div>
+              </div>
+
+              {/* Order Number Config */}
+              <div className="space-y-4 p-4 bg-slate-800/50 rounded-lg border border-slate-700">
+                <h3 className="text-white font-medium flex items-center gap-2">🔢 Order Number Format</h3>
+                <div className="grid grid-cols-2 gap-4">
+                    <div>
+                        <label className="block text-sm text-slate-400 mb-1">Prefix</label>
+                        <input
+                            type="text"
+                            value={settings.orderNumberPrefix || ''}
+                            onChange={(e) => setSettings({ ...settings, orderNumberPrefix: e.target.value })}
+                            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+                            placeholder="UFC-"
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-sm text-slate-400 mb-1">Store ID</label>
+                        <input
+                            type="text"
+                            value={settings.orderNumberStoreId || ''}
+                            onChange={(e) => setSettings({ ...settings, orderNumberStoreId: e.target.value })}
+                            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+                            placeholder="0108"
+                        />
+                    </div>
+                </div>
+                <div className="p-3 bg-slate-900 rounded border border-slate-800 text-center">
+                    <p className="text-xs text-slate-500 mb-1">PREVIEW</p>
+                    <p className="font-mono text-emerald-400 font-bold">
+                        {settings.orderNumberPrefix}022686{settings.orderNumberStoreId}
+                    </p>
+                </div>
+              </div>
+
             </div>
           </div>
         )}

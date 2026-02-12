@@ -1523,6 +1523,16 @@ export async function updateAggregatorOrderStatus(orderId: string, status: strin
 // Duplicate and dangling getAnalytics removed
 export async function getRolePermissions() { return {} as RolePermissions; }
 export interface OutletSettings {
+  // Enterprise Receipt Fields
+  fssaiNumber?: string;
+  showFssai?: boolean;
+  socialLinks?: Record<string, string>; // { instagram: '@...', facebook: '...' }
+  showSocialLinks?: boolean;
+  openingHours?: string;
+  phoneNumber?: string; // Display phone (can differ from account phone)
+  menuUrl?: string; // For QR Code
+  orderNumberPrefix?: string; // e.g., 'UFC-'
+  orderNumberStoreId?: string; // e.g., '0108'
   id?: string;
   outletId: string;
   businessName: string;
@@ -1541,6 +1551,17 @@ export interface OutletSettings {
   printerEnabled: boolean;
   kdsEnabled: boolean;
   aggregatorEnabled: boolean;
+
+  // Enterprise Receipt Fields
+  fssaiNumber?: string;
+  showFssai?: boolean;
+  socialLinks?: Record<string, string>; // { instagram: '@...', facebook: '...' }
+  showSocialLinks?: boolean;
+  openingHours?: string;
+  phoneNumber?: string; // Display phone (can differ from account phone)
+  menuUrl?: string; // For QR Code
+  orderNumberPrefix?: string; // e.g., 'UFC-'
+  orderNumberStoreId?: string; // e.g., '0108'
 }
 
 export async function getOutletSettings(outletId: string): Promise<OutletSettings | null> {
