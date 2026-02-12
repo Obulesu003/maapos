@@ -694,7 +694,9 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
       if (kdsStatus === 'ready') continue;
 
       // Resolve station: product_id → stationMap → station name
-      const itemStation = stationMap[item.product_id] || item.kitchen_station || 'default';
+      const itemStation = stationMap[item.product_id] || item.kitchen_station || null;
+      // Skip non-kitchen items (no station assigned, e.g. Cigarettes)
+      if (!itemStation) continue;
       if (station && itemStation !== station) continue;
 
       items.push({
@@ -1431,7 +1433,7 @@ export async function updateOutletSettings(st: any) { return {} as OutletSetting
 export interface User {
   id: string;
   name: string;
-  role: 'waiter' | 'captain' | 'manager' | 'admin';
+  role: 'waiter' | 'captain' | 'manager' | 'admin' | 'kds';
   phone: string;
   outletId: string;
 }

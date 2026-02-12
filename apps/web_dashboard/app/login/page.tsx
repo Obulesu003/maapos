@@ -28,7 +28,9 @@ export default function LoginPage() {
         router.refresh();
 
         // Redirect based on role
-        if (res.user.role === 'waiter' || res.user.role === 'captain') {
+        if (res.user.role === 'kds') {
+          router.push('/kds-display');
+        } else if (res.user.role === 'waiter' || res.user.role === 'captain') {
           router.push('/pos');
         } else {
           router.push('/');
