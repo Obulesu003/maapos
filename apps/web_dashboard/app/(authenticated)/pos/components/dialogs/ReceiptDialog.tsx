@@ -43,7 +43,7 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                 padding: 0; 
                 margin: 0;
                 width: 78mm; /* Standard 80mm thermal paper width */
-                font-size: 12px; /* Slightly larger for clarity */
+                font-size: 11px;
                 color: #000;
                 line-height: 1.3;
               }
@@ -53,6 +53,9 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                 text-align: center;
               }
               
+              /* Universal Box Sizing */
+              * { box-sizing: border-box; }
+              
               /* Utilities */
               .text-center { text-align: center; }
               .text-right { text-align: right; }
@@ -61,32 +64,29 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
               .uppercase { text-transform: uppercase; }
               .block { display: block; }
               
-              /* Borders - Solid Lines */
-              .border-bottom { border-bottom: 1px solid #000; }
-              .border-top { border-top: 1px solid #000; }
-              .border-y { border-top: 1px solid #000; border-bottom: 1px solid #000; }
+              /* Boxed Sections */
+              .section-box { border: 1px solid #000; padding: 4px; margin-bottom: 4px; text-align: left; }
+              .section-box.center { text-align: center; }
               
               /* Header */
-              .logo { max-width: 60px; max-height: 60px; margin: 0 auto 5px; object-fit: contain; filter: grayscale(100%); }
-              .title { font-size: 16px; font-weight: bold; margin-bottom: 2px; }
-              .subtitle { font-size: 12px; margin-bottom: 4px; white-space: pre-wrap; line-height: 1.2; }
+              .logo { max-width: 50px; max-height: 50px; margin: 0 auto 4px; object-fit: contain; filter: grayscale(100%); }
+              .title { font-size: 14px; font-weight: bold; margin-bottom: 2px; }
+              .subtitle { font-size: 11px; margin-bottom: 2px; white-space: pre-wrap; }
               
-              /* Info Grid - Fixed Columns */
-              .info-grid { display: grid; grid-template-columns: 1fr auto; gap: 8px; font-size: 12px; margin-bottom: 4px; text-align: left; }
-              .info-right { text-align: right; }
+              /* Grid Layouts */
+              .grid-row { display: flex; justify-content: space-between; }
               
-              /* Tables */
-              table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 8px; }
-              th { text-align: left; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 4px 0; font-size: 12px; text-transform: uppercase; font-weight: bold; }
-              td { padding: 4px 0; vertical-align: top; font-size: 12px; }
+              /* Tables with Full Borders */
+              table { width: 100%; border-collapse: collapse; margin-bottom: 4px; border: 1px solid #000; }
+              th { text-align: left; border: 1px solid #000; padding: 4px 2px; font-size: 10px; text-transform: uppercase; background: #f0f0f0; -webkit-print-color-adjust: exact; }
+              td { border: 1px solid #000; padding: 4px 2px; vertical-align: top; font-size: 11px; }
               
               /* Financials */
-              .financials { width: 100%; text-align: right; font-size: 12px; margin-top: 4px; }
-              .fin-row { display: flex; justify-content: space-between; margin-bottom: 2px; }
-              .total-row { display: flex; justify-content: space-between; font-weight: bold; font-size: 16px; margin-top: 8px; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 6px 0; }
+              .financial-row { display: flex; justify-content: space-between; padding: 2px 0; }
+              .total-box { border: 1px solid #000; padding: 4px; margin-top: 4px; font-weight: bold; font-size: 14px; }
               
               /* Footer */
-              .footer { margin-top: 12px; border-top: 1px solid #000; padding-top: 8px; }
+              .footer { margin-top: 8px; font-size: 10px; padding-top: 4px; border-top: 1px solid #000; }
 
               @media print {
                 @page { margin: 0; size: 80mm auto; }
@@ -140,34 +140,35 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                 <div className="flex-1 overflow-auto bg-slate-100 p-4 flex justify-center">
                     <div className="bg-white shadow-sm p-4 w-[78mm] text-xs leading-tight min-h-[100mm] font-mono text-center" ref={componentRef}>
                         
-                        {/* Header */}
-                        {settings?.logoUrl && (
-                            <img src={settings.logoUrl} alt="Logo" className="logo" />
-                        )}
-                        <div className="title uppercase">{settings?.businessName || 'Urban Feast'}</div>
-                        <div className="subtitle">{settings?.address}</div>
-                        
-                        <div className="subtitle border-bottom pb-2 mb-2">
-                            {settings?.gstNumber && <div>GSTIN: {settings.gstNumber}</div>}
-                            {settings?.fssaiNumber && <div>FSSAI: {settings.fssaiNumber}</div>}
+                        {/* Header Box */}
+                        <div className="section-box center">
+                            {settings?.logoUrl && (
+                                <img src={settings.logoUrl} alt="Logo" className="logo" />
+                            )}
+                            <div className="title uppercase">{settings?.businessName || 'Urban Feast'}</div>
+                            <div className="subtitle">{settings?.address}</div>
+                            {settings?.gstNumber && <div className="subtitle">GSTIN: {settings.gstNumber}</div>}
+                            {settings?.fssaiNumber && <div className="subtitle">FSSAI: {settings.fssaiNumber}</div>}
+                            <div className="font-bold border-top border-black mt-2 pt-1">TAX INVOICE</div>
                         </div>
 
-                        <div className="font-bold text-lg my-2 border-bottom pb-2">TAX INVOICE</div>
-
-                        {/* Order Meta - Grid Layout */}
-                        <div className="info-grid py-2">
-                            <div>
-                                <div className="font-bold">Date: {orderDate}</div>
-                                <div>Time: {orderTime}</div>
+                        {/* Order Meta Box */}
+                        <div className="section-box">
+                            <div className="grid-row">
+                                <span>Date: {orderDate}</span>
+                                <span>Time: {orderTime}</span>
                             </div>
-                            <div className="info-right">
-                                <div className="font-bold">Ord #: {orderNumber}</div>
-                                <div className="uppercase font-bold">{order.orderType} {order.tableId ? `- T${order.tableId}` : ''}</div>
+                            <div className="grid-row border-top border-black mt-1 pt-1">
+                                <span>Ord #: {orderNumber}</span>
+                            </div>
+                            <div className="grid-row border-top border-black mt-1 pt-1 font-bold">
+                                <span className="uppercase">{order.orderType}</span>
+                                {order.tableId && <span>Table: {order.tableId}</span>}
                             </div>
                         </div>
 
-                        {/* Items Table - Solid Borders */}
-                        <table className="w-full text-[12px] mb-2">
+                        {/* Items Table - Full Grid */}
+                        <table className="w-full text-[11px]">
                             <thead>
                                 <tr>
                                     <th className="w-[45%] text-left">ITEM</th>
@@ -179,7 +180,7 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                             <tbody>
                                 {order.items.map((item: any, i: number) => (
                                     <tr key={i}>
-                                        <td className="text-left align-top pt-2">
+                                        <td className="text-left align-top">
                                             <div className="font-bold">{item.productName}</div>
                                             {item.modifiers?.length > 0 && (
                                                 <div className="text-[10px] text-gray-600">
@@ -187,46 +188,46 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                                                 </div>
                                             )}
                                         </td>
-                                        <td className="text-center align-top pt-2">{item.quantity}</td>
-                                        <td className="text-right align-top pt-2">{item.unitPrice.toFixed(2)}</td>
-                                        <td className="text-right align-top pt-2">{(item.unitPrice * item.quantity).toFixed(2)}</td>
+                                        <td className="text-center align-top">{item.quantity}</td>
+                                        <td className="text-right align-top">{item.unitPrice.toFixed(2)}</td>
+                                        <td className="text-right align-top">{(item.unitPrice * item.quantity).toFixed(2)}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
                         
-                        {/* Financials */}
-                        <div className="financials border-top pt-2 mt-2">
-                            <div className="fin-row">
+                        {/* Financials Box */}
+                        <div className="section-box text-right">
+                            <div className="financial-row">
                                 <span>Subtotal:</span>
                                 <span>{base.toFixed(2)}</span>
                             </div>
-                            <div className="fin-row">
+                            <div className="financial-row">
                                 <span>SGST ({(taxRate/2)}%):</span>
                                 <span>{(tax/2).toFixed(2)}</span>
                             </div>
-                            <div className="fin-row">
+                            <div className="financial-row">
                                 <span>CGST ({(taxRate/2)}%):</span>
                                 <span>{(tax/2).toFixed(2)}</span>
                             </div>
-                            
                             {surgeAmount > 0 && (
-                                <div className="fin-row font-bold">
+                                <div className="financial-row font-bold">
                                     <span>Surge Charge:</span>
                                     <span>{surgeAmount.toFixed(2)}</span>
                                 </div>
                             )}
-
-                            <div className="total-row">
-                                <span>TOTAL</span>
-                                <span>{order.total.toFixed(2)}</span>
-                            </div>
                         </div>
-                        <div className="text-[10px] text-right italic mt-1">(Inclusive of All Taxes)</div>
 
-                        {/* Note/Token */}
+                        {/* Total Box */}
+                        <div className="total-box flex justify-between">
+                            <span>TOTAL</span>
+                            <span>{order.total.toFixed(2)}</span>
+                        </div>
+                        <div className="text-[10px] text-right italic mt-1 mb-2">(Inclusive of All Taxes)</div>
+
+                        {/* Token Box */}
                         {order.tokenNo && (
-                            <div className="mt-4 mb-2 border border-black p-2 inline-block">
+                            <div className="section-box center">
                                 <div className="text-[10px] uppercase">Your Token No</div>
                                 <div className="text-2xl font-bold">{order.tokenNo}</div>
                             </div>
@@ -234,19 +235,17 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
 
                         {/* Footer */}
                         <div className="footer flex flex-col items-center">
-                            {settings?.menuUrl && (
-                                <div className="mb-2">
-                                    <div className="p-1 bg-white inline-block border border-black">
-                                        <QRCode value={settings.menuUrl} size={64} style={{ height: "auto", maxWidth: "100%", width: "100%" }} viewBox={`0 0 256 256`} />
-                                    </div>
-                                    <div className="text-[10px] font-bold mt-1">SCAN FOR MENU</div>
+                           {settings?.menuUrl && (
+                                <div className="mb-2 p-1 border border-black inline-block">
+                                    <QRCode value={settings.menuUrl} size={64} style={{ height: "auto", maxWidth: "100%", width: "100%" }} viewBox={`0 0 256 256`} />
+                                    <div className="text-[9px] font-bold mt-1 text-center">SCAN MENU</div>
                                 </div>
                             )}
 
-                            <div className="text-[11px] space-y-1 font-bold">
+                            <div className="text-[11px] font-bold text-center">
                                 {settings?.phoneNumber && <div>Ph: {settings.phoneNumber}</div>}
                                 {settings?.openingHours && <div>Open: {settings.openingHours}</div>}
-                                <div className="mt-2 text-sm border-top border-bottom py-1 inline-block">*** THANK YOU VISIT AGAIN ***</div>
+                                <div className="mt-2 border-top border-black pt-1 block w-full">*** THANK YOU VISIT AGAIN ***</div>
                                 <div className="text-[9px] text-gray-500 font-normal mt-1">Powered by MAA POS</div>
                             </div>
                         </div>
