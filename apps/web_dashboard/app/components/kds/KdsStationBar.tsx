@@ -35,19 +35,6 @@ export default function KdsStationBar({ stations, selected, onSelect }: KdsStati
           {station.name}
         </button>
       ))}
-      
-      {/* Unassigned Station */}
-      <button
-        onClick={() => onSelect('unassigned')}
-        className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium whitespace-nowrap transition-all ${
-          selected === 'unassigned'
-            ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/25'
-            : 'bg-slate-800/60 text-slate-400 hover:bg-slate-700 hover:text-white backdrop-blur-sm'
-        }`}
-      >
-        <span>⚠️</span>
-        Others
-      </button>
     </div>
   );
 }
