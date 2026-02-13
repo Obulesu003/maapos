@@ -338,8 +338,11 @@ export default function POSPage() {
         const isCigarette = catName.includes('cigarette') || catName.includes('cigar');
 
         // Fixed flat surcharge (e.g., ₹2/piece for cigarettes during night)
+        // If item is a pack, multiply surcharge by piecesInPack.
         if ((item as any).nightSurcharge) {
-          itemSurge += ((item as any).nightSurcharge * item.quantity);
+          const pieces = (item as any).piecesPerPack || 1; 
+          const surgePerUnit = (item as any).nightSurcharge * pieces;
+          itemSurge += (surgePerUnit * item.quantity);
         }
 
         // Global 20% surge only for non-cigarette items
