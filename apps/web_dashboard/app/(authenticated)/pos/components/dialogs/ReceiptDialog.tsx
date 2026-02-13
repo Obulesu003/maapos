@@ -81,10 +81,12 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
               th { text-align: left; border: 1px solid #000; padding: 4px 2px; font-size: 10px; text-transform: uppercase; background: #f0f0f0; -webkit-print-color-adjust: exact; }
               td { border: 1px solid #000; padding: 4px 2px; vertical-align: top; font-size: 11px; }
               
-              /* Financials */
-              .financial-row { display: flex; justify-content: space-between; padding: 2px 0; }
-              .total-box { border: 1px solid #000; padding: 4px; margin-top: 4px; font-weight: bold; font-size: 14px; }
-              
+              /* Financials Table - Specific Styling */
+              .financial-table td { padding: 2px 4px; }
+              .financial-label { text-align: right; width: 60%; font-weight: normal; }
+              .financial-value { text-align: right; width: 40%; font-weight: normal; }
+              .total-row td { font-weight: bold; font-size: 14px; padding: 6px 4px; border-top: 2px solid #000; }
+
               /* Footer */
               .footer { margin-top: 8px; font-size: 10px; padding-top: 4px; border-top: 1px solid #000; }
 
@@ -196,33 +198,34 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                             </tbody>
                         </table>
                         
-                        {/* Financials Box */}
-                        <div className="section-box text-right">
-                            <div className="financial-row">
-                                <span>Subtotal:</span>
-                                <span>{base.toFixed(2)}</span>
-                            </div>
-                            <div className="financial-row">
-                                <span>SGST ({(taxRate/2)}%):</span>
-                                <span>{(tax/2).toFixed(2)}</span>
-                            </div>
-                            <div className="financial-row">
-                                <span>CGST ({(taxRate/2)}%):</span>
-                                <span>{(tax/2).toFixed(2)}</span>
-                            </div>
-                            {surgeAmount > 0 && (
-                                <div className="financial-row font-bold">
-                                    <span>Surge Charge:</span>
-                                    <span>{surgeAmount.toFixed(2)}</span>
-                                </div>
-                            )}
-                        </div>
+                        {/* Financials Table - Fully Bordered */}
+                        <table className="w-full text-[11px] financial-table">
+                            <tbody>
+                                <tr>
+                                    <td className="financial-label">Subtotal</td>
+                                    <td className="financial-value">{base.toFixed(2)}</td>
+                                </tr>
+                                <tr>
+                                    <td className="financial-label">SGST ({(taxRate/2)}%)</td>
+                                    <td className="financial-value">{(tax/2).toFixed(2)}</td>
+                                </tr>
+                                <tr>
+                                    <td className="financial-label">CGST ({(taxRate/2)}%)</td>
+                                    <td className="financial-value">{(tax/2).toFixed(2)}</td>
+                                </tr>
+                                {surgeAmount > 0 && (
+                                    <tr>
+                                        <td className="financial-label font-bold">Surge Charge</td>
+                                        <td className="financial-value font-bold">{surgeAmount.toFixed(2)}</td>
+                                    </tr>
+                                )}
+                                <tr className="total-row">
+                                    <td className="financial-label">TOTAL</td>
+                                    <td className="financial-value">{order.total.toFixed(2)}</td>
+                                </tr>
+                            </tbody>
+                        </table>
 
-                        {/* Total Box */}
-                        <div className="total-box flex justify-between">
-                            <span>TOTAL</span>
-                            <span>{order.total.toFixed(2)}</span>
-                        </div>
                         <div className="text-[10px] text-right italic mt-1 mb-2">(Inclusive of All Taxes)</div>
 
                         {/* Token Box */}
