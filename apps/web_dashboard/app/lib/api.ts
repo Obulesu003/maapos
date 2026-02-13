@@ -2880,26 +2880,7 @@ export interface KitchenStation {
   updatedAt?: string;
 }
 
-export async function getStations(): Promise<KitchenStation[]> {
-  const { data, error } = await supabase
-    .from('kitchen_stations')
-    .select('*')
-    .order('display_order', { ascending: true });
 
-  if (error) throw error;
-
-  return data.map((s: any) => ({
-    id: s.id,
-    outletId: s.outlet_id,
-    name: s.name,
-    emoji: s.emoji || '',
-    displayOrder: s.display_order ?? 0,
-    isActive: s.is_active ?? true,
-    targetTatMinutes: s.target_tat_minutes ?? 10,
-    createdAt: s.created_at,
-    updatedAt: s.updated_at,
-  }));
-}
 
 export async function createStation(data: { name: string; emoji: string; targetTatMinutes: number; outletId?: string }): Promise<KitchenStation> {
   // Get max display_order to append at end
@@ -3102,31 +3083,7 @@ export async function createGuestOrder(order: CreateGuestOrderRequest, profile: 
   return orderData;
 }
 
-export async function updateProductStations(productId: string, stationIds: string[]) {
-  // 1. Delete existing for this product
-  const { error: deleteError } = await supabase
-    .from('product_stations')
-    .delete()
-    .eq('product_id', productId);
-  
-  if (deleteError) throw deleteError;
 
-  // 2. Insert new
-  if (stationIds.length > 0) {
-    const toInsert = stationIds.map(sid => ({
-      product_id: productId,
-      station_id: sid
-    }));
-    
-    const { error: insertError } = await supabase
-      .from('product_stations')
-      .insert(toInsert);
-      
-    if (insertError) throw insertError;
-  }
-  
-  return true;
-}
 
 export async function getKdsStats(days: number = 7) {
   const startDate = new Date();
