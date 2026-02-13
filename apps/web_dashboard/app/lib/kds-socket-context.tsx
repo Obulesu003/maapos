@@ -20,6 +20,7 @@ interface KdsSocketContextType {
   isConnected: boolean;
   state: KdsState;
   dispatch: KdsDispatch;
+  now: number; // Shared timestamp
 }
 
 const KdsSocketContext = createContext<KdsSocketContextType | null>(null);
@@ -40,8 +41,17 @@ interface KdsSocketProviderProps {
 export function KdsSocketProvider({ children, station }: KdsSocketProviderProps) {
   const [isConnected, setIsConnected] = useState(false);
   const [state, dispatch] = useKdsReducer();
+  const [now, setNow] = useState(Date.now()); // Shared timer
   const pollRef = useRef<NodeJS.Timeout | null>(null);
   const realtimeWorking = useRef(false);
+
+  // 1. Shared Timer: Tick every second (1000ms)
+  useEffect(() => {
+    const timerId = setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
+    return () => clearInterval(timerId);
+  }, []);
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -63,17 +73,40 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'order_items' },
-        () => {
+        (payload) => {
           realtimeWorking.current = true;
-          fetchOrders();
+          
+          // Optimization: Handle Item Status Updates locally
+          if (payload.eventType === 'UPDATE' && payload.new && payload.new.order_id && payload.new.id) {
+             // Dispatch local update immediately
+             dispatch({ 
+                type: 'UPDATE_ITEM_STATUS', 
+                payload: { 
+                    orderId: payload.new.order_id, 
+                    itemId: payload.new.id, 
+                    status: payload.new.status as any 
+                } 
+             });
+          } else {
+             // For INSERT/DELETE or complex updates, refetch
+             fetchOrders();
+          }
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'orders' },
-        () => {
+        (payload) => {
           realtimeWorking.current = true;
-          fetchOrders();
+          
+          if (payload.eventType === 'UPDATE' && payload.new && payload.new.status === 'served') {
+               // Handle cleanup of served orders
+               dispatch({ type: 'REMOVE_ORDER', payload: { orderId: payload.new.id } });
+          } else if (payload.eventType === 'DELETE' && payload.old && payload.old.id) {
+               dispatch({ type: 'REMOVE_ORDER', payload: { orderId: payload.old.id } });
+          } else {
+               fetchOrders();
+          }
         }
       )
       .subscribe((status) => {
@@ -83,7 +116,7 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [fetchOrders]);
+  }, [fetchOrders, dispatch]);
 
   // ALWAYS poll — faster when Realtime isn't confirmed, slower as safety net
   useEffect(() => {
@@ -101,7 +134,7 @@ export function KdsSocketProvider({ children, station }: KdsSocketProviderProps)
   }, [fetchOrders, isConnected]);
 
   return (
-    <KdsSocketContext.Provider value={{ isConnected, state, dispatch }}>
+    <KdsSocketContext.Provider value={{ isConnected, state, dispatch, now }}>
       {children}
     </KdsSocketContext.Provider>
   );

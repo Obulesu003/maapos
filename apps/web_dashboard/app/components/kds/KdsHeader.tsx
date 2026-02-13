@@ -7,6 +7,10 @@ interface KdsHeaderProps {
   onToggleFullscreen: () => void;
   onToggleRecall: () => void;
   isRecallOpen: boolean;
+  onToggleSound: () => void;
+  isSoundEnabled: boolean;
+  onToggleAllDay: () => void;
+  isAllDayOpen: boolean;
 }
 
 export default function KdsHeader({
@@ -16,6 +20,10 @@ export default function KdsHeader({
   onToggleFullscreen,
   onToggleRecall,
   isRecallOpen,
+  onToggleSound,
+  isSoundEnabled,
+  onToggleAllDay,
+  isAllDayOpen,
 }: KdsHeaderProps) {
   return (
     <div className="flex items-center justify-between mb-4">
@@ -60,6 +68,37 @@ export default function KdsHeader({
         >
           Fullscreen
         </button>
+        <button
+          onClick={onToggleSound}
+          className={`px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+            isSoundEnabled
+              ? 'bg-indigo-600 text-white'
+              : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700 backdrop-blur-sm'
+          }`}
+          title="Toggle Sound"
+        >
+          {isSoundEnabled ? '🔊' : '🔇'}
+        </button>
+
+        <div className="w-px h-6 bg-slate-700 mx-2"></div>
+
+        <button
+           onClick={onToggleAllDay}
+           className={`px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+             isAllDayOpen ? 'bg-indigo-600 text-white' : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700'
+           }`}
+           title="All Day Counts"
+        >
+           📊 All Day
+        </button>
+
+        <a
+           href="/kds-analytics"
+           className="px-3 py-2 bg-slate-800/60 rounded-lg text-sm text-slate-300 hover:bg-slate-700 backdrop-blur-sm transition-all flex items-center gap-2"
+           title="Analytics Dashboard"
+        >
+           <span>📈</span>
+        </a>
       </div>
     </div>
   );

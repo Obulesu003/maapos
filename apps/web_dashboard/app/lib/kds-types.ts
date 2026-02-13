@@ -5,7 +5,7 @@ export interface KdsOrderItem {
   modifiers?: string[];
   notes?: string;
   station: string;
-  status: 'pending' | 'preparing' | 'ready';
+  status: 'pending' | 'preparing' | 'ready' | 'bumped';
 }
 
 export interface KdsOrder {
@@ -15,6 +15,7 @@ export interface KdsOrder {
   items: KdsOrderItem[];
   createdAt: string;
   priority: 'normal' | 'rush';
+  status: 'active' | 'ready' | 'completed' | 'served' | 'cancelled'; // Added for tracking
 }
 
 export const KDS_EVENTS = {

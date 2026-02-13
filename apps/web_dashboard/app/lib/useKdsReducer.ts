@@ -7,9 +7,11 @@ import type { KdsOrder, KdsOrderItem } from './kds-types';
 type KdsAction =
   | { type: 'SET_ORDERS'; payload: KdsOrder[] }
   | { type: 'ADD_ORDER'; payload: KdsOrder }
-  | { type: 'UPDATE_ITEM'; payload: { orderId: string; itemId: string; status: KdsOrderItem['status'] } }
+  | { type: 'UPDATE_ORDER'; payload: KdsOrder }
+  | { type: 'UPDATE_ITEM_STATUS'; payload: { orderId: string; itemId: string; status: KdsOrderItem['status'] } }
   | { type: 'REMOVE_ORDER'; payload: { orderId: string } }
   | { type: 'RECALL_ORDER'; payload: { orderId: string } }
+  | { type: 'SET_RECALLED_ORDERS'; payload: KdsOrder[] }
   | { type: 'SET_LOADING'; payload: boolean };
 
 export interface KdsState {
@@ -37,7 +39,15 @@ function kdsReducer(state: KdsState, action: KdsAction): KdsState {
       return { ...state, orders: [...state.orders, action.payload] };
     }
 
-    case 'UPDATE_ITEM': {
+    case 'UPDATE_ORDER': {
+      const updated = action.payload;
+      return {
+        ...state,
+        orders: state.orders.map(o => (o.id === updated.id ? updated : o)),
+      };
+    }
+
+    case 'UPDATE_ITEM_STATUS': {
       const { orderId, itemId, status } = action.payload;
       return {
         ...state,
@@ -73,6 +83,9 @@ function kdsReducer(state: KdsState, action: KdsAction): KdsState {
         recalledOrders: state.recalledOrders.filter(o => o.id !== action.payload.orderId),
       };
     }
+
+    case 'SET_RECALLED_ORDERS':
+      return { ...state, recalledOrders: action.payload };
 
     case 'SET_LOADING':
       return { ...state, isLoading: action.payload };

@@ -14,6 +14,7 @@ interface KdsTabletLayoutProps {
   onBumpItem: (orderId: string, itemId: string) => void;
   onBumpOrder: (orderId: string) => void;
   onRefresh: () => void;
+  onPrint?: (orderId: string) => void;
 }
 
 function getUrgency(createdAt: string, targetTatMinutes: number): 'green' | 'yellow' | 'red' {
@@ -42,11 +43,13 @@ function TabletOrderCard({
   targetTatMinutes,
   onBumpItem,
   onBumpOrder,
+  onPrint,
 }: {
   order: KdsOrder;
   targetTatMinutes: number;
   onBumpItem: (orderId: string, itemId: string) => void;
   onBumpOrder: (orderId: string) => void;
+  onPrint?: (orderId: string) => void;
 }) {
   const [elapsed, setElapsed] = useState('');
   const [urgency, setUrgency] = useState<'green' | 'yellow' | 'red'>('green');
@@ -94,9 +97,19 @@ function TabletOrderCard({
             </span>
           )}
         </div>
-        <span className={`text-lg font-mono font-bold ${URGENCY_TIMER[urgency]}`}>
-          {elapsed}
-        </span>
+        <div className="flex items-center gap-4">
+             {onPrint && (
+                <button 
+                    onClick={(e) => { e.stopPropagation(); onPrint(order.id); }}
+                    className="p-2 rounded bg-white/10 hover:bg-white/20 text-white/80 transition-colors"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                </button>
+            )}
+            <span className={`text-lg font-mono font-bold ${URGENCY_TIMER[urgency]}`}>
+            {elapsed}
+            </span>
+        </div>
       </div>
 
       {/* Items - larger touch targets */}
@@ -184,6 +197,7 @@ export default function KdsTabletLayout({
   onBumpItem,
   onBumpOrder,
   onRefresh,
+  onPrint,
 }: KdsTabletLayoutProps) {
   const [isPulling, setIsPulling] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
@@ -286,6 +300,7 @@ export default function KdsTabletLayout({
               targetTatMinutes={targetTatMinutes}
               onBumpItem={onBumpItem}
               onBumpOrder={onBumpOrder}
+              onPrint={onPrint}
             />
           ))}
         </div>

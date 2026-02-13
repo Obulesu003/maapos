@@ -3,7 +3,7 @@
 import { useState, useCallback } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 
-export type KdsDisplayMode = 'standard' | 'tablet' | 'tv';
+export type KdsDisplayMode = 'standard' | 'tablet' | 'tv' | 'expo';
 
 export interface KdsModeParams {
   mode: KdsDisplayMode;
@@ -18,7 +18,10 @@ export function useKdsModeParams(): KdsModeParams {
 
   const modeParam = searchParams.get('mode') || 'standard';
   const mode: KdsDisplayMode =
-    modeParam === 'tv' ? 'tv' : modeParam === 'tablet' ? 'tablet' : 'standard';
+    modeParam === 'tv' ? 'tv' 
+    : modeParam === 'tablet' ? 'tablet' 
+    : modeParam === 'expo' ? 'expo'
+    : 'standard';
 
   const station = searchParams.get('station') || 'all';
   const columns = Math.min(4, Math.max(2, parseInt(searchParams.get('columns') || '3', 10)));
@@ -171,8 +174,34 @@ export default function KdsModeSelector({ currentMode }: KdsModeSelectorProps) {
                 <polyline points="17 2 12 7 7 2" />
               </svg>
               <div>
-                <p className="font-medium">TV Display</p>
                 <p className="text-xs text-slate-500">Fullscreen, auto-scroll, read-only</p>
+              </div>
+            </button>
+
+            <button
+              onClick={() => switchMode('expo')}
+              className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-all ${
+                currentMode === 'expo'
+                  ? 'bg-indigo-600/20 text-indigo-400'
+                  : 'text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+              </svg>
+              <div>
+                <p className="font-medium">Expo Mode</p>
+                <p className="text-xs text-slate-500">Pass management & traffic control</p>
               </div>
             </button>
           </div>

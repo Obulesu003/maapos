@@ -88,3 +88,19 @@ select option {
 .animate-pulse-gentle {
   animation: pulse-gentle 2s ease-in-out infinite;
 }
+
+@media print {
+  @page { margin: 0; }
+  body * {
+    visibility: hidden;
+  }
+  .print-only, .print-only * {
+    visibility: visible;
+  }
+  .print-only {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 80mm; /* Standard thermal width */
+  }
+}

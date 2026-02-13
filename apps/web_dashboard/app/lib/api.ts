@@ -598,35 +598,24 @@ export async function createOrder(order: CreateOrderRequest) {
   };
 
   // Fallback: If UI didn't send totals (legacy call), calculate them
-  if (rpcParams.p_total === 0) {
-    const rawSubtotal = rpcParams.p_items.reduce((sum, i) => sum + i.total_price, 0);
-    rpcParams.p_subtotal = rawSubtotal;
-    rpcParams.p_total = rawSubtotal;
+  if (!rpcParams.p_total) {
+    const subtotal = rpcParams.p_items.reduce((sum, item) => sum + item.total_price, 0);
+    rpcParams.p_subtotal = subtotal;
+    rpcParams.p_total = subtotal + rpcParams.p_tax;
   }
 
-  const { data, error } = await supabase.rpc('create_order_with_inventory', rpcParams);
+  const { data, error } = await supabase.rpc('create_order_v2', rpcParams);
 
-  if (error) throw error;
-
-  // Post-process: Link Guest if provided (RPC doesn't handle this yet)
-  if (order.guestPhone) {
-    await supabase.from('orders').update({ guest_phone: order.guestPhone }).eq('id', data);
+  if (error) {
+    console.error('[API] createOrder failed:', error);
+    throw error;
   }
-
-  // Fetch the generated Serial Number (order_number)
-  const { data: orderRow } = await supabase
-    .from('orders')
-    .select('order_number')
-    .eq('id', data)
-    .single();
-
-  return {
-    success: true,
-    orderId: data, // RPC returns UUID
-    orderNumber: orderRow?.order_number || 0,
-    total: rpcParams.p_total
-  };
+  return data;
 }
+
+
+
+
 
 export async function getOrders(filters?: { status?: string; date?: string }) {
   let q = supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false });
@@ -660,8 +649,10 @@ function mapKotStatusToKds(dbStatus: string | null): KdsOrderItem['status'] {
     case 'in-progress':
       return 'preparing';
     case 'ready':
-    case 'bumped':
       return 'ready';
+    case 'bumped':
+    case 'served':
+      return 'served';
     default:
       return 'pending';
   }
@@ -805,7 +796,7 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
 
 export async function updateKdsOrderStatus(orderId: string, itemId: string, status: string) {
   // Map KDS status to DB value
-  const kdsStatus = status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'pending';
+  const kdsStatus = status; // Pass through 'served', 'preparing', 'ready', 'pending'
 
   const { data, error } = await supabase.rpc('bump_kds_item', {
     p_order_id: orderId,
@@ -820,6 +811,69 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
 
   return { success: true, orderCompleted: data?.order_completed ?? false };
 }
+
+export async function getKdsHistory(limit = 50): Promise<KdsOrder[]> {
+  // Fetch orders that have items with status 'bumped'
+  const { data: orders, error } = await supabase
+    .from('orders')
+    .select(`
+      id,
+      order_number,
+      table_number,
+      created_at,
+      priority,
+      order_items!inner (
+        id,
+        quantity,
+        notes,
+        modifiers,
+        product:products(name),
+        kitchen_station,
+        kds_status,
+        station_id
+      )
+    `)
+    .eq('order_items.kds_status', 'bumped')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    console.error('[KDS] Failed to fetch history:', error);
+    return [];
+  }
+
+  // Transform to KdsOrder
+  return orders.map((o: any) => ({
+    id: o.id,
+    orderNumber: o.order_number,
+    tableNumber: o.table_number,
+    createdAt: o.created_at,
+    priority: o.priority || 'normal',
+    items: o.order_items.map((i: any) => ({
+      id: i.id,
+      productName: i.product?.name || 'Unknown',
+      quantity: i.quantity,
+      modifiers: i.modifiers || [],
+      notes: i.notes,
+      station: i.kitchen_station || 'Grill', // Fallback
+      status: i.kds_status,
+      stationId: i.station_id,
+    })),
+  }));
+}
+
+export async function recallOrder(orderId: string) {
+  // Use RPC for security (allows revoking UPDATE permission on table)
+  const { error } = await supabase.rpc('recall_kds_order', {
+    p_order_id: orderId
+  });
+
+  if (error) {
+    console.error('[KDS] Recall RPC failed:', error);
+    throw error;
+  }
+}
+
 
 // ==========================================
 // Product Stations (Hybrid Routing)
@@ -2916,6 +2970,33 @@ export async function updateStation(id: string, data: Partial<{ name: string; em
   };
 }
 
+export async function getStations(outletId?: string): Promise<KitchenStation[]> {
+  let query = supabase
+    .from('kitchen_stations')
+    .select('*')
+    .eq('is_active', true)
+    .order('display_order', { ascending: true });
+
+  if (outletId) {
+    query = query.eq('outlet_id', outletId);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+
+  return data.map((s: any) => ({
+    id: s.id,
+    outletId: s.outlet_id,
+    name: s.name,
+    emoji: s.emoji || '',
+    displayOrder: s.display_order ?? 0,
+    isActive: s.is_active ?? true,
+    targetTatMinutes: s.target_tat_minutes ?? 10,
+    createdAt: s.created_at,
+    updatedAt: s.updated_at,
+  }));
+}
+
 export async function deleteStation(id: string): Promise<void> {
   // 1. Unassign all categories first
   const { error: updateError } = await supabase
@@ -3019,4 +3100,68 @@ export async function createGuestOrder(order: CreateGuestOrderRequest, profile: 
   if (itemsError) throw itemsError;
 
   return orderData;
+}
+
+export async function updateProductStations(productId: string, stationIds: string[]) {
+  // 1. Delete existing for this product
+  const { error: deleteError } = await supabase
+    .from('product_stations')
+    .delete()
+    .eq('product_id', productId);
+  
+  if (deleteError) throw deleteError;
+
+  // 2. Insert new
+  if (stationIds.length > 0) {
+    const toInsert = stationIds.map(sid => ({
+      product_id: productId,
+      station_id: sid
+    }));
+    
+    const { error: insertError } = await supabase
+      .from('product_stations')
+      .insert(toInsert);
+      
+    if (insertError) throw insertError;
+  }
+  
+  return true;
+}
+
+export async function getKdsStats(days: number = 7) {
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - days);
+
+  // Fetch orders that are completed/bumped
+  // Note: 'bumped' status might be on items or orders.
+  // Assuming we check orders table status or items.
+  // For MVP let's check order_items with status 'bumped' or 'ready'
+  
+  const { data, error } = await supabase
+    .from('order_items')
+    .select('created_at, updated_at, status, product_name, products(categories(name))')
+    .in('status', ['bumped', 'ready'])
+    .gte('created_at', startDate.toISOString());
+
+  if (error) throw error;
+
+  // Calculate stats client side for now
+  let totalItems = data.length;
+  let totalMinutes = 0;
+  
+  data.forEach((item: any) => {
+      const start = new Date(item.created_at).getTime();
+      const end = new Date(item.updated_at).getTime();
+      const mins = (end - start) / 60000;
+      if (mins > 0 && mins < 180) { // Filter outliers
+          totalMinutes += mins;
+      }
+  });
+
+  return {
+    period: `${days} Days`,
+    totalItems,
+    avgTat: totalItems > 0 ? Math.round(totalMinutes / totalItems) : 0,
+    items: data // Return raw for charts if needed
+  };
 }

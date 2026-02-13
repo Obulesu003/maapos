@@ -22,6 +22,7 @@ const navItems: NavItem[] = [
   { href: '/aggregator', label: 'Aggregator', icon: '📱', permission: 'admin' },
   // Analytics & Reports
   { href: '/analytics', label: 'Analytics', icon: '📊', permission: 'admin' },
+  { href: '/kds-analytics', label: 'Kitchen Intelligence', icon: '🍳', permission: 'admin' },
   { href: '/analytics/variance', label: 'Variance', icon: '📉', permission: 'admin' },
   // Management
   { href: '/menu', label: 'Menu', icon: '🍽️', permission: 'admin' },
