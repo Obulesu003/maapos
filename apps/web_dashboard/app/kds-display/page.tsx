@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef, Suspense } from 'react';
 import { getStations, updateKdsOrderStatus, getKdsHistory, recallOrder, type KitchenStation } from '../lib/api';
 import { useKdsSocket, KdsSocketProvider } from '../lib/kds-socket-context'; 
 
@@ -436,7 +436,9 @@ function KdsPageContent() {
 export default function KdsDisplayPage() {
   return (
     <KdsSocketProvider station="all">
-       <KdsPageContent />
+       <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">Loading KDS...</div>}>
+          <KdsPageContent />
+       </Suspense>
     </KdsSocketProvider>
   );
 }
