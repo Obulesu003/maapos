@@ -693,105 +693,87 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
   // Step 2: Fetch orders with items
   let data: any[] | null = null;
   
-  console.log('[KDS API] Fetching active/ready orders...');
+export async function getKdsOrders(
+  station?: string,
+  overrides?: { product_id: string; kitchen_stations: { name: string } }[]
+): Promise<KdsOrder[]> {
+  try {
+    // 1. Fetch Active Orders via Secure RPC
+    const { data: rawOrders, error } = await supabase.rpc('get_active_shop_orders', {
+      p_outlet_id: null // Passing null to get all for now, or fetch from context if needed
+    });
 
-  const { data: d1, error: e1 } = await supabase
-    .from('orders')
-    .select(`
-      id,
-      order_number,
-      table_id,
-      notes,
-      status,
-      created_at,
-      tables (name),
-      order_items (*)
-    `)
-    .in('status', ['active', 'ready'])
-    .order('created_at', { ascending: true });
+    if (error) throw error;
+    if (!rawOrders || rawOrders.length === 0) return [];
 
-  if (e1) {
-    console.warn('[KDS] Query with tables join failed, retrying without:', e1.message);
-    const { data: d2, error: e2 } = await supabase
-      .from('orders')
-      .select(`
-        id,
-        order_number,
-        table_id,
-        notes,
-        status,
-        created_at,
-        order_items (*)
-      `)
-      .in('status', ['active', 'ready'])
-      .order('created_at', { ascending: true });
+    // 2. Load Station Maps (Optimize: Cache this?)
+    const { data: products } = await supabase.from('products').select('id, kitchen_station');
+    const { data: categories } = await supabase.from('product_categories').select('id, station');
+    
+    // Build quick lookup maps
+    const productStationMap: Record<string, string> = {};
+    const categoryStationMap: Record<string, string> = {};
 
-    if (e2) throw e2;
-    data = d2;
-  } else {
-    data = d1;
-  }
+    products?.forEach(p => { if(p.kitchen_station) productStationMap[p.id] = p.kitchen_station; });
+    categories?.forEach(c => { if(c.station) categoryStationMap[c.id] = c.station; });
 
-  console.log('[KDS] Raw query returned', data?.length ?? 0, 'orders');
+    // Apply Overrides
+    overrides?.forEach(o => {
+        if (o.kitchen_stations?.name) productStationMap[o.product_id] = o.kitchen_stations.name;
+    });
 
-  // Step 3: Build KdsOrder list with station resolution
-  const orders: KdsOrder[] = [];
-  for (const row of data || []) {
-    const items: KdsOrderItem[] = [];
-    const orderItems = Array.isArray(row.order_items) ? row.order_items : [];
+    // 3. Transform & Filter
+    const finalOrders: KdsOrder[] = [];
 
-    for (const item of orderItems as any[]) {
-      if (!item?.id) continue;
-      // Map KDS status
-      const kdsStatus = mapKotStatusToKds(item.kds_status);
-      
-      // LOGGING: Check why items might be skipped
-      // console.log(`[KDS Check] Item: ${item.product_name}, Status: ${item.kds_status} -> ${kdsStatus}, Station: ${itemStation}`);
+    for (const r of rawOrders) {
+        const validItems: KdsOrderItem[] = [];
+        
+        for (const i of r.items) {
+             // Resolve station again if needed, or trust RPC if it joined correctly
+             // RPC tries to use i.kitchen_station, let's verify with map if missing
+             let itemStation = i.station; 
+             
+            // Filter by station argument if present
+            if (station && itemStation !== station && station !== 'All Stations') {
+                continue;
+            }
 
-      // Skip already-ready items for KDS display (uncomment if desired, but user might want to see them)
-      if (kdsStatus === 'ready') {
-         // console.log('Skipping ready item:', item.product_name);
-         continue;
-      }
+            // Exclude served items from Active view ?? 
+            // Usually KDS shows everything until the whole order is done.
+            // But if item is 'served', maybe hide it? 
+            // Let's keep 'served' visible but dimmed (handled by UI) so chef knows it's done.
 
-      // Resolve station: Override -> Category -> Legacy
-      const itemStation = productStationMap[item.product_id] || categoryStationMap[item.product_id] || item.kitchen_station || null;
-      
-      // Skip non-kitchen items (no station assigned, e.g. Cigarettes)
-      if (!itemStation) {
-         console.warn(`[KDS Warning] Item skipped (No Station): ${item.product_name} (${item.product_id})`);
-         continue;
-      }
-      
-      if (station && itemStation !== station) {
-        // console.log(`[KDS] Item skipped (Wrong Station): ${item.product_name} (${itemStation} != ${station})`);
-        continue;
-      }
+             validItems.push({
+                 id: i.id,
+                 productName: i.productName,
+                 quantity: i.quantity,
+                 modifiers: i.modifiers,
+                 notes: i.notes,
+                 station: itemStation,
+                 status: i.status
+             });
+        }
 
-      items.push({
-        id: item.id,
-        productName: item.product_name ?? 'Unknown',
-        quantity: item.quantity ?? 1,
-        modifiers: item.modifiers ?? [],
-        notes: item.notes ?? '',
-        station: itemStation,
-        status: kdsStatus,
-      });
+        if (validItems.length > 0) {
+            finalOrders.push({
+                id: r.id,
+                orderNumber: r.orderNumber,
+                tableNumber: r.tableNumber,
+                items: validItems,
+                createdAt: r.createdAt,
+                priority: r.priority,
+                status: r.status
+            });
+        }
     }
 
-    if (items.length > 0) {
-      orders.push({
-        id: row.id,
-        orderNumber: row.order_number ?? 0,
-        tableNumber: (row as any).tables?.name ?? undefined,
-        items,
-        createdAt: row.created_at,
-        priority: row.notes?.toLowerCase().includes('rush') ? 'rush' : 'normal',
-      });
-    }
-  }
+    return finalOrders;
 
-  return orders;
+  } catch (err) {
+    console.error('[KDS] Failed to load orders:', err);
+    return [];
+  }
+}
 }
 
 export async function updateKdsOrderStatus(orderId: string, itemId: string, status: string) {

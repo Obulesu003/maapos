@@ -16,6 +16,7 @@ BEGIN
             'orderNumber', o.order_number,
             'tableNumber', o.table_number,
             'createdAt', o.created_at,
+            'status', o.status,
             'priority', COALESCE(o.priority, 'normal'),
             'items', (
                 SELECT jsonb_agg(
