@@ -51,6 +51,7 @@ export default function KdsItemRow({ item, isSelected, onCycleStatus }: KdsItemR
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
     >
+      <span
         className={`text-sm font-bold ${
           item.status === 'ready' ? 'text-emerald-400' : item.status === 'preparing' ? 'text-amber-400' : 'text-white'
         }`}
