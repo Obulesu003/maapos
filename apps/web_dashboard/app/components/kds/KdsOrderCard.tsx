@@ -123,24 +123,24 @@ export default function KdsOrderCard({
     >
       {/* Header */}
       <div
-        className={`px-3 py-2 flex items-center justify-between ${
+        className={`px-2 py-1.5 flex items-center justify-between ${
           isRush ? 'bg-red-500/20' : isIncoming ? 'bg-indigo-500/20' : isready ? 'bg-emerald-500/20' : 'bg-slate-800/60'
         }`}
       >
-        <div className="flex items-center gap-2">
-          <span className="text-xl font-bold text-white">#{order.orderNumber}</span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-lg font-bold text-white">#{order.orderNumber}</span>
           {order.tableNumber && (
-            <span className="bg-slate-700/80 px-2 py-0.5 rounded text-xs text-slate-300">
+            <span className="bg-slate-700/80 px-1.5 py-0.5 rounded text-[10px] text-slate-300">
               T{order.tableNumber}
             </span>
           )}
            {isIncoming && (
-             <span className="bg-indigo-500 text-white px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">
+             <span className="bg-indigo-500 text-white px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">
                NEW
              </span>
            )}
           {isRush && (
-            <span className="bg-red-500 text-white px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider animate-pulse">
+            <span className="bg-red-500 text-white px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider animate-pulse">
               RUSH
             </span>
           )}
@@ -165,7 +165,7 @@ export default function KdsOrderCard({
       </div>
 
       {/* Items */}
-      <div className="p-2 space-y-1">
+      <div className="p-1.5 space-y-0.5">
         {order.items.map((item, idx) => (
           <KdsItemRow
             key={item.id}
@@ -177,7 +177,7 @@ export default function KdsOrderCard({
       </div>
 
       {/* Actions */}
-      <div className="px-2 pb-2">
+      <div className="px-1.5 pb-1.5">
          {isIncoming ? (
             <button
                onClick={() => onBumpOrder(order.id)} // Will start all items

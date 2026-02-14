@@ -9,16 +9,20 @@ interface KdsItemRowProps {
   onCycleStatus: () => void;
 }
 
-const STATUS_COLORS: Record<KdsOrderItem['status'], string> = {
+const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-slate-800/80',
   preparing: 'bg-amber-900/30 border-l-2 border-amber-500',
   ready: 'bg-emerald-900/30 border-l-2 border-emerald-500',
+  bumped: 'bg-slate-800/30 opacity-50',
+  served: 'bg-slate-800/10 opacity-30',
 };
 
-const STATUS_LABELS: Record<KdsOrderItem['status'], string> = {
+const STATUS_LABELS: Record<string, string> = {
   pending: 'Pending',
   preparing: 'Preparing',
   ready: 'Ready',
+  bumped: 'Bumped',
+  served: 'Served',
 };
 
 export default function KdsItemRow({ item, isSelected, onCycleStatus }: KdsItemRowProps) {
@@ -40,15 +44,14 @@ export default function KdsItemRow({ item, isSelected, onCycleStatus }: KdsItemR
 
   return (
     <div
-      className={`flex items-center gap-3 p-2 rounded-lg transition-all cursor-pointer select-none ${STATUS_COLORS[item.status]} ${
+      className={`flex items-center gap-2 p-1.5 rounded-md transition-all cursor-pointer select-none ${STATUS_COLORS[item.status]} ${
         isSelected ? 'ring-1 ring-indigo-500' : ''
       }`}
       onClick={onCycleStatus}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
     >
-      <span
-        className={`text-base font-bold ${
+        className={`text-sm font-bold ${
           item.status === 'ready' ? 'text-emerald-400' : item.status === 'preparing' ? 'text-amber-400' : 'text-white'
         }`}
       >
