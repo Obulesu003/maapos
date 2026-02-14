@@ -5,7 +5,7 @@ export interface KdsOrderItem {
   modifiers?: string[];
   notes?: string;
   station: string;
-  status: 'pending' | 'preparing' | 'ready' | 'bumped';
+  status: 'pending' | 'preparing' | 'ready' | 'bumped' | 'served';
 }
 
 export interface KdsOrder {

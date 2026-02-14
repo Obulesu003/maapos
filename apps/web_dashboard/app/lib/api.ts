@@ -813,53 +813,16 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
 }
 
 export async function getKdsHistory(limit = 50): Promise<KdsOrder[]> {
-  // Fetch orders that have items with status 'bumped'
-  const { data: orders, error } = await supabase
-    .from('orders')
-    .select(`
-      id,
-      order_number,
-      table_number,
-      created_at,
-      priority,
-      order_items!inner (
-        id,
-        quantity,
-        notes,
-        modifiers,
-        product:products(name),
-        kitchen_station,
-        kds_status,
-        station_id
-      )
-    `)
-    .eq('order_items.kds_status', 'bumped')
-    .order('created_at', { ascending: false })
-    .limit(limit);
+  const { data, error } = await supabase.rpc('get_kds_history_v2', {
+    p_limit: limit
+  });
 
   if (error) {
     console.error('[KDS] Failed to fetch history:', error);
     return [];
   }
 
-  // Transform to KdsOrder
-  return orders.map((o: any) => ({
-    id: o.id,
-    orderNumber: o.order_number,
-    tableNumber: o.table_number,
-    createdAt: o.created_at,
-    priority: o.priority || 'normal',
-    items: o.order_items.map((i: any) => ({
-      id: i.id,
-      productName: i.product?.name || 'Unknown',
-      quantity: i.quantity,
-      modifiers: i.modifiers || [],
-      notes: i.notes,
-      station: i.kitchen_station || 'Grill', // Fallback
-      status: i.kds_status,
-      stationId: i.station_id,
-    })),
-  }));
+  return data as KdsOrder[];
 }
 
 export async function recallOrder(orderId: string) {
@@ -3085,40 +3048,21 @@ export async function createGuestOrder(order: CreateGuestOrderRequest, profile: 
 
 
 
-export async function getKdsStats(days: number = 7) {
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - days);
-
-  // Fetch orders that are completed/bumped
-  // Note: 'bumped' status might be on items or orders.
-  // Assuming we check orders table status or items.
-  // For MVP let's check order_items with status 'bumped' or 'ready'
-  
-  const { data, error } = await supabase
-    .from('order_items')
-    .select('created_at, updated_at, status, product_name, products(categories(name))')
-    .in('status', ['bumped', 'ready'])
-    .gte('created_at', startDate.toISOString());
-
-  if (error) throw error;
-
-  // Calculate stats client side for now
-  let totalItems = data.length;
-  let totalMinutes = 0;
-  
-  data.forEach((item: any) => {
-      const start = new Date(item.created_at).getTime();
-      const end = new Date(item.updated_at).getTime();
-      const mins = (end - start) / 60000;
-      if (mins > 0 && mins < 180) { // Filter outliers
-          totalMinutes += mins;
-      }
+export async function getKdsStats(start: Date, end: Date) {
+  const { data, error } = await supabase.rpc('get_kds_stats_history', {
+    p_start_date: start.toISOString(),
+    p_end_date: end.toISOString()
   });
 
-  return {
-    period: `${days} Days`,
-    totalItems,
-    avgTat: totalItems > 0 ? Math.round(totalMinutes / totalItems) : 0,
-    items: data // Return raw for charts if needed
-  };
+  if (error) {
+    console.error('Failed to fetch KDS stats:', error);
+    // Return empty structure on error to prevent crash
+    return {
+      total_items: 0,
+      avg_prep_seconds: 0,
+      station_breakdown: {}
+    };
+  }
+
+  return data;
 }
