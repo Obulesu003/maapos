@@ -55,6 +55,10 @@ For detailed architecture and behavior, refer to:
     -   **Issue**: Security Audit hardening inadvertently blocked POS order creation (RLS).
     -   **Fix**: Created safely reset permission script `fix_kds_billing_final.sql`.
     -   **Result**: Billing functionality restored.
+-   **KDS Hotfixes**:
+    -   **UI**: Compacted Order Cards and Items to show more data at once.
+    -   **Logic**: Fixed "Start Checklist" reverting by enabling `SECURITY DEFINER` on `bump_kds_item`.
+    -   **Analytics**: Restored "Intelligence" dashboard by fixing RPC permissions (`fix_analytics_permissions.sql`).
 
 ## Conclusion
 We have transformed the KDS into a "Mission Critical" system.
