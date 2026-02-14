@@ -690,9 +690,7 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
     console.warn('[KDS] Routing map load failed:', err);
   }
 
-  // Step 2: Fetch orders with items
-  let data: any[] | null = null;
-  
+
 export async function getKdsOrders(
   station?: string,
   overrides?: { product_id: string; kitchen_stations: { name: string } }[]
