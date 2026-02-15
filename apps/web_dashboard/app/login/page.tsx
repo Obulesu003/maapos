@@ -8,6 +8,9 @@ import Link from 'next/link';
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from '../lib/auth-context';
 
+// Prevent static generation for this page (uses client-side auth context)
+export const dynamic = 'force-dynamic';
+
 export default function LoginPage() {
   const router = useRouter();
   const { setCurrentOutlet } = useAuth();
