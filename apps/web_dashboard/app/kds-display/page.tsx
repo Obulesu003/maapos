@@ -3,6 +3,13 @@
 import { useState, useCallback, useMemo, useEffect, useRef, Suspense } from 'react';
 import { getStations, updateKdsOrderStatus, getKdsHistory, recallOrder } from '../lib/api';
 import { useKdsSocket, KdsSocketProvider } from '../lib/kds-socket-context';
+import {
+  getKdsSession,
+  clearKdsSession,
+  getDefaultStation,
+  getAccessibleStations,
+  type KdsSession,
+} from '../lib/kds-auth';
 
 // Components
 import KdsPinLogin from '../components/kds/KdsPinLogin';
@@ -26,7 +33,7 @@ function KdsPageContent() {
   const { mode, station: stationParam, columns } = useKdsModeParams();
 
   // Local UI State
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [session, setSession] = useState<KdsSession | null>(null);
   const [isAllDayOpen, setIsAllDayOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -53,15 +60,19 @@ function KdsPageContent() {
     prevOrderCount.current = activeCount;
   }, [state.orders, announce]);
 
-  // Load initial stations
+  // Load initial stations and check authentication
   useEffect(() => {
     getStations('11111111-1111-1111-1111-111111111111')
       .then(setStations)
       .catch(console.error);
 
     // Check if already authenticated from previous session
-    if (localStorage.getItem('kds_authenticated')) {
-      setIsAuthenticated(true);
+    const existingSession = getKdsSession();
+    if (existingSession) {
+      setSession(existingSession);
+      // Set default station based on role
+      const defaultSt = getDefaultStation(existingSession);
+      setCurrentStation(defaultSt);
     }
   }, []);
 
@@ -69,6 +80,27 @@ function KdsPageContent() {
   useEffect(() => {
     if (stationParam) setCurrentStation(stationParam);
   }, [stationParam]);
+
+  // Handle station login
+  const handleLogin = useCallback((newSession: KdsSession) => {
+    setSession(newSession);
+    const defaultSt = getDefaultStation(newSession);
+    setCurrentStation(defaultSt);
+  }, []);
+
+  // Handle logout
+  const handleLogout = useCallback(() => {
+    clearKdsSession();
+    setSession(null);
+    window.location.reload();
+  }, []);
+
+  // Filter stations based on role
+  const accessibleStations = useMemo(() => {
+    if (!session) return [];
+    const accessible = getAccessibleStations(session);
+    return stations.filter((s) => accessible.includes(s.name.toLowerCase()) || accessible.includes('all'));
+  }, [session, stations]);
 
   // Derived State
   const sortedOrders = useMemo(() => {
@@ -205,7 +237,7 @@ function KdsPageContent() {
 
   // Keyboard Shortcuts
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!session) return;
 
     function handleKey(e: KeyboardEvent) {
       if (e.key === 'r' || e.key === 'R') {
@@ -255,10 +287,10 @@ function KdsPageContent() {
     }
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [isAuthenticated, mode, sortedOrders, selectedOrderIndex, selectedItemIndex, handleBumpItem, handleBumpOrder]);
+  }, [session, mode, sortedOrders, selectedOrderIndex, selectedItemIndex, handleBumpItem, handleBumpOrder]);
 
-  if (!isAuthenticated) {
-    return <KdsPinLogin onLogin={() => setIsAuthenticated(true)} />;
+  if (!session) {
+    return <KdsPinLogin onLogin={handleLogin} />;
   }
 
   return (
@@ -268,6 +300,8 @@ function KdsPageContent() {
         <KdsHeader
           isConnected={isConnected}
           orderCount={sortedOrders.length}
+          session={session}
+          onLogout={handleLogout}
           onRefresh={handleRefresh}
           onToggleFullscreen={() =>
             !document.fullscreenElement
@@ -300,7 +334,7 @@ function KdsPageContent() {
         />
 
         <div className="flex items-center justify-between mt-4">
-          <KdsStationBar stations={stations} selected={currentStation} onSelect={setCurrentStation} />
+          <KdsStationBar stations={accessibleStations} selected={currentStation} onSelect={setCurrentStation} />
           <KdsModeSelector currentMode={mode} />
         </div>
       </div>
