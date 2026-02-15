@@ -6,6 +6,7 @@ import '@fontsource/inter/700.css';
 import { ConfirmProvider } from './lib/confirm-context';
 import { ToastProvider } from './lib/toast-context';
 import { NotificationProvider } from './lib/notification-context';
+import { AuthProvider } from './lib/auth-context';
 
 export const metadata: Metadata = {
   title: 'Urban Feast Enterprise Dashboard',
@@ -20,13 +21,15 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="font-sans antialiased bg-slate-950 text-white min-h-screen">
-        <NotificationProvider>
-          <ToastProvider>
-            <ConfirmProvider>
-              {children}
-            </ConfirmProvider>
-          </ToastProvider>
-        </NotificationProvider>
+        <AuthProvider>
+          <NotificationProvider>
+            <ToastProvider>
+              <ConfirmProvider>
+                {children}
+              </ConfirmProvider>
+            </ToastProvider>
+          </NotificationProvider>
+        </AuthProvider>
       </body>
     </html>
   );
