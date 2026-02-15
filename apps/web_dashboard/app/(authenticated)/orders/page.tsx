@@ -1,12 +1,10 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { useState, useEffect } from 'react';
+import { supabase } from '../../lib/supabaseClient';
 import { getOrders, Order } from '../../lib/api';
 import ReceiptPreview from '../../components/ReceiptPreview';
 import { ReceiptData } from '../../lib/print-service';
-
-const SOCKET_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071';
 
 export default function OrderHistoryPage() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -16,37 +14,39 @@ export default function OrderHistoryPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showReceipt, setShowReceipt] = useState(false);
   const [readyOrderIds, setReadyOrderIds] = useState<Set<string>>(new Set());
-  const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
     loadOrders();
   }, []);
 
-  // Subscribe to kds:order_complete events via Socket.IO
+  // Subscribe to order status changes via Supabase Realtime
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-
-    const socket = io(SOCKET_URL, {
-      auth: { token: token || '' },
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionDelay: 2000,
-    });
-
-    socketRef.current = socket;
-
-    socket.on('kds:order_complete', (data: { orderId: string }) => {
-      // Mark this order as ready in local state
-      setReadyOrderIds(prev => new Set(prev).add(data.orderId));
-      // Update the order status in the orders list
-      setOrders(prev => prev.map(o =>
-        o.id === data.orderId ? { ...o, status: 'ready' } : o
-      ));
-    });
+    const channel = supabase
+      .channel('order_updates')
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'order_items',
+          filter: 'kds_status=eq.ready'
+        },
+        (payload) => {
+          const orderId = payload.new.order_id;
+          if (orderId) {
+            // Mark this order as ready in local state
+            setReadyOrderIds(prev => new Set(prev).add(orderId));
+            // Update the order status in the orders list
+            setOrders(prev => prev.map(o =>
+              o.id === orderId ? { ...o, status: 'ready' } : o
+            ));
+          }
+        }
+      )
+      .subscribe();
 
     return () => {
-      socket.disconnect();
-      socketRef.current = null;
+      supabase.removeChannel(channel);
     };
   }, []);
 

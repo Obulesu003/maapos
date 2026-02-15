@@ -658,39 +658,6 @@ function mapKotStatusToKds(dbStatus: string | null): KdsOrderItem['status'] {
   }
 }
 
-export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
-  // Step 1: Resolve Routing Maps
-  // Priority: Product Override (product_stations) > Category Default (categories.kitchen_station_id) > Legacy Column
-  const categoryStationMap: Record<string, string> = {};
-  const productStationMap: Record<string, string> = {};
-
-  try {
-    // 1a. Category Defaults
-    const { data: products } = await supabase
-      .from('products')
-      .select('id, categories(kitchen_station_id, kitchen_stations(name))');
-    
-    products?.forEach((p: any) => {
-      const sName = p.categories?.kitchen_stations?.name;
-      if (sName) categoryStationMap[p.id] = sName;
-    });
-
-    // 1b. Product Overrides
-    const { data: overrides } = await supabase
-      .from('product_stations')
-      .select('product_id, kitchen_stations(name)');
-    
-    overrides?.forEach((o: any) => {
-      if (o.kitchen_stations?.name) {
-        productStationMap[o.product_id] = o.kitchen_stations.name;
-      }
-    });
-
-  } catch (err) {
-    console.warn('[KDS] Routing map load failed:', err);
-  }
-
-
 export async function getKdsOrders(
   station?: string,
   overrides?: { product_id: string; kitchen_stations: { name: string } }[]
@@ -771,7 +738,6 @@ export async function getKdsOrders(
     console.error('[KDS] Failed to load orders:', err);
     return [];
   }
-}
 }
 
 export async function updateKdsOrderStatus(orderId: string, itemId: string, status: string) {
