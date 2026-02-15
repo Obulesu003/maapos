@@ -1,6 +1,11 @@
+// LEGACY: Direct Supabase client - migrating to edge-api.ts
 /**
  * API Client for MAA POS Backend - Supabase Edition
  * Handles direct DB interaction via Supabase SDK
+ *
+ * @deprecated Use edge-api.ts instead. This file calls Supabase directly;
+ * edge-api.ts routes through Edge Functions for proper auth, validation,
+ * and rate-limiting.
  */
 
 import { supabase } from './supabaseClient';
