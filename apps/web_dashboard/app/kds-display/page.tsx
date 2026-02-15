@@ -18,6 +18,7 @@ import KdsExpoLayout from '../components/kds/KdsExpoLayout';
 import { useKdsVoice } from '../lib/useKdsVoice';
 import KdsPrintSlip from '../components/kds/KdsPrintSlip';
 import KdsAllDaySidebar from '../components/kds/KdsAllDaySidebar';
+import KdsSettingsPanel from '../components/kds/KdsSettingsPanel';
 import { enqueueAction } from '../lib/offline-queue';
 
 function KdsPageContent() {
@@ -27,6 +28,7 @@ function KdsPageContent() {
   // Local UI State
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isAllDayOpen, setIsAllDayOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   // Voice Callouts
   const [isSoundEnabled, setIsSoundEnabled] = useState(true);
@@ -210,6 +212,10 @@ function KdsPageContent() {
         setIsRecallOpen((prev) => !prev);
         return;
       }
+      if (e.key === 's' || e.key === 'S') {
+        setIsSettingsOpen((prev) => !prev);
+        return;
+      }
       if (e.key === 'f' || e.key === 'F') {
         if (!document.fullscreenElement)
           document.documentElement.requestFullscreen().catch(() => {});
@@ -274,12 +280,23 @@ function KdsPageContent() {
           isSoundEnabled={isSoundEnabled}
           onToggleAllDay={() => setIsAllDayOpen((prev) => !prev)}
           isAllDayOpen={isAllDayOpen}
+          onToggleSettings={() => setIsSettingsOpen((prev) => !prev)}
+          isSettingsOpen={isSettingsOpen}
         />
 
         <KdsAllDaySidebar
           orders={sortedOrders}
           isOpen={isAllDayOpen}
           onClose={() => setIsAllDayOpen(false)}
+        />
+
+        <KdsSettingsPanel
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          currentMode={mode}
+          currentStation={currentStation}
+          currentColumns={columns}
+          stations={stations}
         />
 
         <div className="flex items-center justify-between mt-4">

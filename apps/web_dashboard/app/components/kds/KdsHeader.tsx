@@ -1,6 +1,6 @@
 'use client';
 
-import { RefreshCw, Maximize, History, Volume2, VolumeX, ListOrdered } from 'lucide-react';
+import { RefreshCw, Maximize, History, Volume2, VolumeX, ListOrdered, Settings } from 'lucide-react';
 
 interface KdsHeaderProps {
   isConnected: boolean;
@@ -13,6 +13,8 @@ interface KdsHeaderProps {
   isSoundEnabled: boolean;
   onToggleAllDay: () => void;
   isAllDayOpen: boolean;
+  onToggleSettings: () => void;
+  isSettingsOpen: boolean;
 }
 
 export default function KdsHeader({
@@ -26,6 +28,8 @@ export default function KdsHeader({
   isSoundEnabled,
   onToggleAllDay,
   isAllDayOpen,
+  onToggleSettings,
+  isSettingsOpen,
 }: KdsHeaderProps) {
   return (
     <div className="flex items-center justify-between">
@@ -43,6 +47,18 @@ export default function KdsHeader({
       </div>
 
       <div className="flex items-center gap-2">
+        <button
+          onClick={onToggleSettings}
+          className={`p-2 rounded-lg transition-colors ${
+            isSettingsOpen
+              ? 'bg-indigo-600 text-white'
+              : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white'
+          }`}
+          title="Settings (S)"
+        >
+          <Settings className="w-5 h-5" />
+        </button>
+
         <button
           onClick={onToggleAllDay}
           className={`p-2 rounded-lg transition-colors ${
