@@ -2704,12 +2704,12 @@ export async function verifyKdsPin(pin: string): Promise<KdsAuthResult> {
   }
 }
 
-export async function updateKdsPin(stationId: string, newPin: string): Promise<boolean> {
+export async function updateKdsPin(stationId: string, newPin: string, adminSessionId?: string): Promise<boolean> {
   try {
     const { data, error } = await supabase.rpc('update_kds_pin', {
       p_station_id: stationId,
       p_new_pin: newPin,
-      p_admin_user_id: null, // TODO: Get from auth context
+      p_admin_user_id: adminSessionId || null,
     });
 
     if (error) {
@@ -2745,7 +2745,7 @@ export async function logoutKdsSession(sessionId: string): Promise<boolean> {
 export async function getKdsCredentials(): Promise<any[]> {
   try {
     const { data, error } = await supabase
-      .from('kitchen_staff_credentials')
+      .from('kds_stations_view')
       .select('id, station_id, station_name, role, is_active, last_login_at, login_count')
       .eq('is_active', true)
       .order('role', { ascending: false })
@@ -2766,15 +2766,8 @@ export async function getKdsCredentials(): Promise<any[]> {
 export async function getKdsLoginSessions(limit: number = 50): Promise<any[]> {
   try {
     const { data, error } = await supabase
-      .from('kds_login_sessions')
-      .select(\`
-        id,
-        station_id,
-        logged_in_at,
-        logged_out_at,
-        session_duration_minutes,
-        credential:kitchen_staff_credentials(station_name, role)
-      \`)
+      .from('kds_sessions_view')
+      .select('id, station_id, logged_in_at, logged_out_at, session_duration_minutes')
       .order('logged_in_at', { ascending: false })
       .limit(limit);
 

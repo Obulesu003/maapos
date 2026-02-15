@@ -23,20 +23,22 @@ import {
   Shield,
   User as UserIcon,
 } from 'lucide-react';
-import { getStations } from '../../lib/api';
-import { STATION_CREDENTIALS, type StationAuth } from '../../lib/kds-auth';
+import { getStations, getKdsCredentials } from '../../lib/api';
 
 export default function KdsManagePage() {
   const [activeTab, setActiveTab] = useState<'overview' | 'stations' | 'credentials' | 'analytics' | 'settings'>(
     'overview'
   );
   const [stations, setStations] = useState<any[]>([]);
-  const [credentials, setCredentials] = useState<StationAuth[]>(STATION_CREDENTIALS);
+  const [credentials, setCredentials] = useState<any[]>([]);
   const [editingCredential, setEditingCredential] = useState<string | null>(null);
 
   useEffect(() => {
     getStations('11111111-1111-1111-1111-111111111111')
       .then(setStations)
+      .catch(console.error);
+    getKdsCredentials()
+      .then(setCredentials)
       .catch(console.error);
   }, []);
 
@@ -284,7 +286,7 @@ function CredentialsTab({
   editingCredential,
   setEditingCredential,
 }: {
-  credentials: StationAuth[];
+  credentials: any[];
   editingCredential: string | null;
   setEditingCredential: (id: string | null) => void;
 }) {
@@ -310,7 +312,7 @@ function CredentialsTab({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {credentials.map((cred) => (
-          <div key={cred.stationId} className="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+          <div key={cred.station_id} className="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">
                 {cred.role === 'admin' ? (
@@ -321,12 +323,12 @@ function CredentialsTab({
                   <UserIcon className="w-5 h-5 text-green-600" />
                 )}
                 <div>
-                  <h3 className="font-semibold text-slate-900">{cred.stationName}</h3>
+                  <h3 className="font-semibold text-slate-900">{cred.station_name}</h3>
                   <p className="text-sm text-slate-600 capitalize">{cred.role}</p>
                 </div>
               </div>
               <button
-                onClick={() => setEditingCredential(cred.stationId)}
+                onClick={() => setEditingCredential(cred.station_id)}
                 className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
               >
                 <Edit className="w-4 h-4 text-slate-600" />
@@ -334,22 +336,30 @@ function CredentialsTab({
             </div>
 
             <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
-              <div className="text-xs text-slate-600 mb-1">PIN Code</div>
-              <div className="font-mono text-2xl font-bold text-slate-900 tracking-wider">
-                {editingCredential === cred.stationId ? (
+              {editingCredential === cred.station_id ? (
+                <>
+                  <div className="text-xs text-slate-600 mb-1">New PIN (4 digits)</div>
                   <input
-                    type="text"
-                    defaultValue={cred.pin}
+                    type="password"
                     maxLength={4}
-                    className="w-full bg-white px-3 py-2 border border-slate-300 rounded text-center"
+                    pattern="[0-9]*"
+                    placeholder="Enter new PIN"
+                    className="w-full bg-white px-3 py-2 border border-slate-300 rounded text-center font-mono text-2xl tracking-wider"
                   />
-                ) : (
-                  cred.pin
-                )}
-              </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-xs text-slate-600 mb-1">PIN Code</div>
+                  <div className="font-mono text-2xl font-bold text-slate-900 tracking-wider">••••</div>
+                  <div className="text-xs text-slate-500 mt-2">
+                    Last login: {cred.last_login_at ? new Date(cred.last_login_at).toLocaleString() : 'Never'}
+                    {' '} | Logins: {cred.login_count || 0}
+                  </div>
+                </>
+              )}
             </div>
 
-            {editingCredential === cred.stationId && (
+            {editingCredential === cred.station_id && (
               <div className="flex gap-2 mt-4">
                 <button className="flex-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-colors flex items-center justify-center gap-2">
                   <Save className="w-4 h-4" />

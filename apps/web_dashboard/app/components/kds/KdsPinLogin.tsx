@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Lock, AlertCircle, User } from 'lucide-react';
+import { Lock, AlertCircle } from 'lucide-react';
 import { authenticateStation, type KdsSession } from '../../lib/kds-auth';
 
 interface KdsPinLoginProps {
@@ -131,38 +131,9 @@ export default function KdsPinLogin({ onLogin }: KdsPinLoginProps) {
           </form>
         </div>
 
-        {/* Station Guide */}
-        <div className="mt-6 bg-slate-900/50 border border-slate-800 rounded-xl p-4">
-          <div className="flex items-center gap-2 text-slate-400 text-sm mb-3">
-            <User className="w-4 h-4" />
-            <span className="font-medium">Default PINs:</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="text-slate-500">
-              <span className="text-indigo-400 font-mono">0000</span> - Admin
-            </div>
-            <div className="text-slate-500">
-              <span className="text-indigo-400 font-mono">1111</span> - Expo (Central)
-            </div>
-            <div className="text-slate-500">
-              <span className="text-indigo-400 font-mono">2222</span> - Grill
-            </div>
-            <div className="text-slate-500">
-              <span className="text-indigo-400 font-mono">3333</span> - Fryer
-            </div>
-            <div className="text-slate-500">
-              <span className="text-indigo-400 font-mono">4444</span> - Salad
-            </div>
-            <div className="text-slate-500">
-              <span className="text-indigo-400 font-mono">5555</span> - Dessert
-            </div>
-            <div className="text-slate-500">
-              <span className="text-indigo-400 font-mono">6666</span> - Drinks
-            </div>
-            <div className="text-slate-500">
-              <span className="text-indigo-400 font-mono">7777</span> - Pizza
-            </div>
-          </div>
+        {/* Help Text */}
+        <div className="mt-6 text-center text-sm text-slate-500">
+          Contact your administrator if you don't have a PIN.
         </div>
       </div>
     </div>
