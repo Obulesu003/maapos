@@ -405,9 +405,8 @@ export default function POSPage() {
         subtotal: calcSubtotal,
         tax: calcTax,
         total: calcTotal,
-        // Add payment info if available (we might need to update backend schema to support these fields if not present, but for now we send them)
-        // Note: The pure backend schema might not accept these yet, so we'll just log them or attach to notes if needed.
-        // For V1 compatibility, we can append payment info to notes if schema prevents it, OR just assume backend ignores extra fields.
+        paymentMethod: paymentMethod || 'cash',
+        paymentStatus: paymentMethod ? 'completed' : 'pending',
         notes: paymentMethod ? `[Payment: ${paymentMethod.toUpperCase()} - ${paymentId || 'N/A'}]` : undefined,
       };
 
@@ -424,7 +423,10 @@ export default function POSPage() {
           total: total,
           subtotal: subtotal,
           tax: tax,
-          discount: discountAmount
+          discount: discountAmount,
+          nightSurge: calcNightSurge,
+          orderType: orderRequest.orderType,
+          tableId: orderRequest.tableId
         };
 
         setCart([]);
