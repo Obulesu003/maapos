@@ -2653,3 +2653,134 @@ export async function createGuestOrder(order: CreateGuestOrderRequest, profile: 
 
   return orderData;
 }
+
+// ============================================
+// KDS Authentication API
+// ============================================
+
+export interface KdsAuthResult {
+  success: boolean;
+  credentialId?: string;
+  stationId?: string;
+  stationName?: string;
+  role?: 'admin' | 'expo' | 'station';
+  sessionId?: string;
+}
+
+export async function verifyKdsPin(pin: string): Promise<KdsAuthResult> {
+  try {
+    const { data, error } = await supabase.rpc('verify_kds_pin', {
+      p_pin: pin,
+      p_ip_address: typeof window !== 'undefined' ? window.location.hostname : null,
+      p_user_agent: typeof window !== 'undefined' ? navigator.userAgent : null,
+    });
+
+    if (error) {
+      console.error('[verifyKdsPin] RPC error:', error);
+      return { success: false };
+    }
+
+    if (!data || data.length === 0) {
+      return { success: false };
+    }
+
+    const result = data[0];
+    return {
+      success: result.success,
+      credentialId: result.credential_id,
+      stationId: result.station_id,
+      stationName: result.station_name,
+      role: result.role,
+      sessionId: result.session_id,
+    };
+  } catch (error) {
+    console.error('[verifyKdsPin] Error:', error);
+    return { success: false };
+  }
+}
+
+export async function updateKdsPin(stationId: string, newPin: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc('update_kds_pin', {
+      p_station_id: stationId,
+      p_new_pin: newPin,
+      p_admin_user_id: null, // TODO: Get from auth context
+    });
+
+    if (error) {
+      console.error('[updateKdsPin] RPC error:', error);
+      return false;
+    }
+
+    return data === true;
+  } catch (error) {
+    console.error('[updateKdsPin] Error:', error);
+    return false;
+  }
+}
+
+export async function logoutKdsSession(sessionId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc('logout_kds_session', {
+      p_session_id: sessionId,
+    });
+
+    if (error) {
+      console.error('[logoutKdsSession] RPC error:', error);
+      return false;
+    }
+
+    return data === true;
+  } catch (error) {
+    console.error('[logoutKdsSession] Error:', error);
+    return false;
+  }
+}
+
+export async function getKdsCredentials(): Promise<any[]> {
+  try {
+    const { data, error } = await supabase
+      .from('kitchen_staff_credentials')
+      .select('id, station_id, station_name, role, is_active, last_login_at, login_count')
+      .eq('is_active', true)
+      .order('role', { ascending: false })
+      .order('station_name', { ascending: true });
+
+    if (error) {
+      console.error('[getKdsCredentials] Error:', error);
+      return [];
+    }
+
+    return data || [];
+  } catch (error) {
+    console.error('[getKdsCredentials] Error:', error);
+    return [];
+  }
+}
+
+export async function getKdsLoginSessions(limit: number = 50): Promise<any[]> {
+  try {
+    const { data, error } = await supabase
+      .from('kds_login_sessions')
+      .select(\`
+        id,
+        station_id,
+        logged_in_at,
+        logged_out_at,
+        session_duration_minutes,
+        credential:kitchen_staff_credentials(station_name, role)
+      \`)
+      .order('logged_in_at', { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      console.error('[getKdsLoginSessions] Error:', error);
+      return [];
+    }
+
+    return data || [];
+  } catch (error) {
+    console.error('[getKdsLoginSessions] Error:', error);
+    return [];
+  }
+}

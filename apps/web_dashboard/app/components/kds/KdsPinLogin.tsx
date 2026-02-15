@@ -18,19 +18,22 @@ export default function KdsPinLogin({ onLogin }: KdsPinLoginProps) {
     setError('');
     setIsLoading(true);
 
-    // Simulate slight delay for better UX
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    try {
+      const session = await authenticateStation(pin);
 
-    const session = authenticateStation(pin);
-
-    if (session) {
-      onLogin(session);
-    } else {
-      setError('Invalid PIN. Please try again.');
+      if (session) {
+        onLogin(session);
+      } else {
+        setError('Invalid PIN. Please try again.');
+        setPin('');
+      }
+    } catch (error) {
+      console.error('[KdsPinLogin] Auth error:', error);
+      setError('Authentication failed. Please try again.');
       setPin('');
+    } finally {
+      setIsLoading(false);
     }
-
-    setIsLoading(false);
   };
 
   const handlePinInput = (digit: string) => {
