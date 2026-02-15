@@ -604,14 +604,159 @@ export async function getOrders(filters?: { status?: string; date?: string }) {
 }
 
 // KDS - Stubbed for now
-export async function getKdsOrders(station?: string) {
-  return [] as KdsOrder[];
+export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
+  try {
+    // Fetch active orders via the fixed RPC function
+    const { data: rawOrders, error } = await supabase.rpc('get_active_shop_orders', {
+      p_outlet_id: null
+    });
+
+    if (error) {
+      console.error('[getKdsOrders] RPC error:', error);
+      throw error;
+    }
+
+    if (!rawOrders || !Array.isArray(rawOrders) || rawOrders.length === 0) {
+      return [];
+    }
+
+    // Transform the data to match KdsOrder interface
+    const orders: KdsOrder[] = rawOrders.map((order: any) => ({
+      id: order.id,
+      orderNumber: order.orderNumber,
+      tableNumber: order.tableNumber,
+      createdAt: order.createdAt,
+      status: order.status,
+      priority: order.priority,
+      items: (order.items || []).map((item: any) => ({
+        id: item.id,
+        productName: item.productName,
+        quantity: item.quantity,
+        modifiers: item.modifiers || [],
+        notes: item.notes,
+        station: item.station,
+        status: item.status
+      }))
+    }));
+
+    // Filter by station if provided
+    if (station && station !== 'all' && station !== 'All Stations') {
+      return orders.filter(order =>
+        order.items.some(item => item.station === station)
+      ).map(order => ({
+        ...order,
+        items: order.items.filter(item => item.station === station)
+      }));
+    }
+
+    return orders;
+  } catch (error) {
+    console.error('[getKdsOrders] Failed to fetch orders:', error);
+    return [];
+  }
 }
 
 export async function updateKdsOrderStatus(orderId: string, itemId: string, status: string) {
-  return { success: true };
+  try {
+    // Use the bump_kds_item RPC function we created
+    const { data, error } = await supabase.rpc('bump_kds_item', {
+      p_order_id: orderId,
+      p_item_id: itemId,
+      p_status: status
+    });
+
+    if (error) {
+      console.error('[updateKdsOrderStatus] RPC error:', error);
+      throw error;
+    }
+
+    return { success: data?.success || true };
+  } catch (error) {
+    console.error('[updateKdsOrderStatus] Failed to update status:', error);
+    return { success: false };
+  }
 }
 
+// KDS History (for recall feature)
+export async function getKdsHistory(limit: number = 20): Promise<KdsOrder[]> {
+  try {
+    const { data, error } = await supabase.rpc('get_kds_history_v2', {
+      p_limit: limit
+    });
+
+    if (error) {
+      console.error('[getKdsHistory] RPC error:', error);
+      return [];
+    }
+
+    if (!data || !Array.isArray(data)) return [];
+
+    return data.map((order: any) => ({
+      id: order.id,
+      orderNumber: order.orderNumber,
+      tableNumber: order.tableNumber,
+      createdAt: order.createdAt,
+      status: order.status,
+      priority: order.priority,
+      items: (order.items || []).map((item: any) => ({
+        id: item.id,
+        productName: item.productName,
+        quantity: item.quantity,
+        modifiers: item.modifiers || [],
+        notes: item.notes,
+        station: item.station,
+        status: item.status
+      }))
+    }));
+  } catch (error) {
+    console.error('[getKdsHistory] Error:', error);
+    return [];
+  }
+}
+
+// Recall order (bring back from completed)
+export async function recallOrder(orderId: string) {
+  try {
+    const { error } = await supabase.rpc('recall_kds_order', {
+      p_order_id: orderId
+    });
+
+    if (error) {
+      console.error('[recallOrder] RPC error:', error);
+      throw error;
+    }
+
+    return { success: true };
+  } catch (error) {
+    console.error('[recallOrder] Error:', error);
+    throw error;
+  }
+}
+
+// Get kitchen stations
+export async function getStations(outletId: string) {
+  try {
+    const { data, error } = await supabase
+      .from('kitchen_stations')
+      .select('*')
+      .eq('outlet_id', outletId)
+      .eq('is_active', true)
+      .order('name');
+
+    if (error) throw error;
+
+    return (data || []).map((station: any) => ({
+      id: station.id,
+      name: station.name,
+      description: station.description,
+      isActive: station.is_active,
+      targetTatMinutes: station.target_tat_minutes || 15
+    }));
+  } catch (error) {
+    console.error('[getStations] Error:', error);
+    return [];
+  }
+}
 
 // Discounts - Stubbed
 export async function getDiscounts() {
