@@ -12,7 +12,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { handleCors, corsHeaders } from "../_shared/cors.ts";
 import { success, error } from "../_shared/response.ts";
 import { validateBody } from "../_shared/validate.ts";
-import { verifyAuth, getAdminClient, type AuthUser } from "../_shared/auth.ts";
+import { verifyAuth, getAdminClient, hashPin, type AuthUser } from "../_shared/auth.ts";
 import {
   checkRateLimit,
   getClientIp,
@@ -25,17 +25,6 @@ import { crypto } from "https://deno.land/std@0.208.0/crypto/mod.ts";
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Hash a PIN using SHA-256 for comparison with stored hashes.
- * The staff table stores hashed PINs (or plain for legacy — we handle both).
- */
-async function hashPin(pin: string): Promise<string> {
-  const data = new TextEncoder().encode(pin);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /**
  * Compare a plain PIN against a stored value.
@@ -108,34 +97,62 @@ async function handleLogin(req: Request, origin: string | null): Promise<Respons
   }
 
   // 3. Create or sign in to Supabase Auth
-  // We use phone-based auth with a generated password derived from staff ID
+  // Generate a cryptographically random password each login — never derived from PIN
   const email = `staff-${staff.id}@maapos.internal`;
-  const password = `maa_${staff.id}_${staff.pin}`;
+  const randomBytes = new Uint8Array(32);
+  crypto.getRandomValues(randomBytes);
+  const password = Array.from(randomBytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 
-  // Try to sign in first
+  const userMetadata = {
+    staff_id: staff.id,
+    outlet_id: staff.outlet_id,
+    role: staff.role,
+    name: staff.name,
+    phone: staff.phone,
+  };
+  const appMetadata = {
+    staff_id: staff.id,
+    outlet_id: staff.outlet_id,
+    role: staff.role,
+  };
+
   let authUser;
-  const { data: signInData, error: signInError } =
-    await adminClient.auth.signInWithPassword({ email, password });
 
-  if (signInError) {
-    // User doesn't exist in Supabase Auth yet — create them
+  // Check if user already exists in Supabase Auth
+  const { data: existingUsers } = await adminClient.auth.admin.listUsers();
+  const existingUser = existingUsers?.users?.find(
+    (u: { email?: string }) => u.email === email,
+  );
+
+  if (existingUser) {
+    // Update password (random each login) and metadata via admin API
+    await adminClient.auth.admin.updateUserById(existingUser.id, {
+      password,
+      user_metadata: userMetadata,
+      app_metadata: appMetadata,
+    });
+
+    // Sign in with the new random password
+    const { data: signInData, error: signInError } =
+      await adminClient.auth.signInWithPassword({ email, password });
+
+    if (signInError || !signInData.session) {
+      console.error("Auth signin error:", signInError);
+      return error("Authentication failed", 500, undefined, origin);
+    }
+
+    authUser = signInData;
+  } else {
+    // Create new Supabase Auth user with random password
     const { data: signUpData, error: signUpError } =
       await adminClient.auth.admin.createUser({
         email,
         password,
         email_confirm: true,
-        user_metadata: {
-          staff_id: staff.id,
-          outlet_id: staff.outlet_id,
-          role: staff.role,
-          name: staff.name,
-          phone: staff.phone,
-        },
-        app_metadata: {
-          staff_id: staff.id,
-          outlet_id: staff.outlet_id,
-          role: staff.role,
-        },
+        user_metadata: userMetadata,
+        app_metadata: appMetadata,
       });
 
     if (signUpError || !signUpData.user) {
@@ -143,7 +160,7 @@ async function handleLogin(req: Request, origin: string | null): Promise<Respons
       return error("Authentication failed", 500, undefined, origin);
     }
 
-    // Now sign in to get a session
+    // Sign in to get a session
     const { data: newSignIn, error: newSignInError } =
       await adminClient.auth.signInWithPassword({ email, password });
 
@@ -153,24 +170,6 @@ async function handleLogin(req: Request, origin: string | null): Promise<Respons
     }
 
     authUser = newSignIn;
-  } else {
-    authUser = signInData;
-
-    // Update metadata in case role/outlet changed
-    await adminClient.auth.admin.updateUserById(authUser.user!.id, {
-      user_metadata: {
-        staff_id: staff.id,
-        outlet_id: staff.outlet_id,
-        role: staff.role,
-        name: staff.name,
-        phone: staff.phone,
-      },
-      app_metadata: {
-        staff_id: staff.id,
-        outlet_id: staff.outlet_id,
-        role: staff.role,
-      },
-    });
   }
 
   // 4. Record session in sessions table

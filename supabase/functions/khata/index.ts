@@ -281,53 +281,43 @@ async function borrow(
   if (!customer_id || !amount) {
     return error("customer_id and amount are required", 400, undefined, origin);
   }
-  if (Number(amount) <= 0) {
-    return error("amount must be positive", 400, undefined, origin);
+  const numAmount = Number(amount);
+  if (!Number.isFinite(numAmount) || numAmount <= 0) {
+    return error("amount must be a positive number", 400, undefined, origin);
+  }
+
+  // Require at least manager role for borrow operations
+  if (!hasRole(user.role, "manager")) {
+    return error("Manager+ role required for borrow", 403, undefined, origin);
   }
 
   const db = getSupabase();
 
-  // Check credit is enabled and within limit
-  const { data: customer, error: custErr } = await db
-    .from("customers")
-    .select("credit_limit, credit_enabled")
-    .eq("id", customer_id)
-    .eq("outlet_id", user.outletId)
-    .single();
+  // Use atomic RPC that locks the customer row to prevent race conditions
+  const { data: result, error: rpcErr } = await db.rpc("borrow_with_credit_check", {
+    p_outlet_id: user.outletId,
+    p_customer_id: customer_id,
+    p_order_id: order_id || null,
+    p_amount: numAmount,
+    p_recorded_by: user.staffId || null,
+  });
 
-  if (custErr) return error("Customer not found", 404, undefined, origin);
-  if (!customer.credit_enabled) {
-    return error("Credit is not enabled for this customer", 400, undefined, origin);
+  if (rpcErr) {
+    const msg = rpcErr.message || "Borrow failed";
+    // Map known DB exceptions to appropriate HTTP status codes
+    if (msg.includes("Customer not found")) {
+      return error("Customer not found", 404, undefined, origin);
+    }
+    if (msg.includes("Credit is not enabled")) {
+      return error(msg, 400, undefined, origin);
+    }
+    if (msg.includes("Exceeds credit limit")) {
+      return error(msg, 400, undefined, origin);
+    }
+    return error(msg, 500, undefined, origin);
   }
 
-  const outstanding = await getOutstandingBalance(db, user.outletId, customer_id);
-  if (outstanding + Number(amount) > Number(customer.credit_limit)) {
-    return error(
-      `Exceeds credit limit. Outstanding: ${outstanding}, Limit: ${customer.credit_limit}`,
-      400,
-      undefined,
-      origin,
-    );
-  }
-
-  const balanceAfter = Math.round((outstanding + Number(amount)) * 100) / 100;
-
-  const { data: entry, error: insertErr } = await db
-    .from("khata_entries")
-    .insert({
-      outlet_id: user.outletId,
-      customer_id,
-      order_id: order_id || null,
-      type: "borrow",
-      amount: Number(amount),
-      balance_after: balanceAfter,
-      recorded_by: user.staffId || null,
-    })
-    .select()
-    .single();
-
-  if (insertErr) return error(insertErr.message, 500, undefined, origin);
-
+  const entry = Array.isArray(result) ? result[0] : result;
   return success(entry, 201, origin);
 }
 
@@ -662,14 +652,38 @@ async function setReminderSchedule(
   return success(data, 200, origin);
 }
 
-// ── POST: WhatsApp Webhook ────────────────────────────────────────────
+// ── WhatsApp Webhook HMAC Verification ───────────────────────────────
+
+async function verifyWebhookSignature(req: Request, body: string): Promise<boolean> {
+  const signature = req.headers.get("x-hub-signature-256");
+  if (!signature) return false;
+
+  const appSecret = Deno.env.get("WHATSAPP_APP_SECRET");
+  if (!appSecret) {
+    console.error("[Khata] WHATSAPP_APP_SECRET not configured — rejecting webhook");
+    throw new Error("WHATSAPP_APP_SECRET not configured");
+  }
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(appSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
+  const computed = "sha256=" + Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, "0")).join("");
+
+  return signature === computed;
+}
+
+// ── POST: WhatsApp Webhook (no JWT — called by Meta) ─────────────────
 
 async function whatsappWebhook(
   req: Request,
-  _user: AuthUser,
   body: Record<string, any>,
 ): Promise<Response> {
-  const origin = req.headers.get("Origin");
   const db = getSupabase();
 
   // Meta sends status updates in entry[].changes[].value.statuses[]
@@ -720,95 +734,154 @@ async function whatsappWebhook(
     }
   }
 
-  return success({ updated: updatedCount }, 200, origin);
+  return success({ updated: updatedCount });
+}
+
+// ── GET: WhatsApp Webhook Verification (no JWT — called by Meta) ─────
+
+function whatsappWebhookVerify(req: Request): Response {
+  const url = new URL(req.url);
+  const verifyToken = Deno.env.get("WHATSAPP_VERIFY_TOKEN");
+  const hubMode = url.searchParams.get("hub.mode");
+  const hubToken = url.searchParams.get("hub.verify_token");
+  const hubChallenge = url.searchParams.get("hub.challenge");
+
+  if (hubMode === "subscribe" && hubToken === verifyToken && hubChallenge) {
+    return new Response(hubChallenge, {
+      status: 200,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+  return error("Webhook verification failed", 403);
 }
 
 // ── Router ─────────────────────────────────────────────────────────────
 
-serve(
-  withAuth(async ({ req, user }) => {
-    const origin = req.headers.get("Origin");
-    const url = new URL(req.url);
+/** The main authenticated handler for all non-webhook routes. */
+const authenticatedHandler = withAuth(async ({ req, user }) => {
+  const origin = req.headers.get("Origin");
+  const url = new URL(req.url);
 
-    // ── GET routes ──
-    if (req.method === "GET") {
-      const action = url.searchParams.get("action");
+  // ── GET routes ──
+  if (req.method === "GET") {
+    const action = url.searchParams.get("action");
 
-      // WhatsApp webhook verification (Meta sends GET with hub.verify_token)
-      if (action === "whatsapp-webhook") {
-        const verifyToken = Deno.env.get("WHATSAPP_VERIFY_TOKEN");
-        const hubMode = url.searchParams.get("hub.mode");
-        const hubToken = url.searchParams.get("hub.verify_token");
-        const hubChallenge = url.searchParams.get("hub.challenge");
+    switch (action) {
+      case "dashboard":
+        return dashboard(req, user);
+      case "ledger":
+        return ledger(req, user);
+      case "overdue":
+        return overdue(req, user);
+      case "customer-credit":
+        return customerCredit(req, user);
+      case "message-logs":
+        return messageLogs(req, user);
+      case "reminder-schedules":
+        return reminderSchedules(req, user);
+      default:
+        return error(
+          "Unknown action. Use: dashboard, ledger, overdue, customer-credit, message-logs, reminder-schedules",
+          400,
+          undefined,
+          origin,
+        );
+    }
+  }
 
-        if (hubMode === "subscribe" && hubToken === verifyToken && hubChallenge) {
-          return new Response(hubChallenge, {
-            status: 200,
-            headers: { "Content-Type": "text/plain" },
-          });
-        }
-        return error("Webhook verification failed", 403, undefined, origin);
-      }
-
-      switch (action) {
-        case "dashboard":
-          return dashboard(req, user);
-        case "ledger":
-          return ledger(req, user);
-        case "overdue":
-          return overdue(req, user);
-        case "customer-credit":
-          return customerCredit(req, user);
-        case "message-logs":
-          return messageLogs(req, user);
-        case "reminder-schedules":
-          return reminderSchedules(req, user);
-        default:
-          return error(
-            "Unknown action. Use: dashboard, ledger, overdue, customer-credit, message-logs, reminder-schedules",
-            400,
-            undefined,
-            origin,
-          );
-      }
+  // ── POST routes ──
+  if (req.method === "POST") {
+    let body: Record<string, any>;
+    try {
+      body = await req.json();
+    } catch {
+      return error("Invalid JSON body", 400, undefined, origin);
     }
 
-    // ── POST routes ──
-    if (req.method === "POST") {
-      let body: Record<string, any>;
+    const action = body.action;
+
+    switch (action) {
+      case "borrow":
+        return borrow(req, user, body);
+      case "record-payment":
+        return recordPayment(req, user, body);
+      case "set-credit-limit":
+        return setCreditLimit(req, user, body);
+      case "waive":
+        return waive(req, user, body);
+      case "send-reminder":
+        return sendReminder(req, user, body);
+      case "set-reminder-schedule":
+        return setReminderSchedule(req, user, body);
+      default:
+        return error(
+          "Unknown action. Use: borrow, record-payment, set-credit-limit, waive, send-reminder, set-reminder-schedule",
+          400,
+          undefined,
+          origin,
+        );
+    }
+  }
+
+  return error("Method not allowed", 405, undefined, origin);
+});
+
+serve(async (req: Request): Promise<Response> => {
+  const url = new URL(req.url);
+  const action = url.searchParams.get("action");
+
+  // ── WhatsApp webhook routes bypass JWT auth ──
+  // GET: Meta webhook verification (hub.mode=subscribe)
+  if (req.method === "GET" && action === "whatsapp-webhook") {
+    return whatsappWebhookVerify(req);
+  }
+
+  // POST: Meta webhook delivery status callbacks
+  if (req.method === "POST") {
+    // Read body as text first so we can verify the HMAC signature
+    const bodyText = await req.text();
+
+    let body: Record<string, any>;
+    try {
+      body = JSON.parse(bodyText);
+    } catch {
+      // Not valid JSON — fall through to authenticated handler
+      // (will fail there too, but keeps error handling consistent)
+      // We need to reconstruct the request since body was consumed
+      const newReq = new Request(req.url, {
+        method: req.method,
+        headers: req.headers,
+        body: bodyText,
+      });
+      return authenticatedHandler(newReq);
+    }
+
+    if (body.action === "whatsapp-webhook" || body.object === "whatsapp_business_account") {
+      // Verify HMAC signature from Meta (throws if secret not configured)
+      let isValid: boolean;
       try {
-        body = await req.json();
-      } catch {
-        return error("Invalid JSON body", 400, undefined, origin);
+        isValid = await verifyWebhookSignature(req, bodyText);
+      } catch (e: any) {
+        if (e.message?.includes("WHATSAPP_APP_SECRET not configured")) {
+          return error("Webhook endpoint not configured", 503);
+        }
+        throw e;
       }
-
-      const action = body.action;
-
-      switch (action) {
-        case "borrow":
-          return borrow(req, user, body);
-        case "record-payment":
-          return recordPayment(req, user, body);
-        case "set-credit-limit":
-          return setCreditLimit(req, user, body);
-        case "waive":
-          return waive(req, user, body);
-        case "send-reminder":
-          return sendReminder(req, user, body);
-        case "set-reminder-schedule":
-          return setReminderSchedule(req, user, body);
-        case "whatsapp-webhook":
-          return whatsappWebhook(req, user, body);
-        default:
-          return error(
-            "Unknown action. Use: borrow, record-payment, set-credit-limit, waive, send-reminder, set-reminder-schedule, whatsapp-webhook",
-            400,
-            undefined,
-            origin,
-          );
+      if (!isValid) {
+        return error("Invalid webhook signature", 403);
       }
+      return whatsappWebhook(req, body);
     }
 
-    return error("Method not allowed", 405, undefined, origin);
-  }),
-);
+    // For all other POST actions, reconstruct request and route through auth
+    const newReq = new Request(req.url, {
+      method: req.method,
+      headers: req.headers,
+      body: bodyText,
+    });
+    return authenticatedHandler(newReq);
+  }
+
+  // ── All other requests go through JWT auth ──
+  return authenticatedHandler(req);
+});

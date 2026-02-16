@@ -61,20 +61,41 @@ async function createOrder(req: Request, user: AuthUser): Promise<Response> {
   const tableId = (body.tableId as string) || null;
   const customerId = (body.customerId as string) || null;
   const guestPhone = (body.guestPhone as string) || null;
-  const discountAmount = (body.discountAmount as number) || 0;
+  const rawDiscount = Number(body.discountAmount) || 0;
 
   // Enforce outlet_id matches the authenticated user
   if (user.outletId && outletId !== user.outletId) {
     return error("outlet_id does not match authenticated user", 403);
   }
 
+  // Validate each order item
+  for (let idx = 0; idx < items.length; idx++) {
+    const i = items[idx];
+    const qty = Number(i.quantity);
+    const price = Number(i.unitPrice);
+    if (!i.productId || typeof i.productId !== "string") {
+      return error(`Item ${idx}: productId is required`, 400);
+    }
+    if (!Number.isFinite(qty) || qty < 1) {
+      return error(`Item ${idx}: quantity must be a positive number`, 400);
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      return error(`Item ${idx}: unitPrice must be a non-negative number`, 400);
+    }
+  }
+
+  // Validate discount: must be non-negative
+  if (!Number.isFinite(rawDiscount) || rawDiscount < 0) {
+    return error("discountAmount must be a non-negative number", 400);
+  }
+
   // Server-side calculation
   const mappedItems = items.map((i: Record<string, unknown>) => ({
     product_id: i.productId as string,
-    product_name: i.productName as string,
-    quantity: i.quantity as number,
-    unit_price: i.unitPrice as number,
-    total_price: (i.unitPrice as number) * (i.quantity as number),
+    product_name: String(i.productName || "").slice(0, 200),
+    quantity: Number(i.quantity),
+    unit_price: Number(i.unitPrice),
+    total_price: Number(i.unitPrice) * Number(i.quantity),
     sale_unit: (i.saleUnit as string) || "piece",
     pieces_per_pack: (i.piecesPerPack as number) || null,
     variant_id: (i.variantId as string) || null,
@@ -94,7 +115,13 @@ async function createOrder(req: Request, user: AuthUser): Promise<Response> {
     );
   }
 
+  // Cap discount at subtotal + tax + nightSurcharge to prevent free orders
+  const discountAmount = Math.min(rawDiscount, subtotal + tax + nightSurcharge);
   const total = subtotal + tax + nightSurcharge - discountAmount;
+
+  if (total <= 0 && items.length > 0) {
+    return error("Order total must be positive. Check discount amount.", 400);
+  }
 
   const rpcParams = {
     p_outlet_id: outletId,
@@ -104,7 +131,7 @@ async function createOrder(req: Request, user: AuthUser): Promise<Response> {
     p_order_type: orderType,
     p_subtotal: subtotal,
     p_tax: tax,
-    p_total: Math.max(total, 0),
+    p_total: total,
     p_payment_method: (body.paymentMethod as string) || "cash",
     p_items: mappedItems,
   };
@@ -136,7 +163,7 @@ async function createOrder(req: Request, user: AuthUser): Promise<Response> {
       tax,
       nightSurcharge,
       discount: discountAmount,
-      total: Math.max(total, 0),
+      total: total,
     },
     201,
   );
@@ -271,7 +298,7 @@ async function getKdsOrders(req: Request, user: AuthUser): Promise<Response> {
 // ── PUT /kds/item — Update KDS Item Status ───────────────────────────
 async function updateKdsItemStatus(
   req: Request,
-  _user: AuthUser,
+  user: AuthUser,
 ): Promise<Response> {
   const { valid, errors, data: body } = await validateBody(req, {
     orderId: { required: true, type: "string" },
@@ -285,7 +312,19 @@ async function updateKdsItemStatus(
 
   if (!valid) return error(flattenErrors(errors), 400, errors);
 
+  // Verify order belongs to user's outlet
   const supabase = getSupabase();
+  const { data: orderCheck } = await supabase
+    .from("orders")
+    .select("id")
+    .eq("id", body.orderId as string)
+    .eq("outlet_id", user.outletId)
+    .maybeSingle();
+
+  if (!orderCheck) {
+    return error("Order not found in your outlet", 404);
+  }
+
   const { data, error: rpcError } = await supabase.rpc("bump_kds_item", {
     p_order_id: body.orderId as string,
     p_item_id: body.itemId as string,
@@ -303,14 +342,16 @@ async function updateKdsItemStatus(
 // ── GET /kds/history — KDS History ───────────────────────────────────
 async function getKdsHistory(
   req: Request,
-  _user: AuthUser,
+  user: AuthUser,
 ): Promise<Response> {
   const url = new URL(req.url);
-  const limit = parseInt(url.searchParams.get("limit") || "20", 10);
+  const rawLimit = parseInt(url.searchParams.get("limit") || "20", 10);
+  const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 20;
 
   const supabase = getSupabase();
   const { data, error: rpcError } = await supabase.rpc("get_kds_history_v2", {
     p_limit: limit,
+    p_outlet_id: user.outletId || null,
   });
 
   if (rpcError) {
@@ -348,7 +389,7 @@ async function getKdsHistory(
 // ── POST /kds/recall — Recall Order ──────────────────────────────────
 async function recallKdsOrder(
   req: Request,
-  _user: AuthUser,
+  user: AuthUser,
 ): Promise<Response> {
   const { valid, errors, data: body } = await validateBody(req, {
     orderId: { required: true, type: "string" },
@@ -356,7 +397,19 @@ async function recallKdsOrder(
 
   if (!valid) return error(flattenErrors(errors), 400, errors);
 
+  // Verify order belongs to user's outlet
   const supabase = getSupabase();
+  const { data: orderCheck } = await supabase
+    .from("orders")
+    .select("id")
+    .eq("id", body.orderId as string)
+    .eq("outlet_id", user.outletId)
+    .maybeSingle();
+
+  if (!orderCheck) {
+    return error("Order not found in your outlet", 404);
+  }
+
   const { error: rpcError } = await supabase.rpc("recall_kds_order", {
     p_order_id: body.orderId as string,
   });

@@ -1558,6 +1558,49 @@ export async function getRolePermissions() { return {} as RolePermissions; }
 export async function getOutletSettings(id: string) { return {} as OutletSettings; }
 export async function updateOutletSettings(st: any) { return {} as OutletSettings; }
 
+// ==========================================
+// Payment Settings
+// ==========================================
+export async function getPaymentSettings(outletId: string): Promise<PaymentSettings | null> {
+  const { data, error } = await supabase
+    .from('payment_settings')
+    .select('*')
+    .eq('outlet_id', outletId)
+    .maybeSingle();
+
+  if (error) {
+    console.error('[getPaymentSettings] Error:', error);
+    return null;
+  }
+
+  return data as PaymentSettings | null;
+}
+
+export async function updatePaymentSettings(outletId: string, settings: Partial<PaymentSettings>): Promise<PaymentSettings> {
+  const { data, error } = await supabase
+    .from('payment_settings')
+    .upsert(
+      {
+        outlet_id: outletId,
+        upi_enabled: settings.upi_enabled ?? true,
+        upi_address: settings.upi_address ?? '',
+        upi_merchant_name: settings.upi_merchant_name ?? '',
+        razorpay_enabled: settings.razorpay_enabled ?? false,
+        razorpay_key_id: settings.razorpay_key_id ?? '',
+      },
+      { onConflict: 'outlet_id' }
+    )
+    .select()
+    .single();
+
+  if (error) {
+    console.error('[updatePaymentSettings] Error:', error);
+    throw new Error(error.message || 'Failed to update payment settings');
+  }
+
+  return data as PaymentSettings;
+}
+
 
 // ==========================================
 // Types (Re-exported)
@@ -1863,6 +1906,16 @@ export interface AggregatorOrder { id: string; platform: 'swiggy' | 'zomato' | '
 export interface AnalyticsData { totalRevenue: number; grossSales?: number; netSales?: number; totalTax?: number; totalDiscount?: number; totalOrders: number; averageOrderValue: number; topProducts: { name: string; quantity: number; revenue: number }[]; }
 export interface RolePermissions { [role: string]: string[]; }
 export interface OutletSettings { id: string; name: string; address: string; phone: string; email: string; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; printerEnabled: boolean; kdsEnabled: boolean; aggregatorEnabled: boolean; }
+
+export interface PaymentSettings {
+  id?: string;
+  outlet_id: string;
+  upi_enabled: boolean;
+  upi_address: string;
+  upi_merchant_name: string;
+  razorpay_enabled: boolean;
+  razorpay_key_id: string;
+}
 
 // Utility to fix missing images, consolidate brands, and sync surge prices
 // Utility to fix missing images, consolidate brands, and sync surge prices

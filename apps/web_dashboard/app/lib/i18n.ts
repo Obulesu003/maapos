@@ -57,8 +57,8 @@ export function loadTranslations(locale: Locale, data: Record<string, string>) {
 export async function initI18n() {
   try {
     const [en, hi] = await Promise.all([
-      import('../../../messages/en.json').then((m) => m.default),
-      import('../../../messages/hi.json').then((m) => m.default),
+      import('../../messages/en.json').then((m) => m.default),
+      import('../../messages/hi.json').then((m) => m.default),
     ]);
     loadTranslations('en', en);
     loadTranslations('hi', hi);

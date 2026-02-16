@@ -4,10 +4,9 @@
 
 import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
-import { withAuth, getUser } from "../_shared/auth.ts";
+import { withAuth, type AuthUser } from "../_shared/auth.ts";
 import { validateBody } from "../_shared/validate.ts";
 import { success, error } from "../_shared/response.ts";
-import { corsHeaders, handleCors } from "../_shared/cors.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -327,15 +326,9 @@ async function deleteProduct(
 }
 
 serve(
-  withAuth(async (req: Request): Promise<Response> => {
-    // Handle CORS preflight
-    if (req.method === "OPTIONS") {
-      return handleCors(req);
-    }
-
+  withAuth(async ({ req, user }): Promise<Response> => {
     const url = new URL(req.url);
     const { id } = parseRoute(url);
-    const user = getUser(req);
     const { outletId, role } = user;
 
     try {

@@ -2,7 +2,8 @@
  * POST /api/payments/refund
  *
  * Processes a refund via Razorpay Refunds API.
- * Supports partial refunds (specify amount) or full refunds.
+ * Requires manager+ role. Supports partial refunds.
+ * Validates cumulative refund does not exceed original amount.
  *
  * Body: { transactionId: string, amount?: number (INR), reason?: string }
  * Returns: { success, refundId?, status?, message }
@@ -16,24 +17,34 @@ import {
   errorResponse,
   jsonResponse,
 } from '../_helpers';
+import { withApiAuth, AuthenticatedUser } from '../_middleware';
+import { refundSchema, validateBody } from '../_schemas';
+import { checkRateLimit, RATE_LIMITS } from '../_rate-limit';
 
-export async function POST(request: NextRequest) {
+async function handler(request: NextRequest, user: AuthenticatedUser) {
   try {
-    const body = await request.json();
-    const { transactionId, amount, reason } = body;
+    // Rate limit
+    const rateLimited = checkRateLimit(request, 'refund', RATE_LIMITS['refund']);
+    if (rateLimited) return rateLimited;
 
-    if (!transactionId) {
-      return errorResponse('transactionId is required');
+    const body = await request.json();
+    const { data: validated, error: validationError } = validateBody(refundSchema, body);
+
+    if (validationError) {
+      return errorResponse(validationError);
     }
+
+    const { transactionId, amount, reason } = validated;
 
     const { keyId, keySecret } = getRazorpayConfig();
     const supabase = getSupabase();
 
-    // Fetch the transaction
+    // Fetch the transaction scoped to outlet
     const { data: txn, error: fetchError } = await supabase
       .from('payment_transactions')
       .select('*')
       .eq('id', transactionId)
+      .eq('outlet_id', user.outletId)
       .single();
 
     if (fetchError || !txn) {
@@ -47,15 +58,27 @@ export async function POST(request: NextRequest) {
     }
 
     if (txn.status === 'refunded') {
-      return errorResponse('Transaction has already been refunded');
+      return errorResponse('Transaction has already been fully refunded');
     }
 
     if (txn.status !== 'captured') {
-      return errorResponse(`Cannot refund a payment with status: ${txn.status}. Only captured payments can be refunded.`);
+      return errorResponse(
+        'Cannot refund a payment with status: ' + txn.status + '. Only captured payments can be refunded.'
+      );
     }
 
-    // Determine refund amount
-    const refundAmountInr = amount && amount > 0 ? Math.min(amount, txn.amount) : txn.amount;
+    // Calculate cumulative refund and validate
+    const previousRefunds = txn.refund_amount || 0;
+    const remainingRefundable = txn.amount - previousRefunds;
+
+    if (remainingRefundable <= 0) {
+      return errorResponse('Transaction has already been fully refunded');
+    }
+
+    const refundAmountInr = amount && amount > 0
+      ? Math.min(amount, remainingRefundable)
+      : remainingRefundable;
+
     const refundAmountPaisa = Math.round(refundAmountInr * 100);
 
     // Call Razorpay Refunds API
@@ -72,6 +95,7 @@ export async function POST(request: NextRequest) {
           notes: {
             reason: reason || 'Refund requested',
             transaction_id: transactionId,
+            refunded_by: user.userId,
           },
         }),
       }
@@ -80,22 +104,21 @@ export async function POST(request: NextRequest) {
     if (!rzpResponse.ok) {
       const errData = await rzpResponse.json().catch(() => ({}));
       console.error('[Refund] Razorpay API error:', errData);
-      return errorResponse(
-        errData.error?.description || 'Refund failed at payment gateway',
-        502
-      );
+      return errorResponse('Refund failed at payment gateway', 502);
     }
 
     const refundData = await rzpResponse.json();
 
     // Update transaction record
-    const newStatus = refundAmountInr >= txn.amount ? 'refunded' : 'captured'; // partial stays captured
+    const totalRefunded = previousRefunds + refundAmountInr;
+    const newStatus = totalRefunded >= txn.amount ? 'refunded' : 'captured';
+
     await supabase
       .from('payment_transactions')
       .update({
         status: newStatus,
         refund_id: refundData.id,
-        refund_amount: (txn.refund_amount || 0) + refundAmountInr,
+        refund_amount: totalRefunded,
         refund_reason: reason || 'Refund requested',
       })
       .eq('id', transactionId);
@@ -105,12 +128,15 @@ export async function POST(request: NextRequest) {
       refundId: refundData.id,
       status: newStatus,
       refundedAmount: refundAmountInr,
-      message: refundAmountInr >= txn.amount
+      totalRefunded,
+      message: totalRefunded >= txn.amount
         ? 'Full refund processed successfully'
         : `Partial refund of INR ${refundAmountInr} processed successfully`,
     });
   } catch (err: any) {
     console.error('[Refund] Unexpected error:', err);
-    return errorResponse(err.message || 'Internal server error', 500);
+    return errorResponse('Internal server error', 500);
   }
 }
+
+export const POST = withApiAuth(handler, { requiredRoles: ['manager'] });

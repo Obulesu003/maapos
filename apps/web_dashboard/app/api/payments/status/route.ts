@@ -2,32 +2,45 @@
  * GET /api/payments/status?id=<transaction_id>
  *
  * Returns the current status of a payment transaction.
+ * Scoped to the authenticated user's outlet.
  */
 
 import { NextRequest } from 'next/server';
 import { getSupabase, errorResponse, jsonResponse } from '../_helpers';
+import { withApiAuth, AuthenticatedUser } from '../_middleware';
+import { statusQuerySchema, validateBody } from '../_schemas';
+import { checkRateLimit, RATE_LIMITS } from '../_rate-limit';
 
-export async function GET(request: NextRequest) {
+async function handler(request: NextRequest, user: AuthenticatedUser) {
   try {
+    // Rate limit
+    const rateLimited = checkRateLimit(request, 'status', RATE_LIMITS['status']);
+    if (rateLimited) return rateLimited;
+
     const url = new URL(request.url);
     const id = url.searchParams.get('id');
 
-    if (!id) {
-      return errorResponse('Query parameter "id" is required');
+    const { data: validated, error: validationError } = validateBody(statusQuerySchema, { id });
+
+    if (validationError) {
+      return errorResponse(validationError);
     }
 
     const supabase = getSupabase();
 
+    // Scope query to user's outlet
     const { data: txn, error } = await supabase
       .from('payment_transactions')
-      .select('*')
-      .eq('id', id)
+      .select('id, order_id, status, amount, currency, method, tip_amount, razorpay_payment_id, razorpay_order_id, refund_id, refund_amount, created_at, updated_at')
+      .eq('id', validated.id)
+      .eq('outlet_id', user.outletId)
       .single();
 
     if (error || !txn) {
       return errorResponse('Transaction not found', 404);
     }
 
+    // Return data without sensitive fields (no signature)
     return jsonResponse({
       id: txn.id,
       orderId: txn.order_id,
@@ -45,6 +58,8 @@ export async function GET(request: NextRequest) {
     });
   } catch (err: any) {
     console.error('[PaymentStatus] Error:', err);
-    return errorResponse(err.message || 'Internal server error', 500);
+    return errorResponse('Internal server error', 500);
   }
 }
+
+export const GET = withApiAuth(handler);

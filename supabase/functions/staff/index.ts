@@ -4,10 +4,9 @@
 
 import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
-import { withAuth, getUser } from "../_shared/auth.ts";
+import { withAuth, hashPin, type AuthUser } from "../_shared/auth.ts";
 import { validateBody } from "../_shared/validate.ts";
 import { success, error } from "../_shared/response.ts";
-import { corsHeaders, handleCors } from "../_shared/cors.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -106,12 +105,15 @@ async function createStaff(
     }
   }
 
-  // Check for duplicate PIN within outlet
+  // Hash the PIN before storage and duplicate check
+  const hashedPin = await hashPin(body.pin.trim());
+
+  // Check for duplicate PIN within outlet (compare hashed values)
   const { data: existingPin } = await db
     .from("staff")
     .select("id")
     .eq("outlet_id", outletId)
-    .eq("pin", body.pin.trim())
+    .eq("pin", hashedPin)
     .eq("is_active", true)
     .maybeSingle();
 
@@ -125,7 +127,7 @@ async function createStaff(
       name: body.name.trim(),
       phone: body.phone?.trim() || "",
       role: body.role,
-      pin: body.pin.trim(),
+      pin: hashedPin,
       outlet_id: outletId,
       is_active: body.is_active ?? true,
     })
@@ -181,20 +183,20 @@ async function updateStaff(
   if (body.name !== undefined) updates.name = body.name;
   if (body.phone !== undefined) updates.phone = body.phone;
   if (body.role !== undefined) updates.role = body.role;
-  if (body.pin !== undefined) updates.pin = body.pin;
+  if (body.pin !== undefined) updates.pin = await hashPin(body.pin.trim());
   if (body.is_active !== undefined) updates.is_active = body.is_active;
 
   if (Object.keys(updates).length === 0) {
     return error("No fields to update.", 400);
   }
 
-  // If PIN is being changed, check for duplicate within outlet
+  // If PIN is being changed, check for duplicate within outlet (compare hashed values)
   if (updates.pin) {
     const { data: existingPin } = await db
       .from("staff")
       .select("id")
       .eq("outlet_id", outletId)
-      .eq("pin", updates.pin.trim())
+      .eq("pin", updates.pin)
       .eq("is_active", true)
       .neq("id", staffId)
       .maybeSingle();
@@ -245,14 +247,9 @@ async function updateStaff(
 }
 
 serve(
-  withAuth(async (req: Request): Promise<Response> => {
-    if (req.method === "OPTIONS") {
-      return handleCors(req);
-    }
-
+  withAuth(async ({ req, user }): Promise<Response> => {
     const url = new URL(req.url);
     const { id } = parseRoute(url);
-    const user = getUser(req);
     const { outletId, role } = user;
 
     try {

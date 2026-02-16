@@ -355,6 +355,18 @@ async function updateStockItem(
 
   const db = getSupabase();
 
+  // Verify item belongs to user's outlet
+  const { data: itemCheck } = await db
+    .from("stock_items")
+    .select("id")
+    .eq("id", itemId)
+    .eq("outlet_id", user.outletId)
+    .maybeSingle();
+
+  if (!itemCheck) {
+    return error("Stock item not found in your outlet.", 404);
+  }
+
   // Build update payload from known fields
   const updates: Record<string, any> = {};
   const fieldMap: Record<string, string> = {
@@ -461,11 +473,12 @@ async function deleteStockItem(
 
   const db = getSupabase();
 
-  // Get item details for cleanup
+  // Get item details for cleanup (scoped to user's outlet)
   const { data: item } = await db
     .from("stock_items")
     .select("name")
     .eq("id", itemId)
+    .eq("outlet_id", user.outletId)
     .single();
 
   if (!item) return error("Stock item not found.", 404);
@@ -486,6 +499,7 @@ async function deleteStockItem(
     const { data: namedProducts } = await db
       .from("products")
       .select("id")
+      .eq("outlet_id", user.outletId)
       .ilike("name", `%${item.name}%`);
 
     if (namedProducts) {
@@ -533,6 +547,18 @@ async function restockItem(
   if (!valid) return error(errors.join(", "), 400);
 
   const db = getSupabase();
+
+  // Verify item belongs to user's outlet
+  const { data: itemCheck } = await db
+    .from("stock_items")
+    .select("id")
+    .eq("id", itemId)
+    .eq("outlet_id", user.outletId)
+    .maybeSingle();
+
+  if (!itemCheck) {
+    return error("Stock item not found in your outlet.", 404);
+  }
 
   // Log the transaction
   const { error: txError } = await db.from("inventory_transactions").insert({
@@ -609,13 +635,25 @@ async function logWastage(
   const db = getSupabase();
   const qty = body.quantity as number;
 
+  // Verify item belongs to user's outlet
+  const { data: itemCheck } = await db
+    .from("stock_items")
+    .select("id")
+    .eq("id", itemId)
+    .eq("outlet_id", user.outletId)
+    .maybeSingle();
+
+  if (!itemCheck) {
+    return error("Stock item not found in your outlet.", 404);
+  }
+
   // Log the wastage transaction
   const { error: txError } = await db.from("inventory_transactions").insert({
     stock_item_id: itemId,
     type: "wastage",
     quantity: -qty,
     notes: body.reason,
-    staff_id: (body.staffId as string) || user.staffId,
+    staff_id: user.staffId,
   });
 
   if (txError) return error(txError.message, 500);
@@ -649,6 +687,7 @@ async function logWastage(
 async function getItemHistory(
   req: Request,
   itemId: string,
+  user: AuthUser,
 ): Promise<Response> {
   const { limit, offset } = parsePagination(req);
   const url = new URL(req.url);
@@ -657,6 +696,18 @@ async function getItemHistory(
   const dateTo = url.searchParams.get("date_to");
 
   const db = getSupabase();
+
+  // Verify item belongs to user's outlet
+  const { data: itemCheck } = await db
+    .from("stock_items")
+    .select("id")
+    .eq("id", itemId)
+    .eq("outlet_id", user.outletId)
+    .maybeSingle();
+
+  if (!itemCheck) {
+    return error("Stock item not found in your outlet.", 404);
+  }
 
   // Try stock_history first (detailed), fall back to inventory_transactions
   let query = db
@@ -755,11 +806,12 @@ async function adjustStock(
   const db = getSupabase();
   const qty = body.quantity as number;
 
-  // Get current stock for logging
+  // Get current stock for logging (scoped to user's outlet)
   const { data: current } = await db
     .from("stock_items")
     .select("current_stock, name")
     .eq("id", itemId)
+    .eq("outlet_id", user.outletId)
     .single();
 
   if (!current) return error("Stock item not found.", 404);
@@ -833,7 +885,7 @@ const handler = withAuth(async (req: Request, user: AuthUser) => {
 
     // GET /:id/history
     if (method === "GET" && action === "history") {
-      return await getItemHistory(req, id);
+      return await getItemHistory(req, id, user);
     }
 
     // PUT /:id/adjust
