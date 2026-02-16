@@ -1,14 +1,13 @@
 import { Router, Request, Response } from 'express';
 import { db, staff } from '../database/db';
 import { eq, and } from 'drizzle-orm';
-import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import { StaffLoginSchema } from '../middleware/validation';
+import { signToken } from '../middleware/expressAuth';
 
 const router = Router();
 
-// JWT Config
-const JWT_SECRET = process.env.JWT_SECRET || 'maa-pos-secret-key-change-in-prod';
+// Auth Config
 const TOKEN_EXPIRY = 24 * 60 * 60; // 24 hours
 const SALT_ROUNDS = 10;
 
@@ -16,18 +15,6 @@ const SALT_ROUNDS = 10;
 const loginAttempts = new Map<string, { count: number; lastAttempt: number }>();
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_DURATION = 15 * 60 * 1000;
-
-function generateJWT(payload: any) {
-    const header = { alg: 'HS256', typ: 'JWT' };
-    const encodeBase64 = (obj: any) => Buffer.from(JSON.stringify(obj)).toString('base64url');
-    const headerB64 = encodeBase64(header);
-    const payloadB64 = encodeBase64(payload);
-    const signature = crypto
-        .createHmac('sha256', JWT_SECRET)
-        .update(`${headerB64}.${payloadB64}`)
-        .digest('base64url');
-    return `${headerB64}.${payloadB64}.${signature}`;
-}
 
 router.post('/login', async (req: Request, res: Response) => {
     try {
@@ -90,17 +77,12 @@ router.post('/login', async (req: Request, res: Response) => {
         // Success
         loginAttempts.delete(rateLimitKey);
 
-        const now = Math.floor(Date.now() / 1000);
-        const payload = {
+        const token = signToken({
             sub: staffMember.id,
             outletId: staffMember.outletId,
             role: staffMember.role,
             name: staffMember.name,
-            iat: now,
-            exp: now + TOKEN_EXPIRY,
-        };
-
-        const token = generateJWT(payload);
+        });
 
         res.json({
             success: true,

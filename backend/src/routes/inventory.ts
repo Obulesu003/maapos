@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { db, stockCategories, stockItems, stockVariants, inventoryTransactions, staff } from '../database/db';
-import { eq, and, sql, gte, lte, desc } from 'drizzle-orm';
+import { eq, and, sql, gte, lte, desc, count, inArray } from 'drizzle-orm';
 import { authenticate, AuthenticatedRequest } from '../middleware/expressAuth';
 import { z } from 'zod';
 
@@ -69,30 +69,45 @@ router.post('/createStockCategory', authenticate(['manager', 'admin']), async (r
 });
 
 /**
- * GET /getStockItems
+ * GET /getStockItems (paginated)
  */
 router.get('/getStockItems', authenticate(), async (req: AuthenticatedRequest, res: Response) => {
     try {
         const outletId = req.user?.outletId;
         console.log(`[Inventory] getStockItems called by User: ${req.user?.sub}, Outlet: ${outletId}`);
 
-        // Get all ACTIVE stock items for this outlet (filter out deleted)
+        const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 200);
+        const offset = Math.max(parseInt(req.query.offset as string) || 0, 0);
+
+        const whereClause = and(
+            eq(stockItems.outletId, outletId!),
+            eq(stockItems.isActive, true)
+        );
+
+        // Get total count
+        const [{ total }] = await db.select({ total: count() }).from(stockItems).where(whereClause);
+
+        // Get paginated ACTIVE stock items for this outlet
         const items = await db
             .select()
             .from(stockItems)
-            .where(
-                and(
-                    eq(stockItems.outletId, outletId!),
-                    eq(stockItems.isActive, true)
-                )
-            )
-            .orderBy(stockItems.category, stockItems.name);
+            .where(whereClause)
+            .orderBy(stockItems.category, stockItems.name)
+            .limit(limit)
+            .offset(offset);
 
-        // Get all active variants
-        const variants = await db
-            .select()
-            .from(stockVariants)
-            .where(eq(stockVariants.isActive, true));
+        // Batch-fetch only variants for the fetched items
+        let variants: any[] = [];
+        if (items.length > 0) {
+            const itemIds = items.map(i => i.id);
+            variants = await db
+                .select()
+                .from(stockVariants)
+                .where(and(
+                    eq(stockVariants.isActive, true),
+                    inArray(stockVariants.stockItemId, itemIds)
+                ));
+        }
 
         // Compute stock status and attach variants
         const itemsWithVariants = items.map(item => {
@@ -110,7 +125,7 @@ router.get('/getStockItems', authenticate(), async (req: AuthenticatedRequest, r
             };
         });
 
-        res.json(itemsWithVariants);
+        res.json({ data: itemsWithVariants, total: Number(total) });
     } catch (error) {
         console.error('[Inventory] Get Items Error:', error);
         res.status(500).json({ error: 'Failed to fetch stock items' });

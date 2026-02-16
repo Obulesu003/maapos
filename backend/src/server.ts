@@ -1,6 +1,9 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import helmet from 'helmet';
+import compression from 'compression';
+import { v4 as uuidv4 } from 'uuid';
 
 // Load environment variables
 dotenv.config();
@@ -8,15 +11,43 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 7071; // Default to Azure Function port for familiarity
 
-// Middleware
+// Security & Performance Middleware
+app.use(helmet());
+app.use(compression());
 app.use(cors());
 app.use(express.json());
 import path from 'path';
 app.use('/api/uploads', express.static(path.join(__dirname, '../uploads')));
 
-// Logger
+// Request ID middleware
 app.use((req, res, next) => {
-    console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl}`);
+    const requestId = uuidv4();
+    req.headers['x-request-id'] = requestId;
+    res.setHeader('X-Request-Id', requestId);
+    next();
+});
+
+// Request logging
+app.use((req, res, next) => {
+    const start = Date.now();
+    const requestId = req.headers['x-request-id'];
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl} [${requestId}]`);
+
+    res.on('finish', () => {
+        const duration = Date.now() - start;
+        console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms [${requestId}]`);
+    });
+
+    next();
+});
+
+// 30 second request timeout
+app.use((req, res, next) => {
+    req.setTimeout(30000, () => {
+        if (!res.headersSent) {
+            res.status(408).json({ error: 'Request timeout' });
+        }
+    });
     next();
 });
 

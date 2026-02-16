@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { db, modifierGroups, modifierOptions, productModifiers, products } from '../database/db';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, sql, inArray } from 'drizzle-orm';
 import { authenticate, AuthenticatedRequest } from '../middleware/expressAuth';
 
 const router = Router();
@@ -85,7 +85,7 @@ router.post('/linkModifier', authenticate(['manager', 'admin']), async (req: Aut
     }
 });
 
-// Get Modifiers for a Product (Deep fetch)
+// Get Modifiers for a Product (batch-fetch options instead of N+1)
 router.get('/getProductModifiers/:productId', authenticate(['waiter', 'captain', 'manager', 'admin']), async (req: AuthenticatedRequest, res: Response) => {
     try {
         const { productId } = req.params;
@@ -97,17 +97,28 @@ router.get('/getProductModifiers/:productId', authenticate(['waiter', 'captain',
             .innerJoin(modifierGroups, eq(productModifiers.groupId, modifierGroups.id))
             .where(eq(productModifiers.productId, productId as string));
 
-        // For each group, fetch options
-        const result = await Promise.all(links.map(async (link) => {
-            const options = await db
-                .select()
-                .from(modifierOptions)
-                .where(eq(modifierOptions.groupId, link.group.id));
+        if (links.length === 0) {
+            return res.json([]);
+        }
 
-            return {
-                ...link.group,
-                options
-            };
+        // Batch-fetch all options for all groups in a single query
+        const groupIds = links.map(link => link.group.id);
+        const allOptions = await db
+            .select()
+            .from(modifierOptions)
+            .where(inArray(modifierOptions.groupId, groupIds));
+
+        // Group options by groupId in JS
+        const optionsByGroupId = new Map<string, typeof allOptions>();
+        for (const option of allOptions) {
+            const key = option.groupId!;
+            if (!optionsByGroupId.has(key)) optionsByGroupId.set(key, []);
+            optionsByGroupId.get(key)!.push(option);
+        }
+
+        const result = links.map(link => ({
+            ...link.group,
+            options: optionsByGroupId.get(link.group.id) || []
         }));
 
         res.json(result);

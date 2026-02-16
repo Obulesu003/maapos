@@ -108,6 +108,27 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                         </div>
                     </div>
 
+                    {/* Payment Method */}
+                    {order.paymentMethod && (
+                        <div className="mt-4 text-center text-sm">
+                            <p className="text-gray-500">
+                                Payment: <span className="font-bold">
+                                    {order.paymentMethod === 'borrow' ? 'CREDIT / UDHAR' : order.paymentMethod.toUpperCase()}
+                                </span>
+                            </p>
+                        </div>
+                    )}
+
+                    {/* Credit/Borrow Note */}
+                    {order.paymentMethod === 'borrow' && (
+                        <div className="mt-2 border border-dashed border-gray-400 rounded p-2 text-center">
+                            <p className="text-sm font-semibold text-gray-700">This order is on credit.</p>
+                            {order.outstandingBalance !== undefined && (
+                                <p className="text-xs text-gray-500">Outstanding balance: ₹{Number(order.outstandingBalance).toFixed(2)}</p>
+                            )}
+                        </div>
+                    )}
+
                     <div className="mt-8 text-center text-xs text-gray-400">
                         <p>Thank you for dining with us!</p>
                         <p className="mt-1">Powered by MAA POS</p>

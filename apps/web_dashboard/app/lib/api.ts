@@ -1,6 +1,11 @@
+// LEGACY: Direct Supabase client - migrating to edge-api.ts
 /**
  * API Client for MAA POS Backend - Supabase Edition
  * Handles direct DB interaction via Supabase SDK
+ *
+ * @deprecated Use edge-api.ts instead. This file calls Supabase directly;
+ * edge-api.ts routes through Edge Functions for proper auth, validation,
+ * and rate-limiting.
  */
 
 import { supabase } from './supabaseClient';
@@ -306,10 +311,12 @@ export interface ModifierOption {
   groupId: string;
   name: string;
   price: number;
+  sortOrder?: number;
+  isAvailable?: boolean;
 }
 
 export async function getModifierGroups() {
-  const { data, error } = await supabase.from('modifier_groups').select('*, modifier_options(*)');
+  const { data, error } = await supabase.from('modifier_groups').select('*, modifier_options(*)').order('name', { ascending: true });
   if (error) throw error;
 
   return data.map((g: any) => ({
@@ -321,7 +328,9 @@ export async function getModifierGroups() {
       id: o.id,
       groupId: o.group_id,
       name: o.name,
-      price: parseFloat(o.price)
+      price: parseFloat(o.price),
+      sortOrder: o.sort_order ?? 0,
+      isAvailable: o.is_available ?? true,
     })) || []
   })) as ModifierGroup[];
 }
@@ -393,6 +402,118 @@ export async function getProductModifiers(productId: string) {
       }))
     };
   }) as ModifierGroup[];
+}
+
+export async function updateModifierGroup(groupId: string, data: { name?: string; minSelect?: number; maxSelect?: number }) {
+  const updates: Record<string, unknown> = {};
+  if (data.name !== undefined) updates.name = data.name.trim();
+  if (data.minSelect !== undefined) updates.min_select = data.minSelect;
+  if (data.maxSelect !== undefined) updates.max_select = data.maxSelect;
+
+  const { data: group, error } = await supabase
+    .from('modifier_groups')
+    .update(updates)
+    .eq('id', groupId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return { id: group.id, name: group.name, minSelect: group.min_select, maxSelect: group.max_select };
+}
+
+export async function updateModifierOption(optionId: string, data: { name?: string; price?: number; sortOrder?: number }) {
+  const updates: Record<string, unknown> = {};
+  if (data.name !== undefined) updates.name = data.name.trim();
+  if (data.price !== undefined) updates.price = data.price;
+  if (data.sortOrder !== undefined) updates.sort_order = data.sortOrder;
+
+  const { data: opt, error } = await supabase
+    .from('modifier_options')
+    .update(updates)
+    .eq('id', optionId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return { id: opt.id, groupId: opt.group_id, name: opt.name, price: parseFloat(opt.price), sortOrder: opt.sort_order ?? 0, isAvailable: opt.is_available ?? true };
+}
+
+export async function deleteModifierGroup(groupId: string) {
+  // Cascade: delete product_modifiers links
+  await supabase.from('product_modifiers').delete().eq('group_id', groupId);
+  // Cascade: delete modifier_options
+  await supabase.from('modifier_options').delete().eq('group_id', groupId);
+  // Delete the group
+  const { error } = await supabase.from('modifier_groups').delete().eq('id', groupId);
+  if (error) throw error;
+  return { deleted: true };
+}
+
+export async function deleteModifierOption(optionId: string) {
+  const { error } = await supabase.from('modifier_options').delete().eq('id', optionId);
+  if (error) throw error;
+  return { deleted: true };
+}
+
+export async function toggleModifierOption(optionId: string) {
+  // Fetch current value
+  const { data: current, error: fetchErr } = await supabase
+    .from('modifier_options')
+    .select('is_available')
+    .eq('id', optionId)
+    .single();
+  if (fetchErr) throw fetchErr;
+
+  const newVal = !(current.is_available ?? true);
+  const { data: opt, error } = await supabase
+    .from('modifier_options')
+    .update({ is_available: newVal })
+    .eq('id', optionId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return { id: opt.id, groupId: opt.group_id, name: opt.name, price: parseFloat(opt.price), sortOrder: opt.sort_order ?? 0, isAvailable: opt.is_available };
+}
+
+export async function unlinkModifier(productId: string, groupId: string) {
+  const { error } = await supabase
+    .from('product_modifiers')
+    .delete()
+    .eq('product_id', productId)
+    .eq('group_id', groupId);
+  if (error) throw error;
+  return { unlinked: true };
+}
+
+export async function bulkLinkModifier(groupId: string, productIds: string[]) {
+  // Get existing links
+  const { data: existing } = await supabase
+    .from('product_modifiers')
+    .select('product_id')
+    .eq('group_id', groupId)
+    .in('product_id', productIds);
+
+  const alreadyLinked = new Set((existing || []).map((l: any) => l.product_id));
+  const newLinks = productIds
+    .filter(id => !alreadyLinked.has(id))
+    .map(product_id => ({ product_id, group_id: groupId }));
+
+  if (newLinks.length > 0) {
+    const { error } = await supabase.from('product_modifiers').insert(newLinks);
+    if (error) throw error;
+  }
+
+  return { linked: newLinks.length, skipped: alreadyLinked.size };
+}
+
+export async function getLinkedProductIds(groupId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('product_modifiers')
+    .select('product_id')
+    .eq('group_id', groupId);
+  if (error) throw error;
+  return (data || []).map((l: any) => l.product_id);
 }
 
 // ==========================================
@@ -604,14 +725,159 @@ export async function getOrders(filters?: { status?: string; date?: string }) {
 }
 
 // KDS - Stubbed for now
-export async function getKdsOrders(station?: string) {
-  return [] as KdsOrder[];
+export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
+  try {
+    // Fetch active orders via the fixed RPC function
+    const { data: rawOrders, error } = await supabase.rpc('get_active_shop_orders', {
+      p_outlet_id: null
+    });
+
+    if (error) {
+      console.error('[getKdsOrders] RPC error:', error);
+      throw error;
+    }
+
+    if (!rawOrders || !Array.isArray(rawOrders) || rawOrders.length === 0) {
+      return [];
+    }
+
+    // Transform the data to match KdsOrder interface
+    const orders: KdsOrder[] = rawOrders.map((order: any) => ({
+      id: order.id,
+      orderNumber: order.orderNumber,
+      tableNumber: order.tableNumber,
+      createdAt: order.createdAt,
+      status: order.status,
+      priority: order.priority,
+      items: (order.items || []).map((item: any) => ({
+        id: item.id,
+        productName: item.productName,
+        quantity: item.quantity,
+        modifiers: item.modifiers || [],
+        notes: item.notes,
+        station: item.station,
+        status: item.status
+      }))
+    }));
+
+    // Filter by station if provided
+    if (station && station !== 'all' && station !== 'All Stations') {
+      return orders.filter(order =>
+        order.items.some(item => item.station === station)
+      ).map(order => ({
+        ...order,
+        items: order.items.filter(item => item.station === station)
+      }));
+    }
+
+    return orders;
+  } catch (error) {
+    console.error('[getKdsOrders] Failed to fetch orders:', error);
+    return [];
+  }
 }
 
 export async function updateKdsOrderStatus(orderId: string, itemId: string, status: string) {
-  return { success: true };
+  try {
+    // Use the bump_kds_item RPC function we created
+    const { data, error } = await supabase.rpc('bump_kds_item', {
+      p_order_id: orderId,
+      p_item_id: itemId,
+      p_status: status
+    });
+
+    if (error) {
+      console.error('[updateKdsOrderStatus] RPC error:', error);
+      throw error;
+    }
+
+    return { success: data?.success || true };
+  } catch (error) {
+    console.error('[updateKdsOrderStatus] Failed to update status:', error);
+    return { success: false };
+  }
 }
 
+// KDS History (for recall feature)
+export async function getKdsHistory(limit: number = 20): Promise<KdsOrder[]> {
+  try {
+    const { data, error } = await supabase.rpc('get_kds_history_v2', {
+      p_limit: limit
+    });
+
+    if (error) {
+      console.error('[getKdsHistory] RPC error:', error);
+      return [];
+    }
+
+    if (!data || !Array.isArray(data)) return [];
+
+    return data.map((order: any) => ({
+      id: order.id,
+      orderNumber: order.orderNumber,
+      tableNumber: order.tableNumber,
+      createdAt: order.createdAt,
+      status: order.status,
+      priority: order.priority,
+      items: (order.items || []).map((item: any) => ({
+        id: item.id,
+        productName: item.productName,
+        quantity: item.quantity,
+        modifiers: item.modifiers || [],
+        notes: item.notes,
+        station: item.station,
+        status: item.status
+      }))
+    }));
+  } catch (error) {
+    console.error('[getKdsHistory] Error:', error);
+    return [];
+  }
+}
+
+// Recall order (bring back from completed)
+export async function recallOrder(orderId: string) {
+  try {
+    const { error } = await supabase.rpc('recall_kds_order', {
+      p_order_id: orderId
+    });
+
+    if (error) {
+      console.error('[recallOrder] RPC error:', error);
+      throw error;
+    }
+
+    return { success: true };
+  } catch (error) {
+    console.error('[recallOrder] Error:', error);
+    throw error;
+  }
+}
+
+// Get kitchen stations
+export async function getStations(outletId: string) {
+  try {
+    const { data, error } = await supabase
+      .from('kitchen_stations')
+      .select('*')
+      .eq('outlet_id', outletId)
+      .eq('is_active', true)
+      .order('name');
+
+    if (error) throw error;
+
+    return (data || []).map((station: any) => ({
+      id: station.id,
+      name: station.name,
+      description: station.description,
+      isActive: station.is_active,
+      targetTatMinutes: station.target_tat_minutes || 15
+    }));
+  } catch (error) {
+    console.error('[getStations] Error:', error);
+    return [];
+  }
+}
 
 // Discounts - Stubbed
 export async function getDiscounts() {
@@ -2507,4 +2773,128 @@ export async function createGuestOrder(order: CreateGuestOrderRequest, profile: 
   if (itemsError) throw itemsError;
 
   return orderData;
+}
+
+// ============================================
+// KDS Authentication API
+// ============================================
+
+export interface KdsAuthResult {
+  success: boolean;
+  credentialId?: string;
+  stationId?: string;
+  stationName?: string;
+  role?: 'admin' | 'expo' | 'station';
+  sessionId?: string;
+}
+
+export async function verifyKdsPin(pin: string): Promise<KdsAuthResult> {
+  try {
+    const { data, error } = await supabase.rpc('verify_kds_pin', {
+      p_pin: pin,
+      p_ip_address: typeof window !== 'undefined' ? window.location.hostname : null,
+      p_user_agent: typeof window !== 'undefined' ? navigator.userAgent : null,
+    });
+
+    if (error) {
+      console.error('[verifyKdsPin] RPC error:', error);
+      return { success: false };
+    }
+
+    if (!data || data.length === 0) {
+      return { success: false };
+    }
+
+    const result = data[0];
+    return {
+      success: result.success,
+      credentialId: result.credential_id,
+      stationId: result.station_id,
+      stationName: result.station_name,
+      role: result.role,
+      sessionId: result.session_id,
+    };
+  } catch (error) {
+    console.error('[verifyKdsPin] Error:', error);
+    return { success: false };
+  }
+}
+
+export async function updateKdsPin(stationId: string, newPin: string, adminSessionId?: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc('update_kds_pin', {
+      p_station_id: stationId,
+      p_new_pin: newPin,
+      p_admin_user_id: adminSessionId || null,
+    });
+
+    if (error) {
+      console.error('[updateKdsPin] RPC error:', error);
+      return false;
+    }
+
+    return data === true;
+  } catch (error) {
+    console.error('[updateKdsPin] Error:', error);
+    return false;
+  }
+}
+
+export async function logoutKdsSession(sessionId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc('logout_kds_session', {
+      p_session_id: sessionId,
+    });
+
+    if (error) {
+      console.error('[logoutKdsSession] RPC error:', error);
+      return false;
+    }
+
+    return data === true;
+  } catch (error) {
+    console.error('[logoutKdsSession] Error:', error);
+    return false;
+  }
+}
+
+export async function getKdsCredentials(): Promise<any[]> {
+  try {
+    const { data, error } = await supabase
+      .from('kds_stations_view')
+      .select('id, station_id, station_name, role, is_active, last_login_at, login_count')
+      .eq('is_active', true)
+      .order('role', { ascending: false })
+      .order('station_name', { ascending: true });
+
+    if (error) {
+      console.error('[getKdsCredentials] Error:', error);
+      return [];
+    }
+
+    return data || [];
+  } catch (error) {
+    console.error('[getKdsCredentials] Error:', error);
+    return [];
+  }
+}
+
+export async function getKdsLoginSessions(limit: number = 50): Promise<any[]> {
+  try {
+    const { data, error } = await supabase
+      .from('kds_sessions_view')
+      .select('id, station_id, logged_in_at, logged_out_at, session_duration_minutes')
+      .order('logged_in_at', { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      console.error('[getKdsLoginSessions] Error:', error);
+      return [];
+    }
+
+    return data || [];
+  } catch (error) {
+    console.error('[getKdsLoginSessions] Error:', error);
+    return [];
+  }
 }

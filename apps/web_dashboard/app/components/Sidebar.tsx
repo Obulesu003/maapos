@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { useState, useEffect } from 'react';
 
@@ -26,6 +27,7 @@ const navItems: NavItem[] = [
   { href: '/menu', label: 'Menu', icon: '🍽️', permission: 'admin' },
   { href: '/inventory', label: 'Inventory', icon: '📦', permission: 'admin' },
   { href: '/crm', label: 'Customers', icon: '👥', permission: 'admin' },
+  { href: '/khata-book', label: 'Khata Book', icon: '📒', permission: 'admin' },
   { href: '/staff', label: 'Staff', icon: '👤', permission: 'admin' },
   { href: '/outlets', label: 'Outlets', icon: '🏪', permission: 'admin' },
   // Admin Section
@@ -103,6 +105,7 @@ export default function Sidebar() {
       <button
         onClick={() => setIsCollapsed(!isCollapsed)}
         className="absolute -right-3 top-8 bg-slate-800 border border-slate-700 rounded-full p-1 text-slate-400 hover:text-white"
+        aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
       >
         {isCollapsed ? '➡️' : '⬅️'}
       </button>
@@ -110,7 +113,7 @@ export default function Sidebar() {
       {/* Logo */}
       <div className={`flex items-center gap-3 p-4 mb-4 ${isCollapsed ? 'justify-center' : ''}`}>
         <div className="relative w-10 h-10 rounded-full overflow-hidden shadow-lg shadow-indigo-500/20">
-          <img src="/logo.png" alt="Logo" className="object-cover w-full h-full" />
+          <Image src="/logo.png" alt="Urban Feast logo" width={40} height={40} className="object-cover w-full h-full" />
         </div>
         {!isCollapsed && (
           <div className="overflow-hidden whitespace-nowrap">
@@ -170,9 +173,10 @@ export default function Sidebar() {
                   window.location.href = '/login';
                 }}
                 className="text-xs text-red-400 hover:text-red-300 flex items-center gap-1 mt-1"
+                aria-label="Log out"
               >
                 <span>Log Out</span>
-                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                 </svg>
               </button>

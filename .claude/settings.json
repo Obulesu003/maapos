@@ -1,0 +1,10 @@
+{
+  "enabledPlugins": {
+    "claude-mem@thedotmack": true,
+    "code-simplifier@anthropic": true
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "bash \"E:\\Code and Use cases\\maa\\.claude\\statusline-script.sh\""
+  }
+}
