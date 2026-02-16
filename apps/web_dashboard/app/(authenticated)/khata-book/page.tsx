@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { supabase } from '../../lib/supabaseClient';
 import KhataSummaryCards from './components/KhataSummaryCards';
 import KhataCustomerList, {
   type KhataCustomer,
@@ -39,49 +40,53 @@ export default function KhataBookPage() {
     return localStorage.getItem('maa_token');
   }, []);
 
+  const khataHeaders = useCallback(() => {
+    const token = getToken();
+    return {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+    };
+  }, [getToken]);
+
   const fetchDashboard = useCallback(async () => {
     try {
-      const token = await getToken();
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=dashboard`,
-        { headers: { Authorization: `Bearer ${token}` } }
+        { headers: khataHeaders() }
       );
       const json = await res.json();
       if (json.data) setStats(json.data);
     } catch (err) {
       console.error('Failed to fetch dashboard:', err);
     }
-  }, [getToken]);
+  }, [khataHeaders]);
 
   const fetchCustomers = useCallback(async () => {
     try {
-      const token = await getToken();
-      // Fetch all customers with outstanding > 0 via ledger or overdue
-      // The dashboard endpoint gives stats; we use overdue for filtered list
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=overdue&days=9999`,
-        { headers: { Authorization: `Bearer ${token}` } }
+        { headers: khataHeaders() }
       );
       const json = await res.json();
       setCustomers(json.data || []);
     } catch (err) {
       console.error('Failed to fetch customers:', err);
     }
-  }, [getToken]);
+  }, [khataHeaders]);
 
   const fetchOverdue = useCallback(async () => {
     try {
-      const token = await getToken();
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=overdue&days=7`,
-        { headers: { Authorization: `Bearer ${token}` } }
+        { headers: khataHeaders() }
       );
       const json = await res.json();
       setOverdueCustomers(json.data || []);
     } catch (err) {
       console.error('Failed to fetch overdue:', err);
     }
-  }, [getToken]);
+  }, [khataHeaders]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -91,19 +96,27 @@ export default function KhataBookPage() {
 
   useEffect(() => {
     loadAll();
+
+    // Realtime: auto-refresh when khata_entries change (borrow/payment from any device)
+    const channel = supabase
+      .channel('khata-realtime')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'khata_entries' }, () => {
+        loadAll();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [loadAll]);
 
   async function handleSendReminder(customer: KhataCustomer) {
     try {
-      const token = await getToken();
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata`,
         {
           method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
+          headers: khataHeaders(),
           body: JSON.stringify({
             action: 'send-reminder',
             customer_id: customer.customer_id,
@@ -135,15 +148,11 @@ export default function KhataBookPage() {
     }
 
     try {
-      const token = await getToken();
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata`,
         {
           method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
+          headers: khataHeaders(),
           body: JSON.stringify({
             action: 'set-credit-limit',
             customer_id: customer.customer_id,

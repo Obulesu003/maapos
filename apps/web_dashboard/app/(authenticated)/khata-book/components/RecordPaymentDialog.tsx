@@ -61,6 +61,7 @@ export default function RecordPaymentDialog({
           headers: {
             Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
+            apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
           },
           body: JSON.stringify({
             action: 'record-payment',

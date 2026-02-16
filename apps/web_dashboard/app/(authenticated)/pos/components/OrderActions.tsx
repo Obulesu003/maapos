@@ -1,4 +1,4 @@
-import { Tag, Pause, RotateCcw, Trash2, Printer, CreditCard, Loader2 } from 'lucide-react';
+import { Tag, Pause, RotateCcw, Trash2, Printer, CreditCard, Loader2, BookOpen } from 'lucide-react';
 
 interface OrderActionsProps {
   onDiscount: () => void;
@@ -7,6 +7,7 @@ interface OrderActionsProps {
   onClearCart: () => void;
   onSubmitOrder: () => void;
   onPay: () => void;
+  onCollectUdhar?: () => void;
   isSubmitting: boolean;
   cartEmpty: boolean;
   total: number;
@@ -19,6 +20,7 @@ export default function OrderActions({
   onClearCart,
   onSubmitOrder,
   onPay,
+  onCollectUdhar,
   isSubmitting,
   cartEmpty,
   total
@@ -26,7 +28,7 @@ export default function OrderActions({
   return (
     <div className="p-3 border-t border-white/10 space-y-3 bg-slate-900 pb-6 md:pb-3">
       {/* Quick Actions */}
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-5 gap-2">
         <button
           onClick={onDiscount}
           disabled={cartEmpty}
@@ -52,6 +54,16 @@ export default function OrderActions({
           <RotateCcw className="w-5 h-5 text-slate-500 group-hover:text-emerald-400 transition-colors" />
           <span className="text-[10px] font-medium">Recall</span>
         </button>
+
+        {onCollectUdhar && (
+          <button
+            onClick={onCollectUdhar}
+            className="flex flex-col items-center gap-1 p-2 bg-white/5 border border-white/5 rounded-xl text-slate-400 hover:bg-emerald-500/20 hover:text-emerald-400 transition-all active:scale-95 touch-manipulation group"
+          >
+            <BookOpen className="w-5 h-5 text-slate-500 group-hover:text-emerald-400 transition-colors" />
+            <span className="text-[10px] font-medium">Udhar</span>
+          </button>
+        )}
 
         <button
           onClick={onClearCart}

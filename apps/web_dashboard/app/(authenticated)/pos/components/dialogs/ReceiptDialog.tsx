@@ -3,14 +3,16 @@
 import { Order, OrderItem, Modifier } from '../../../../lib/api';
 import { useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
+import { useOutletSettings } from '../../../../lib/useOutletSettings';
 
 interface ReceiptDialogProps {
-    order: Order | any; // Use proper type if available or loose type for now to match pos/page
+    order: Order | any;
     onClose: () => void;
 }
 
 export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
     const componentRef = useRef<HTMLDivElement>(null);
+    const { settings } = useOutletSettings();
 
     const handlePrint = useReactToPrint({
         contentRef: componentRef,
@@ -22,6 +24,10 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
         `,
     });
 
+    const restaurantName = settings.name || 'Restaurant';
+    const taxRate = settings.taxRate ?? 5;
+    const taxLabel = taxRate > 0 ? `Tax (${taxRate}%)` : 'Tax';
+
     return (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4">
             <div className="bg-white rounded-lg shadow-2xl max-w-lg w-full overflow-hidden text-slate-900 flex flex-col max-h-[90vh]">
@@ -29,9 +35,14 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                 {/* Receipt Preview (Scrollable) */}
                 <div className="flex-1 overflow-auto p-4 md:p-8 bg-white" ref={componentRef}>
                     <div className="text-center mb-6">
-                        <h1 className="text-2xl font-bold uppercase tracking-wider">MAA POS</h1>
-                        <p className="text-sm text-gray-500">Urban Feast Dashboard</p>
-                        <p className="text-sm text-gray-500">Date: {new Date().toLocaleString()}</p>
+                        <h1 className="text-2xl font-bold uppercase tracking-wider">{restaurantName}</h1>
+                        {settings.address && (
+                            <p className="text-xs text-gray-500 mt-1">{settings.address}</p>
+                        )}
+                        {settings.phone && (
+                            <p className="text-xs text-gray-500">{settings.phone}</p>
+                        )}
+                        <p className="text-sm text-gray-500 mt-1">Date: {new Date().toLocaleString()}</p>
                         <p className="text-sm text-gray-500 font-bold mt-2">Order #{order.orderNumber}</p>
                     </div>
 
@@ -64,11 +75,17 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                     <div className="mt-4 space-y-1 text-sm border-t-2 border-dashed border-gray-300 pt-4">
                         <div className="flex justify-between">
                             <span>Subtotal</span>
-                            <span>₹{(order.total - (order.tax || 0) + (order.discount || 0)).toFixed(2)}</span>
+                            <span>₹{(order.subtotal ?? (order.total - (order.tax || 0) + (order.discount || 0))).toFixed(2)}</span>
                         </div>
+                        {order.nightSurge > 0 && (
+                            <div className="flex justify-between text-amber-600">
+                                <span>Night Surcharge</span>
+                                <span>+₹{order.nightSurge.toFixed(2)}</span>
+                            </div>
+                        )}
                         {order.tax > 0 && (
                             <div className="flex justify-between text-gray-500">
-                                <span>Tax (5%)</span>
+                                <span>{taxLabel}</span>
                                 <span>₹{order.tax.toFixed(2)}</span>
                             </div>
                         )}
@@ -107,7 +124,7 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
 
                     <div className="mt-8 text-center text-xs text-gray-400">
                         <p>Thank you for dining with us!</p>
-                        <p className="mt-1">Powered by MAA POS</p>
+                        <p className="mt-1">Powered by {restaurantName}</p>
                     </div>
                 </div>
 

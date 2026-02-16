@@ -44,12 +44,19 @@ export default function KhataLedgerDialog({
     fetchCreditInfo();
   }, [customerId]);
 
+  function khataHeaders() {
+    const token = localStorage.getItem('maa_token');
+    return {
+      Authorization: `Bearer ${token}`,
+      apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+    };
+  }
+
   async function fetchLedger() {
     try {
-      const token = localStorage.getItem('maa_token');
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=ledger&customer_id=${customerId}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+        { headers: khataHeaders() }
       );
       const json = await res.json();
       setEntries(json.data || []);
@@ -62,10 +69,9 @@ export default function KhataLedgerDialog({
 
   async function fetchCreditInfo() {
     try {
-      const token = localStorage.getItem('maa_token');
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=customer-credit&customer_id=${customerId}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+        { headers: khataHeaders() }
       );
       const json = await res.json();
       setCreditInfo(json.data || null);

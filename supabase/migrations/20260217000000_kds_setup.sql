@@ -138,6 +138,22 @@ BEGIN
   ) THEN
     ALTER PUBLICATION supabase_realtime ADD TABLE kitchen_stations;
   END IF;
+
+  -- Enable realtime for khata_entries (udhar/credit updates)
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND tablename = 'khata_entries'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE khata_entries;
+  END IF;
+
+  -- Enable realtime for customers (credit limit changes)
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND tablename = 'customers'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE customers;
+  END IF;
 END;
 $$;
 

@@ -15,6 +15,7 @@ import ModifierDialog from './components/dialogs/ModifierDialog';
 import ReceiptDialog from './components/dialogs/ReceiptDialog';
 import PaymentDialog from './components/dialogs/PaymentDialog';
 import UnitSelectionDialog from './components/dialogs/UnitSelectionDialog';
+import UdharPaymentDialog from './components/dialogs/UdharPaymentDialog';
 
 export interface CartItem extends OrderItem {
   id: string;
@@ -67,6 +68,10 @@ export default function POSPage() {
   const [showUnitDialog, setShowUnitDialog] = useState(false);
   const [selectedProductForUnit, setSelectedProductForUnit] = useState<Product | null>(null);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
+  const [showUdharDialog, setShowUdharDialog] = useState(false);
+  const [udharCustomers, setUdharCustomers] = useState<any[]>([]);
+  const [udharSelectedCustomer, setUdharSelectedCustomer] = useState<any>(null);
+  const [udharLoading, setUdharLoading] = useState(false);
 
   // Rehydrate Zustand stores on mount
   useEffect(() => {
@@ -243,6 +248,26 @@ export default function POSPage() {
     clearCart();
   }
 
+  async function handleCollectUdhar() {
+    setUdharLoading(true);
+    setShowUdharDialog(true);
+    try {
+      const token = localStorage.getItem('maa_token');
+      const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=overdue&days=9999`,
+        { headers: { Authorization: `Bearer ${token}`, apikey: anonKey } }
+      );
+      const json = await res.json();
+      setUdharCustomers(json.data || []);
+    } catch (err) {
+      console.error('[POS] Failed to fetch udhar customers:', err);
+      showToast('error', 'Failed to load udhar customers');
+    } finally {
+      setUdharLoading(false);
+    }
+  }
+
   function calculateTotals() {
     if (!cart || !Array.isArray(cart)) return { subtotal: 0, nightSurge: 0, discountAmount: 0, tax: 0, total: 0 };
 
@@ -331,11 +356,13 @@ export default function POSPage() {
             const token = localStorage.getItem('maa_token');
             if (token) {
               const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+              const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
               const khataRes = await fetch(`${supabaseUrl}/functions/v1/khata`, {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
                   Authorization: `Bearer ${token}`,
+                  apikey: anonKey,
                 },
                 body: JSON.stringify({
                   action: 'borrow',
@@ -454,6 +481,7 @@ export default function POSPage() {
               onClearCart={handleClearCart}
               onPay={() => checkCustomerAndProceed(() => setShowPaymentDialog(true))}
               onSubmitOrder={() => checkCustomerAndProceed(() => handleSubmitOrder())}
+              onCollectUdhar={handleCollectUdhar}
               isSubmitting={isSubmitting}
               cartEmpty={cart.length === 0}
               total={total}
@@ -559,6 +587,63 @@ export default function POSPage() {
       )}
 
       {lastOrder && <ReceiptDialog order={lastOrder} onClose={() => setLastOrder(null)} />}
+
+      {/* Udhar Customer Picker */}
+      {showUdharDialog && !udharSelectedCustomer && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
+          <div className="bg-slate-900 rounded-2xl w-full max-w-md border border-white/10 shadow-2xl max-h-[80vh] flex flex-col">
+            <div className="p-4 border-b border-white/10">
+              <h2 className="text-lg font-bold text-white">Collect Udhar Payment</h2>
+              <p className="text-slate-400 text-sm mt-1">Select a customer with outstanding balance</p>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2">
+              {udharLoading ? (
+                <p className="text-slate-500 text-center py-8">Loading...</p>
+              ) : udharCustomers.length === 0 ? (
+                <p className="text-slate-500 text-center py-8">No customers with outstanding balance</p>
+              ) : (
+                udharCustomers.map((c: any) => (
+                  <button
+                    key={c.customer_id}
+                    onClick={() => setUdharSelectedCustomer(c)}
+                    className="w-full text-left p-3 rounded-lg hover:bg-white/10 transition-colors flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="text-white font-medium">{c.customer_name}</p>
+                      {c.phone && <p className="text-slate-500 text-xs">{c.phone}</p>}
+                    </div>
+                    <p className="text-red-400 font-bold shrink-0">₹{Number(c.outstanding_balance).toLocaleString('en-IN')}</p>
+                  </button>
+                ))
+              )}
+            </div>
+            <div className="p-4 border-t border-white/10">
+              <button
+                onClick={() => { setShowUdharDialog(false); setUdharCustomers([]); }}
+                className="w-full py-2.5 bg-slate-800 rounded-lg text-white font-medium hover:bg-slate-700 transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Udhar Record Payment Dialog */}
+      {udharSelectedCustomer && (
+        <UdharPaymentDialog
+          customerId={udharSelectedCustomer.customer_id}
+          customerName={udharSelectedCustomer.customer_name}
+          outstanding={udharSelectedCustomer.outstanding_balance}
+          onClose={() => { setUdharSelectedCustomer(null); setShowUdharDialog(false); setUdharCustomers([]); }}
+          onSuccess={() => {
+            showToast('success', `Payment recorded for ${udharSelectedCustomer.customer_name}`);
+            setUdharSelectedCustomer(null);
+            setShowUdharDialog(false);
+            setUdharCustomers([]);
+          }}
+        />
+      )}
     </div>
   );
 }
