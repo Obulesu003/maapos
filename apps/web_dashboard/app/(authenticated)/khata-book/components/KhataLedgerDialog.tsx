@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { supabase } from '../../../lib/supabaseClient';
 
 interface LedgerEntry {
   id: string;
@@ -47,10 +46,7 @@ export default function KhataLedgerDialog({
 
   async function fetchLedger() {
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
+      const token = localStorage.getItem('maa_token');
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=ledger&customer_id=${customerId}`,
         { headers: { Authorization: `Bearer ${token}` } }
@@ -66,10 +62,7 @@ export default function KhataLedgerDialog({
 
   async function fetchCreditInfo() {
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
+      const token = localStorage.getItem('maa_token');
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=customer-credit&customer_id=${customerId}`,
         { headers: { Authorization: `Bearer ${token}` } }

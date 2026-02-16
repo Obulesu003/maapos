@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { supabase } from '../../lib/supabaseClient';
 import KhataSummaryCards from './components/KhataSummaryCards';
 import KhataCustomerList, {
   type KhataCustomer,
@@ -36,11 +35,8 @@ export default function KhataBookPage() {
   const [creditLimitCustomer, setCreditLimitCustomer] =
     useState<KhataCustomer | null>(null);
 
-  const getToken = useCallback(async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    return session?.access_token;
+  const getToken = useCallback(() => {
+    return localStorage.getItem('maa_token');
   }, []);
 
   const fetchDashboard = useCallback(async () => {

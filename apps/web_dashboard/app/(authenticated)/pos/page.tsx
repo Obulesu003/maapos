@@ -303,8 +303,7 @@ export default function POSPage() {
         let outstandingBalance: number | undefined;
         if (paymentMethod === 'borrow' && selectedCustomer?.id) {
           try {
-            const { data: { session } } = await supabase.auth.getSession();
-            const token = session?.access_token;
+            const token = localStorage.getItem('maa_token');
             if (token) {
               const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
               const khataRes = await fetch(`${supabaseUrl}/functions/v1/khata`, {

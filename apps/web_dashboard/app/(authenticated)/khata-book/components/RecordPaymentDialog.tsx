@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { supabase } from '../../../lib/supabaseClient';
 
 interface RecordPaymentDialogProps {
   customerId: string;
@@ -54,10 +53,7 @@ export default function RecordPaymentDialog({
 
     setSubmitting(true);
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
+      const token = localStorage.getItem('maa_token');
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata`,
         {

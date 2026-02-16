@@ -286,10 +286,8 @@ async function borrow(
     return error("amount must be a positive number", 400, undefined, origin);
   }
 
-  // Require at least manager role for borrow operations
-  if (!hasRole(user.role, "manager")) {
-    return error("Manager+ role required for borrow", 403, undefined, origin);
-  }
+  // Any authenticated staff can record a borrow at POS
+  // (credit limit enforcement is handled by the DB function)
 
   const db = getSupabase();
 

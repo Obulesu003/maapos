@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import RazorpayCheckout from './RazorpayCheckout';
 import QRCode from 'react-qr-code';
-import { supabase } from '../../../../lib/supabaseClient';
 import { recordOfflinePayment } from '../../../../lib/payment-gateway';
 import { usePaymentSettings } from '../../../../lib/usePaymentSettings';
 
@@ -83,8 +82,7 @@ export default function PaymentDialog({ total, orderId, selectedCustomer, onConf
       setCreditLoading(true);
       setCreditError(null);
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const token = session?.access_token;
+        const token = localStorage.getItem('maa_token');
         if (!token) throw new Error('Not authenticated');
 
         const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
