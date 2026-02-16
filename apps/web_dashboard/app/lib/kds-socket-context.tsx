@@ -16,9 +16,9 @@ interface KdsSocketContextValue {
 const KdsSocketContext = createContext<KdsSocketContextValue | null>(null);
 
 const OUTLET_ID = '11111111-1111-1111-1111-111111111111';
-const POLL_INTERVAL = 10000; // 10s (was 5s — less aggressive to avoid overwriting optimistic updates)
+const POLL_INTERVAL = 10000; // 10s
 const CLOCK_INTERVAL = 1000;
-const SUPPRESS_DURATION = 3000; // Skip polls for 3s after a local action
+const SUPPRESS_DURATION = 6000; // 6s — longer to handle slow networks
 
 function mapOrderItems(rawItems: any[]): KdsOrderItem[] {
   return (rawItems || []).map((item: any) => ({
@@ -32,10 +32,13 @@ function mapOrderItems(rawItems: any[]): KdsOrderItem[] {
   }));
 }
 
-function mapOrder(raw: any): KdsOrder {
+function mapOrder(raw: any): KdsOrder | null {
   // Map items and filter out KDS-excluded items (station === 'none')
   const allItems = mapOrderItems(raw.order_items || raw.items || []);
   const filteredItems = allItems.filter((item) => item.station !== 'none');
+
+  // Skip orders with zero visible items
+  if (filteredItems.length === 0) return null;
 
   return {
     id: raw.id,
@@ -59,10 +62,10 @@ async function fetchActiveOrders(): Promise<KdsOrder[]> {
 
   if (error) {
     console.error('[KdsSocket] Failed to fetch orders:', error);
-    return [];
+    throw error; // Propagate so callers can handle connection state
   }
 
-  return (data || []).map(mapOrder);
+  return (data || []).map(mapOrder).filter((o): o is KdsOrder => o !== null);
 }
 
 interface KdsSocketProviderProps {
@@ -77,11 +80,33 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const clockRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const suppressUntilRef = useRef(0);
+  const fetchingRef = useRef(false); // Prevent concurrent fetches
 
   // Suppress polling after local actions so optimistic updates aren't overwritten
   const suppressNextPoll = useCallback(() => {
     suppressUntilRef.current = Date.now() + SUPPRESS_DURATION;
   }, []);
+
+  // Safe fetch that prevents concurrent calls and respects suppress window
+  const safeFetchAndDispatch = useCallback(async (force = false) => {
+    if (!force && Date.now() < suppressUntilRef.current) return;
+    if (fetchingRef.current) return; // Skip if already fetching
+
+    fetchingRef.current = true;
+    try {
+      const orders = await fetchActiveOrders();
+      // Only dispatch if we're still outside the suppress window
+      // (a local action may have happened while we were fetching)
+      if (force || Date.now() >= suppressUntilRef.current) {
+        dispatch({ type: 'SET_ORDERS', payload: orders });
+      }
+      setIsConnected(true);
+    } catch {
+      setIsConnected(false);
+    } finally {
+      fetchingRef.current = false;
+    }
+  }, [dispatch]);
 
   // Clock tick for elapsed time displays
   useEffect(() => {
@@ -97,10 +122,14 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
 
     async function loadOrders() {
       dispatch({ type: 'SET_LOADING', payload: true });
-      const orders = await fetchActiveOrders();
-      if (mounted) {
-        dispatch({ type: 'SET_ORDERS', payload: orders });
-        setIsConnected(true);
+      try {
+        const orders = await fetchActiveOrders();
+        if (mounted) {
+          dispatch({ type: 'SET_ORDERS', payload: orders });
+          setIsConnected(true);
+        }
+      } catch {
+        if (mounted) setIsConnected(false);
       }
     }
 
@@ -120,13 +149,7 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
           table: 'orders',
           filter: `outlet_id=eq.${OUTLET_ID}`,
         },
-        async () => {
-          // On any order change, refetch all active orders
-          // But respect the suppress window for local changes
-          if (Date.now() < suppressUntilRef.current) return;
-          const orders = await fetchActiveOrders();
-          dispatch({ type: 'SET_ORDERS', payload: orders });
-        }
+        () => { safeFetchAndDispatch(); }
       )
       .on(
         'postgres_changes',
@@ -135,12 +158,7 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
           schema: 'public',
           table: 'order_items',
         },
-        async () => {
-          // On any item change, refetch all active orders
-          if (Date.now() < suppressUntilRef.current) return;
-          const orders = await fetchActiveOrders();
-          dispatch({ type: 'SET_ORDERS', payload: orders });
-        }
+        () => { safeFetchAndDispatch(); }
       )
       .subscribe((status) => {
         setIsConnected(status === 'SUBSCRIBED');
@@ -149,22 +167,18 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [dispatch]);
+  }, [safeFetchAndDispatch]);
 
   // Polling fallback in case realtime misses events
   useEffect(() => {
-    pollRef.current = setInterval(async () => {
-      // Skip poll if we recently did a local action (optimistic update in progress)
-      if (Date.now() < suppressUntilRef.current) return;
-
-      const orders = await fetchActiveOrders();
-      dispatch({ type: 'SET_ORDERS', payload: orders });
+    pollRef.current = setInterval(() => {
+      safeFetchAndDispatch();
     }, POLL_INTERVAL);
 
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [dispatch]);
+  }, [safeFetchAndDispatch]);
 
   return (
     <KdsSocketContext.Provider value={{ isConnected, state, dispatch, now, suppressNextPoll }}>

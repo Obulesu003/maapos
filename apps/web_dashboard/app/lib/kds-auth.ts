@@ -101,11 +101,13 @@ export function getAccessibleStations(session: KdsSession | null): string[] {
   if (!session) return [];
 
   if (session.role === 'admin' || session.role === 'expo') {
-    return ['all', 'grill', 'fryer', 'salad', 'dessert', 'drinks', 'pizza'];
+    // Return 'all' — the page will show all loaded stations from DB
+    return ['all'];
   }
 
   if (session.role === 'station') {
-    return [session.stationId];
+    // Return both ID and name so filtering works regardless of which is used
+    return [session.stationId, session.stationName.toLowerCase()];
   }
 
   return [];

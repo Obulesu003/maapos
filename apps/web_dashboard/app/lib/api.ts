@@ -833,7 +833,16 @@ async function broadcastKdsUpdate(orderId: string, itemId: string, status: strin
       .eq('id', itemId)
       .single();
 
+    // Must subscribe to channel before sending broadcast
     const channel = supabase.channel('kds-to-pos');
+    await new Promise<void>((resolve) => {
+      channel.subscribe((subStatus) => {
+        if (subStatus === 'SUBSCRIBED') resolve();
+      });
+      // Timeout after 3s
+      setTimeout(resolve, 3000);
+    });
+
     await channel.send({
       type: 'broadcast',
       event: 'kds_update',
@@ -848,6 +857,7 @@ async function broadcastKdsUpdate(orderId: string, itemId: string, status: strin
         timestamp: new Date().toISOString(),
       },
     });
+
     supabase.removeChannel(channel);
   } catch (e) {
     // Non-critical — don't block the status update
@@ -868,8 +878,9 @@ export async function getKdsHistory(limit: number = 20): Promise<KdsOrder[]> {
       // Fallback: query completed/ready orders directly
       const { data: orders, error: queryError } = await supabase
         .from('orders')
-        .select('*, order_items(*)')
-        .in('status', ['ready', 'completed', 'served', 'archived'])
+        .select('*, order_items(*, products(kitchen_station))')
+        .eq('outlet_id', '11111111-1111-1111-1111-111111111111')
+        .in('status', ['completed', 'served', 'archived'])
         .order('created_at', { ascending: false })
         .limit(limit);
 
@@ -891,7 +902,7 @@ export async function getKdsHistory(limit: number = 20): Promise<KdsOrder[]> {
           quantity: item.quantity || 1,
           modifiers: item.modifiers || [],
           notes: item.notes || '',
-          station: item.station || 'general',
+          station: item.station || item.products?.kitchen_station || 'general',
           status: item.status || 'ready'
         }))
       }));
@@ -947,7 +958,7 @@ export async function recallOrder(orderId: string) {
 
       const { error: itemsError } = await supabase
         .from('order_items')
-        .update({ status: 'pending' })
+        .update({ status: 'preparing' })
         .eq('order_id', orderId);
 
       if (itemsError) throw itemsError;

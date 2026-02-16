@@ -50,15 +50,25 @@ function KdsPageContent() {
   const [selectedOrderIndex, setSelectedOrderIndex] = useState(0);
   const [selectedItemIndex, setSelectedItemIndex] = useState(0);
 
-  // Announce new orders
+  // Announce new orders (trigger on any new order, not just 'active' status)
   useEffect(() => {
-    const activeCount = state.orders.filter((o) => o.status === 'active').length;
-
-    if (activeCount > prevOrderCount.current && prevOrderCount.current > 0) {
+    const count = state.orders.length;
+    if (count > prevOrderCount.current && prevOrderCount.current > 0) {
       announce('New Order Arrived');
     }
-    prevOrderCount.current = activeCount;
+    prevOrderCount.current = count;
   }, [state.orders, announce]);
+
+  // Clamp selectedOrderIndex when orders change
+  useEffect(() => {
+    if (sortedOrders.length === 0) {
+      setSelectedOrderIndex(0);
+      setSelectedItemIndex(0);
+    } else if (selectedOrderIndex >= sortedOrders.length) {
+      setSelectedOrderIndex(sortedOrders.length - 1);
+      setSelectedItemIndex(0);
+    }
+  }, [sortedOrders.length, selectedOrderIndex]);
 
   // Load initial stations and check authentication
   useEffect(() => {
@@ -88,8 +98,8 @@ function KdsPageContent() {
   }, []);
 
   // Handle logout
-  const handleLogout = useCallback(() => {
-    clearKdsSession();
+  const handleLogout = useCallback(async () => {
+    await clearKdsSession();
     setSession(null);
     window.location.reload();
   }, []);
@@ -98,7 +108,12 @@ function KdsPageContent() {
   const accessibleStations = useMemo(() => {
     if (!session) return [];
     const accessible = getAccessibleStations(session);
-    return stations.filter((s) => accessible.includes(s.name.toLowerCase()) || accessible.includes('all'));
+    // Admin/expo get 'all' which means all stations
+    if (accessible.includes('all')) return stations;
+    // Station role gets filtered by ID or name match
+    return stations.filter((s) =>
+      accessible.includes(s.id) || accessible.includes(s.name.toLowerCase())
+    );
   }, [session, stations]);
 
   // Derived State
@@ -164,35 +179,32 @@ function KdsPageContent() {
       const allItems = order.items;
       const hasPending = allItems.some((i) => i.status === 'pending');
       const hasPreparing = allItems.some((i) => i.status === 'preparing');
+      const hasReady = allItems.some((i) => i.status === 'ready');
 
-      let targetStatus: 'preparing' | 'ready' | 'archived' = 'ready';
-
+      // Determine the next bump: pending→preparing, preparing→ready, ready→served, all served→archive
       if (hasPending) {
-        targetStatus = 'preparing';
+        // Bump all pending items to preparing
+        allItems.filter((i) => i.status === 'pending').forEach((item) => {
+          handleBumpItem(orderId, item.id, 'preparing');
+        });
       } else if (hasPreparing) {
-        targetStatus = 'ready';
+        // Bump all preparing items to ready
+        allItems.filter((i) => i.status === 'preparing').forEach((item) => {
+          handleBumpItem(orderId, item.id, 'ready');
+        });
+      } else if (hasReady) {
+        // Bump all ready items to served
+        allItems.filter((i) => i.status === 'ready').forEach((item) => {
+          handleBumpItem(orderId, item.id, 'served');
+        });
       } else {
-        targetStatus = 'archived';
-      }
-
-      const itemsToUpdate = order.items.filter((item) => {
-        if (targetStatus === 'preparing') return item.status === 'pending';
-        if (targetStatus === 'ready') return item.status === 'preparing';
-        return false;
-      });
-
-      if (targetStatus === 'archived') {
+        // All items are served/bumped — archive the order
         dispatch({ type: 'REMOVE_ORDER', payload: { orderId } });
-
-        order.items.forEach((item) => {
+        allItems.forEach((item) => {
           enqueueAction({
             type: 'BUMP_ITEM',
             payload: { orderId, itemId: item.id, status: 'bumped' },
           });
-        });
-      } else {
-        itemsToUpdate.forEach((item) => {
-          handleBumpItem(orderId, item.id, targetStatus as any);
         });
       }
     },
@@ -212,16 +224,19 @@ function KdsPageContent() {
 
   const handleRecall = useCallback(
     async (orderId: string) => {
+      suppressNextPoll();
       dispatch({ type: 'RECALL_ORDER', payload: { orderId } });
 
       try {
         await recallOrder(orderId);
         setIsRecallOpen(false);
       } catch (err) {
-        console.error('Recall failed', err);
+        console.error('Recall failed, rolling back', err);
+        // Rollback: move order back to recalled list
+        dispatch({ type: 'UNDO_RECALL', payload: { orderId } });
       }
     },
-    [dispatch]
+    [dispatch, suppressNextPoll]
   );
 
   const handlePrint = useCallback(
@@ -394,7 +409,9 @@ function KdsPageContent() {
             className="h-full overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent"
             style={{ contentVisibility: 'auto' }}
           >
-            <div className={`grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-${columns}`}>
+            <div className={`grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 ${
+              { 1: 'xl:grid-cols-1', 2: 'xl:grid-cols-2', 3: 'xl:grid-cols-3', 4: 'xl:grid-cols-4', 5: 'xl:grid-cols-5', 6: 'xl:grid-cols-6' }[columns] || 'xl:grid-cols-4'
+            }`}>
               {sortedOrders.map((order, idx) => (
                 <KdsErrorBoundary key={order.id} orderId={order.id}>
                   <KdsOrderCard

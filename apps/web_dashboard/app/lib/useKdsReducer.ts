@@ -32,7 +32,8 @@ export type KdsAction =
   | { type: 'UPDATE_ITEM_STATUS'; payload: { orderId: string; itemId: string; status: string } }
   | { type: 'REMOVE_ORDER'; payload: { orderId: string } }
   | { type: 'SET_RECALLED_ORDERS'; payload: KdsOrder[] }
-  | { type: 'RECALL_ORDER'; payload: { orderId: string } };
+  | { type: 'RECALL_ORDER'; payload: { orderId: string } }
+  | { type: 'UNDO_RECALL'; payload: { orderId: string } };
 
 export type KdsDispatch = (action: KdsAction) => void;
 
@@ -70,16 +71,35 @@ function kdsReducer(state: KdsState, action: KdsAction): KdsState {
     case 'SET_RECALLED_ORDERS':
       return { ...state, recalledOrders: action.payload };
 
-    case 'RECALL_ORDER':
+    case 'RECALL_ORDER': {
       const recalled = state.recalledOrders.find(o => o.id === action.payload.orderId);
       if (recalled) {
+        // Reset all item statuses to 'pending' for the recalled order
+        const resetOrder: KdsOrder = {
+          ...recalled,
+          status: 'preparing',
+          items: recalled.items.map(item => ({ ...item, status: 'pending' as const })),
+        };
         return {
           ...state,
-          orders: [...state.orders, recalled],
+          orders: [...state.orders, resetOrder],
           recalledOrders: state.recalledOrders.filter(o => o.id !== action.payload.orderId),
         };
       }
       return state;
+    }
+
+    case 'UNDO_RECALL': {
+      const undone = state.orders.find(o => o.id === action.payload.orderId);
+      if (undone) {
+        return {
+          ...state,
+          orders: state.orders.filter(o => o.id !== action.payload.orderId),
+          recalledOrders: [...state.recalledOrders, undone],
+        };
+      }
+      return state;
+    }
 
     default:
       return state;
