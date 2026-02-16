@@ -1,7 +1,7 @@
 "use client";
 
 import Link from 'next/link';
-import { ChefHat, Users, BarChart3, ArrowRight } from 'lucide-react';
+import { ChefHat, Users, BarChart3, ArrowRight, Monitor } from 'lucide-react';
 
 export default function Home() {
   const modules = [
@@ -41,6 +41,15 @@ export default function Home() {
       bg: "bg-indigo-500/10",
       ariaLabel: "Open Stock Reports for detailed sold history"
     },
+    {
+      name: "KDS Management",
+      desc: "Kitchen Display, Stations, Analytics",
+      href: "/kds-manage",
+      icon: Monitor,
+      color: "text-orange-400",
+      bg: "bg-orange-500/10",
+      ariaLabel: "Open KDS Management for kitchen display system, station management, and analytics"
+    },
   ];
 
   return (
@@ -59,7 +68,7 @@ export default function Home() {
 
         {/* Module Cards */}
         <nav aria-label="Dashboard modules">
-          <ul className="grid grid-cols-1 md:grid-cols-3 gap-6 list-none p-0 m-0">
+          <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 list-none p-0 m-0">
             {modules.map((m) => {
               const Icon = m.icon;
               return (

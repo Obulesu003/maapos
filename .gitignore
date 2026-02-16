@@ -51,6 +51,9 @@ temp/
 logs/
 *.log
 
+# Archive
+.archive/
+
 # Secrets
 .env
 **/.env
