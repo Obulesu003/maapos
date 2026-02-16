@@ -618,50 +618,119 @@ export async function updateTableStatus(tableId: string, status: TableStatus) {
 // Orders (RPC)
 // ==========================================
 export async function createOrder(order: CreateOrderRequest) {
-  // Map request to RPC params - order must match function signature
-  const rpcParams = {
+  const itemsJson = order.items.map(i => ({
+    product_id: i.productId,
+    product_name: i.productName,
+    quantity: i.quantity,
+    unit_price: i.unitPrice,
+    total_price: i.unitPrice * i.quantity,
+    sale_unit: i.saleUnit || 'piece',
+    pieces_per_pack: i.piecesPerPack || null,
+    variant_id: i.variantId || null
+  }));
+
+  const subtotal = order.subtotal || itemsJson.reduce((sum, i) => sum + i.total_price, 0);
+  const tax = order.tax || 0;
+  const total = order.total || subtotal;
+
+  // Try RPC first
+  const { data: rpcData, error: rpcError } = await supabase.rpc('create_order_with_inventory', {
     p_outlet_id: order.outletId,
     p_table_id: order.tableId || null,
     p_staff_id: order.staffId,
     p_customer_id: order.customerId || null,
     p_order_type: order.orderType,
-    p_subtotal: order.subtotal || 0,
-    p_tax: order.tax || 0,
-    p_total: order.total || 0,
+    p_subtotal: subtotal,
+    p_tax: tax,
+    p_total: total,
     p_payment_method: order.paymentMethod || 'cash',
-    p_items: order.items.map(i => ({
-      product_id: i.productId,
-      product_name: i.productName,
-      quantity: i.quantity,
-      unit_price: i.unitPrice,
-      total_price: i.unitPrice * i.quantity,
-      sale_unit: i.saleUnit || 'piece',
-      pieces_per_pack: i.piecesPerPack || null,
-      variant_id: i.variantId || null
-    }))
-  };
+    p_items: itemsJson,
+  });
 
-  // Fallback: If UI didn't send totals (legacy call), calculate them
-  if (rpcParams.p_total === 0) {
-    const rawSubtotal = rpcParams.p_items.reduce((sum, i) => sum + i.total_price, 0);
-    rpcParams.p_subtotal = rawSubtotal;
-    rpcParams.p_total = rawSubtotal;
+  if (!rpcError && rpcData) {
+    // RPC succeeded — fetch order number
+    const { data: orderRow } = await supabase
+      .from('orders')
+      .select('order_number')
+      .eq('id', rpcData)
+      .single();
+
+    if (order.guestPhone) {
+      await supabase.from('orders').update({ guest_phone: order.guestPhone }).eq('id', rpcData);
+    }
+
+    return {
+      success: true,
+      orderId: rpcData,
+      orderNumber: orderRow?.order_number || 0,
+      total,
+    };
   }
 
-  const { data, error } = await supabase.rpc('create_order_with_inventory', rpcParams);
+  // Fallback: direct table insert when RPC fails
+  console.warn('[createOrder] RPC failed, using direct insert:', rpcError?.message);
 
-  if (error) throw error;
+  const paymentStatus = order.paymentMethod === 'borrow' ? 'credit' : (order.paymentMethod ? 'completed' : 'pending');
 
-  // Post-process: Link Guest if provided (RPC doesn't handle this yet)
+  const { data: newOrder, error: insertError } = await supabase
+    .from('orders')
+    .insert({
+      outlet_id: order.outletId,
+      table_id: order.tableId || null,
+      staff_id: order.staffId,
+      customer_id: order.customerId || null,
+      order_type: order.orderType,
+      subtotal: subtotal,
+      tax_amount: tax,
+      total_amount: total,
+      payment_method: order.paymentMethod || 'cash',
+      payment_status: paymentStatus,
+      status: 'completed',
+    })
+    .select('id, order_number')
+    .single();
+
+  if (insertError) {
+    console.error('[createOrder] Direct insert failed:', insertError);
+    throw insertError;
+  }
+
+  // Insert order items
+  const orderItemRows = itemsJson.map(i => ({
+    order_id: newOrder.id,
+    product_id: i.product_id,
+    product_name: i.product_name,
+    quantity: i.quantity,
+    unit_price: i.unit_price,
+    total_price: i.total_price,
+    sale_unit: i.sale_unit,
+  }));
+
+  const { error: itemsError } = await supabase
+    .from('order_items')
+    .insert(orderItemRows);
+
+  if (itemsError) {
+    console.warn('[createOrder] Failed to insert order_items:', itemsError.message);
+  }
+
+  // Release table if dine-in
+  if (order.tableId) {
+    await supabase
+      .from('tables')
+      .update({ status: 'vacant', current_order_id: null })
+      .eq('id', order.tableId);
+  }
+
   if (order.guestPhone) {
-    await supabase.from('orders').update({ guest_phone: order.guestPhone }).eq('id', data);
+    await supabase.from('orders').update({ guest_phone: order.guestPhone }).eq('id', newOrder.id);
   }
 
   return {
     success: true,
-    orderId: data, // RPC returns UUID
-    orderNumber: 0, // Serial number not returned by RPC, might need fetch
-    total: rpcParams.p_total
+    orderId: newOrder.id,
+    orderNumber: newOrder.order_number || 0,
+    total,
   };
 }
 

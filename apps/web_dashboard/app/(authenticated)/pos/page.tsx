@@ -376,7 +376,10 @@ export default function POSPage() {
         throw new Error('Order creation reported failure');
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to submit order');
+      const msg = err.message || 'Failed to submit order';
+      console.error('[POS] Order submission failed:', err);
+      setError(msg);
+      showToast('error', `Order failed: ${msg}`, 8000);
     } finally {
       setIsSubmitting(false);
     }
