@@ -86,9 +86,10 @@ export default function PaymentDialog({ total, orderId, selectedCustomer, onConf
         if (!token) throw new Error('Not authenticated');
 
         const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+        const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
         const res = await fetch(
           `${supabaseUrl}/functions/v1/khata?action=customer-credit&customer_id=${selectedCustomer!.id}`,
-          { headers: { Authorization: `Bearer ${token}` } }
+          { headers: { Authorization: `Bearer ${token}`, apikey: anonKey } }
         );
         if (!res.ok) throw new Error('Failed to fetch credit info');
         const data = await res.json();
