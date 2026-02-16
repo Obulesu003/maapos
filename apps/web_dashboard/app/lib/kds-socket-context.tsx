@@ -27,17 +27,21 @@ function mapOrderItems(rawItems: any[]): KdsOrderItem[] {
     quantity: item.quantity || 1,
     modifiers: item.modifiers || [],
     notes: item.notes || '',
-    station: item.station || 'general',
+    station: item.station || item.products?.kitchen_station || 'general',
     status: item.status || 'pending',
   }));
 }
 
 function mapOrder(raw: any): KdsOrder {
+  // Map items and filter out KDS-excluded items (station === 'none')
+  const allItems = mapOrderItems(raw.order_items || raw.items || []);
+  const filteredItems = allItems.filter((item) => item.station !== 'none');
+
   return {
     id: raw.id,
     orderNumber: raw.order_number || raw.orderNumber || 0,
     tableNumber: raw.table_number || raw.tableNumber || undefined,
-    items: mapOrderItems(raw.order_items || raw.items || []),
+    items: filteredItems,
     createdAt: raw.created_at || raw.createdAt || new Date().toISOString(),
     status: raw.status || 'active',
     priority: raw.priority || 'normal',
@@ -47,7 +51,7 @@ function mapOrder(raw: any): KdsOrder {
 async function fetchActiveOrders(): Promise<KdsOrder[]> {
   const { data, error } = await supabase
     .from('orders')
-    .select('*, order_items(*)')
+    .select('*, order_items(*, products(kitchen_station))')
     .eq('outlet_id', OUTLET_ID)
     .in('status', ['pending', 'preparing', 'active', 'in_progress'])
     .order('created_at', { ascending: true })

@@ -22,16 +22,24 @@ import {
   Save,
   Shield,
   User as UserIcon,
+  GitBranch,
 } from 'lucide-react';
-import { getStations, getKdsCredentials } from '../../lib/api';
+import {
+  getStations,
+  getKdsCredentials,
+  getCategoryStationMappings,
+  updateCategoryStation,
+  excludeCategoryFromKds,
+} from '../../lib/api';
 
 export default function KdsManagePage() {
-  const [activeTab, setActiveTab] = useState<'overview' | 'stations' | 'credentials' | 'analytics' | 'settings'>(
+  const [activeTab, setActiveTab] = useState<'overview' | 'stations' | 'credentials' | 'analytics' | 'settings' | 'routing'>(
     'overview'
   );
   const [stations, setStations] = useState<any[]>([]);
   const [credentials, setCredentials] = useState<any[]>([]);
   const [editingCredential, setEditingCredential] = useState<string | null>(null);
+  const [categoryMappings, setCategoryMappings] = useState<any[]>([]);
 
   useEffect(() => {
     getStations('11111111-1111-1111-1111-111111111111')
@@ -39,6 +47,9 @@ export default function KdsManagePage() {
       .catch(console.error);
     getKdsCredentials()
       .then(setCredentials)
+      .catch(console.error);
+    getCategoryStationMappings()
+      .then(setCategoryMappings)
       .catch(console.error);
   }, []);
 
@@ -48,6 +59,7 @@ export default function KdsManagePage() {
     { id: 'credentials', label: 'PIN Management', icon: Lock },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
     { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'routing', label: 'Category Routing', icon: GitBranch },
   ];
 
   return (
@@ -92,6 +104,13 @@ export default function KdsManagePage() {
         )}
         {activeTab === 'analytics' && <AnalyticsTab />}
         {activeTab === 'settings' && <SettingsTab />}
+        {activeTab === 'routing' && (
+          <CategoryRoutingTab
+            categoryMappings={categoryMappings}
+            setCategoryMappings={setCategoryMappings}
+            stations={stations}
+          />
+        )}
       </div>
     </div>
   );
@@ -435,6 +454,176 @@ function AnalyticsTab() {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+function CategoryRoutingTab({
+  categoryMappings,
+  setCategoryMappings,
+  stations,
+}: {
+  categoryMappings: any[];
+  setCategoryMappings: (m: any[]) => void;
+  stations: any[];
+}) {
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ id: string; type: 'success' | 'error'; message: string } | null>(null);
+
+  const availableStations = [
+    { value: 'general', label: 'General' },
+    ...stations.map((s) => ({ value: s.name?.toLowerCase() || s.id, label: s.name })),
+    { value: 'none', label: 'Excluded (none)' },
+  ];
+
+  // Deduplicate station options by value
+  const uniqueStations = availableStations.filter(
+    (s, i, arr) => arr.findIndex((x) => x.value === s.value) === i
+  );
+
+  const handleStationChange = async (categoryId: string, newStation: string) => {
+    setSavingId(categoryId);
+    setFeedback(null);
+    try {
+      await updateCategoryStation(categoryId, newStation);
+      setCategoryMappings(
+        categoryMappings.map((m) =>
+          m.categoryId === categoryId ? { ...m, station: newStation } : m
+        )
+      );
+      setFeedback({ id: categoryId, type: 'success', message: 'Station updated' });
+    } catch (err: any) {
+      setFeedback({ id: categoryId, type: 'error', message: err.message || 'Failed to update' });
+    } finally {
+      setSavingId(null);
+      setTimeout(() => setFeedback(null), 3000);
+    }
+  };
+
+  const handleExcludeToggle = async (categoryId: string, currentStation: string) => {
+    const shouldExclude = currentStation !== 'none';
+    setSavingId(categoryId);
+    setFeedback(null);
+    try {
+      await excludeCategoryFromKds(categoryId, shouldExclude);
+      const newStation = shouldExclude ? 'none' : 'general';
+      setCategoryMappings(
+        categoryMappings.map((m) =>
+          m.categoryId === categoryId ? { ...m, station: newStation } : m
+        )
+      );
+      setFeedback({
+        id: categoryId,
+        type: 'success',
+        message: shouldExclude ? 'Excluded from KDS' : 'Included in KDS',
+      });
+    } catch (err: any) {
+      setFeedback({ id: categoryId, type: 'error', message: err.message || 'Failed to update' });
+    } finally {
+      setSavingId(null);
+      setTimeout(() => setFeedback(null), 3000);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 mb-4">
+        <GitBranch className="w-5 h-5 text-slate-600" />
+        <h2 className="text-lg font-semibold text-slate-900">Category Routing</h2>
+      </div>
+
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+        <div className="flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm text-blue-900 font-medium">How Category Routing Works</p>
+            <p className="text-sm text-blue-800 mt-1">
+              Assign each product category to a kitchen station. All products in that category will be routed to the
+              selected station on the KDS. Items excluded from KDS will not appear on kitchen screens and will be
+              marked as ready automatically when ordered.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {categoryMappings.length === 0 ? (
+        <div className="bg-white rounded-xl p-8 shadow-sm border border-slate-200 text-center">
+          <p className="text-slate-500">No categories with products found. Add products to categories first.</p>
+        </div>
+      ) : (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <table className="w-full">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200">
+                <th className="text-left px-6 py-3 text-sm font-semibold text-slate-700">Category</th>
+                <th className="text-left px-6 py-3 text-sm font-semibold text-slate-700">Products</th>
+                <th className="text-left px-6 py-3 text-sm font-semibold text-slate-700">Assigned Station</th>
+                <th className="text-center px-6 py-3 text-sm font-semibold text-slate-700">Exclude from KDS</th>
+                <th className="text-center px-6 py-3 text-sm font-semibold text-slate-700">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {categoryMappings.map((mapping) => (
+                <tr key={mapping.categoryId} className="border-b border-slate-100 last:border-0">
+                  <td className="px-6 py-4">
+                    <span className="font-medium text-slate-900">{mapping.categoryName}</span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <span className="text-sm text-slate-600">{mapping.productCount} items</span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <select
+                      value={mapping.station}
+                      onChange={(e) => handleStationChange(mapping.categoryId, e.target.value)}
+                      disabled={savingId === mapping.categoryId || mapping.station === 'none'}
+                      className={`px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none ${
+                        mapping.station === 'none' ? 'bg-slate-100 text-slate-400' : 'bg-white'
+                      }`}
+                    >
+                      {uniqueStations
+                        .filter((s) => s.value !== 'none')
+                        .map((s) => (
+                          <option key={s.value} value={s.value}>
+                            {s.label}
+                          </option>
+                        ))}
+                    </select>
+                  </td>
+                  <td className="px-6 py-4 text-center">
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={mapping.station === 'none'}
+                        onChange={() => handleExcludeToggle(mapping.categoryId, mapping.station)}
+                        disabled={savingId === mapping.categoryId}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-500"></div>
+                    </label>
+                  </td>
+                  <td className="px-6 py-4 text-center">
+                    {savingId === mapping.categoryId && (
+                      <span className="text-sm text-slate-500">Saving...</span>
+                    )}
+                    {feedback?.id === mapping.categoryId && feedback.type === 'success' && (
+                      <span className="inline-flex items-center gap-1 text-sm text-green-600">
+                        <CheckCircle2 className="w-4 h-4" />
+                        {feedback.message}
+                      </span>
+                    )}
+                    {feedback?.id === mapping.categoryId && feedback.type === 'error' && (
+                      <span className="inline-flex items-center gap-1 text-sm text-red-600">
+                        <XCircle className="w-4 h-4" />
+                        {feedback.message}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

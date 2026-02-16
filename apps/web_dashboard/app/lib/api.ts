@@ -932,23 +932,28 @@ export async function getKdsHistory(limit: number = 20): Promise<KdsOrder[]> {
 
     if (!data || !Array.isArray(data)) return [];
 
-    return data.map((order: any) => ({
-      id: order.id,
-      orderNumber: order.orderNumber,
-      tableNumber: order.tableNumber,
-      createdAt: order.createdAt,
-      status: order.status,
-      priority: order.priority,
-      items: (order.items || []).map((item: any) => ({
-        id: item.id,
-        productName: item.productName,
-        quantity: item.quantity,
-        modifiers: item.modifiers || [],
-        notes: item.notes,
-        station: item.station,
-        status: item.status
-      }))
-    }));
+    // Filter out orders with active statuses (e.g. recalled orders set to 'preparing')
+    const ACTIVE_STATUSES = ['pending', 'preparing', 'active', 'in_progress'];
+
+    return data
+      .filter((order: any) => !ACTIVE_STATUSES.includes(order.status))
+      .map((order: any) => ({
+        id: order.id,
+        orderNumber: order.orderNumber,
+        tableNumber: order.tableNumber,
+        createdAt: order.createdAt,
+        status: order.status,
+        priority: order.priority,
+        items: (order.items || []).map((item: any) => ({
+          id: item.id,
+          productName: item.productName,
+          quantity: item.quantity,
+          modifiers: item.modifiers || [],
+          notes: item.notes,
+          station: item.station,
+          status: item.status
+        }))
+      }));
   } catch (error) {
     console.error('[getKdsHistory] Error:', error);
     return [];
@@ -3084,4 +3089,61 @@ export async function getKdsLoginSessions(limit: number = 50): Promise<any[]> {
     console.error('[getKdsLoginSessions] Error:', error);
     return [];
   }
+}
+
+// ==========================================
+// Category Routing (KDS)
+// ==========================================
+
+// Get category-to-station mappings based on product data
+export async function getCategoryStationMappings() {
+  const { data, error } = await supabase
+    .from('products')
+    .select('category_id, kitchen_station, categories(name)')
+    .order('category_id');
+
+  if (error) throw error;
+
+  // Group by category to find the dominant station for each
+  const categoryMap: Record<string, { categoryId: string; categoryName: string; station: string; productCount: number }> = {};
+
+  for (const p of (data || [])) {
+    const catId = p.category_id;
+    if (!catId) continue;
+    if (!categoryMap[catId]) {
+      categoryMap[catId] = {
+        categoryId: catId,
+        categoryName: (p as any).categories?.name || 'Unknown',
+        station: p.kitchen_station || 'general',
+        productCount: 1,
+      };
+    } else {
+      categoryMap[catId].productCount++;
+    }
+  }
+
+  return Object.values(categoryMap);
+}
+
+// Update all products in a category to a specific station
+export async function updateCategoryStation(categoryId: string, station: string) {
+  const { error } = await supabase
+    .from('products')
+    .update({ kitchen_station: station })
+    .eq('category_id', categoryId);
+
+  if (error) throw error;
+  return { success: true };
+}
+
+// Mark a category as excluded from KDS (set station to 'none')
+export async function excludeCategoryFromKds(categoryId: string, exclude: boolean) {
+  const station = exclude ? 'none' : 'general';
+  const { error } = await supabase
+    .from('products')
+    .update({ kitchen_station: station })
+    .eq('category_id', categoryId);
+
+  if (error) throw error;
+  return { success: true };
 }
