@@ -290,13 +290,46 @@ export default function POSPage() {
         tax: calcTax,
         total: calcTotal,
         paymentMethod: paymentMethod || 'cash',
-        paymentStatus: paymentMethod ? 'completed' : 'pending',
-        notes: paymentMethod ? `[Payment: ${paymentMethod.toUpperCase()} - ${paymentId || 'N/A'}]` : undefined,
+        paymentStatus: paymentMethod === 'borrow' ? 'credit' : (paymentMethod ? 'completed' : 'pending'),
+        notes: paymentMethod === 'borrow'
+          ? `[Payment: CREDIT/UDHAR - Customer: ${selectedCustomer?.name || 'N/A'}]`
+          : (paymentMethod ? `[Payment: ${paymentMethod.toUpperCase()} - ${paymentId || 'N/A'}]` : undefined),
       };
 
       const response = await createOrder(orderRequest);
 
       if (response.success) {
+        // If borrow payment, record the credit entry in khata
+        let outstandingBalance: number | undefined;
+        if (paymentMethod === 'borrow' && selectedCustomer?.id) {
+          try {
+            const { data: { session } } = await supabase.auth.getSession();
+            const token = session?.access_token;
+            if (token) {
+              const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+              const khataRes = await fetch(`${supabaseUrl}/functions/v1/khata`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                  action: 'borrow',
+                  customer_id: selectedCustomer.id,
+                  order_id: (response as any).orderId || (response as any).id,
+                  amount: calcTotal,
+                }),
+              });
+              if (khataRes.ok) {
+                const khataData = await khataRes.json();
+                outstandingBalance = khataData.outstanding_balance;
+              }
+            }
+          } catch (err) {
+            console.error('[POS] Failed to record borrow in khata:', err);
+          }
+        }
+
         const orderData = {
           ...response,
           items: orderRequest.items,
@@ -308,6 +341,8 @@ export default function POSPage() {
           nightSurge: calcNightSurge,
           orderType: orderRequest.orderType,
           tableId: orderRequest.tableId,
+          paymentMethod: paymentMethod || 'cash',
+          outstandingBalance,
         };
 
         clearCart();
@@ -469,6 +504,7 @@ export default function POSPage() {
       {showPaymentDialog && (
         <PaymentDialog
           total={total}
+          selectedCustomer={selectedCustomer}
           onConfirm={(method, cash, id) => { setShowPaymentDialog(false); handleSubmitOrder(method, cash, id); }}
           onClose={() => setShowPaymentDialog(false)}
         />
