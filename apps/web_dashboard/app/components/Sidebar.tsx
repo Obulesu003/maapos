@@ -27,6 +27,7 @@ const navItems: NavItem[] = [
   { href: '/menu', label: 'Menu', icon: '🍽️', permission: 'admin' },
   { href: '/inventory', label: 'Inventory', icon: '📦', permission: 'admin' },
   { href: '/crm', label: 'Customers', icon: '👥', permission: 'admin' },
+  { href: '/khata-book', label: 'Khata Book', icon: '📒', permission: 'admin' },
   { href: '/staff', label: 'Staff', icon: '👤', permission: 'admin' },
   { href: '/outlets', label: 'Outlets', icon: '🏪', permission: 'admin' },
   // Admin Section

@@ -8,17 +8,27 @@
  *   ?action=customer-credit&customer_id=X             — Credit limit & outstanding for a customer
  *
  * POST routes (via action in JSON body):
- *   action=borrow          — Record a borrow entry
- *   action=record-payment  — Record a payment (manager+)
- *   action=set-credit-limit— Update credit settings (owner/manager)
- *   action=waive           — Write off an amount (owner only)
- *   action=send-reminder   — Queue a WhatsApp reminder (manager+)
+ *   action=borrow              — Record a borrow entry
+ *   action=record-payment      — Record a payment (manager+)
+ *   action=set-credit-limit    — Update credit settings (owner/manager)
+ *   action=waive               — Write off an amount (owner only)
+ *   action=send-reminder       — Send a WhatsApp reminder (manager+)
+ *   action=set-reminder-schedule — Upsert reminder schedule (manager+)
+ *   action=whatsapp-webhook    — Receive WhatsApp delivery status callbacks
+ *
+ * GET routes (additional):
+ *   ?action=message-logs&customer_id=X  — WhatsApp message logs for a customer
+ *   ?action=reminder-schedules          — List reminder schedules for outlet
  */
 
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { success, error } from "../_shared/response.ts";
 import { withAuth, type AuthUser } from "../_shared/auth.ts";
+import {
+  sendWhatsAppMessage,
+  formatReminderMessage,
+} from "../_shared/whatsapp.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -506,8 +516,35 @@ async function sendReminder(
 
   const outstanding = await getOutstandingBalance(db, user.outletId, customer_id);
 
-  const messageBody = `Hi ${customer.name}, you have an outstanding balance of Rs. ${outstanding}. Please clear your dues at your earliest convenience.`;
+  // Fetch outlet name for the reminder message
+  const { data: outlet } = await db
+    .from("outlets")
+    .select("name")
+    .eq("id", user.outletId)
+    .single();
 
+  const restaurantName = outlet?.name || "our restaurant";
+
+  const messageBody = formatReminderMessage({
+    customerName: customer.name,
+    amount: outstanding,
+    restaurantName,
+  });
+
+  // Attempt to send via WhatsApp Business API
+  const waResult = await sendWhatsAppMessage({
+    to: customer.phone,
+    templateName: "payment_reminder",
+    params: {
+      customer_name: customer.name,
+      amount: outstanding.toLocaleString("en-IN"),
+      restaurant_name: restaurantName,
+    },
+  });
+
+  const status = waResult.success ? "sent" : "failed";
+
+  // Log to whatsapp_messages table
   const { data: msg, error: msgErr } = await db
     .from("whatsapp_messages")
     .insert({
@@ -516,7 +553,10 @@ async function sendReminder(
       phone: customer.phone,
       template_name: "payment_reminder",
       message_body: messageBody,
-      status: "queued",
+      status,
+      provider_message_id: waResult.messageId || null,
+      error_message: waResult.error || null,
+      sent_at: waResult.success ? new Date().toISOString() : null,
     })
     .select()
     .single();
@@ -527,12 +567,160 @@ async function sendReminder(
     {
       message_id: msg.id,
       phone: customer.phone,
-      status: "queued",
+      status,
       message_body: messageBody,
+      provider_message_id: waResult.messageId || null,
+      whatsapp_error: waResult.error || null,
     },
     201,
     origin,
   );
+}
+
+// ── GET: Message Logs ─────────────────────────────────────────────────
+
+async function messageLogs(req: Request, user: AuthUser): Promise<Response> {
+  const origin = req.headers.get("Origin");
+  const url = new URL(req.url);
+  const customerId = url.searchParams.get("customer_id");
+
+  if (!customerId) return error("customer_id is required", 400, undefined, origin);
+
+  const db = getSupabase();
+
+  const { data, error: dbErr } = await db
+    .from("whatsapp_messages")
+    .select("*")
+    .eq("outlet_id", user.outletId)
+    .eq("customer_id", customerId)
+    .order("created_at", { ascending: false });
+
+  if (dbErr) return error(dbErr.message, 500, undefined, origin);
+
+  return success(data || [], 200, origin);
+}
+
+// ── GET: Reminder Schedules ───────────────────────────────────────────
+
+async function reminderSchedules(req: Request, user: AuthUser): Promise<Response> {
+  const origin = req.headers.get("Origin");
+  const db = getSupabase();
+
+  const { data, error: dbErr } = await db
+    .from("reminder_schedules")
+    .select("*")
+    .eq("outlet_id", user.outletId)
+    .order("days_after_borrow", { ascending: true });
+
+  if (dbErr) return error(dbErr.message, 500, undefined, origin);
+
+  return success(data || [], 200, origin);
+}
+
+// ── POST: Set Reminder Schedule ───────────────────────────────────────
+
+async function setReminderSchedule(
+  req: Request,
+  user: AuthUser,
+  body: Record<string, any>,
+): Promise<Response> {
+  const origin = req.headers.get("Origin");
+
+  if (!hasRole(user.role, "manager")) {
+    return error("Manager+ role required", 403, undefined, origin);
+  }
+
+  const { days_after_borrow, template_name, is_active } = body;
+
+  if (days_after_borrow === undefined || !template_name) {
+    return error("days_after_borrow and template_name are required", 400, undefined, origin);
+  }
+
+  if (typeof days_after_borrow !== "number" || days_after_borrow < 1) {
+    return error("days_after_borrow must be a positive integer", 400, undefined, origin);
+  }
+
+  const db = getSupabase();
+
+  // Upsert: unique on (outlet_id, days_after_borrow)
+  const { data, error: dbErr } = await db
+    .from("reminder_schedules")
+    .upsert(
+      {
+        outlet_id: user.outletId,
+        days_after_borrow,
+        template_name,
+        is_active: is_active !== undefined ? is_active : true,
+      },
+      { onConflict: "outlet_id,days_after_borrow" },
+    )
+    .select()
+    .single();
+
+  if (dbErr) return error(dbErr.message, 500, undefined, origin);
+
+  return success(data, 200, origin);
+}
+
+// ── POST: WhatsApp Webhook ────────────────────────────────────────────
+
+async function whatsappWebhook(
+  req: Request,
+  _user: AuthUser,
+  body: Record<string, any>,
+): Promise<Response> {
+  const origin = req.headers.get("Origin");
+  const db = getSupabase();
+
+  // Meta sends status updates in entry[].changes[].value.statuses[]
+  const entries = body.entry || [];
+  let updatedCount = 0;
+
+  for (const entry of entries) {
+    const changes = entry.changes || [];
+    for (const change of changes) {
+      const statuses = change.value?.statuses || [];
+      for (const statusUpdate of statuses) {
+        const providerMessageId = statusUpdate.id;
+        const newStatus = statusUpdate.status; // sent, delivered, read, failed
+
+        if (!providerMessageId || !newStatus) continue;
+
+        // Map Meta status values to our status enum
+        const statusMap: Record<string, string> = {
+          sent: "sent",
+          delivered: "delivered",
+          read: "read",
+          failed: "failed",
+        };
+
+        const mappedStatus = statusMap[newStatus];
+        if (!mappedStatus) continue;
+
+        const updateFields: Record<string, any> = {
+          status: mappedStatus,
+        };
+
+        if (mappedStatus === "sent") {
+          updateFields.sent_at = new Date().toISOString();
+        } else if (mappedStatus === "delivered") {
+          updateFields.delivered_at = new Date().toISOString();
+        } else if (mappedStatus === "failed") {
+          updateFields.error_message =
+            statusUpdate.errors?.[0]?.title || "Delivery failed";
+        }
+
+        const { error: updateErr } = await db
+          .from("whatsapp_messages")
+          .update(updateFields)
+          .eq("provider_message_id", providerMessageId);
+
+        if (!updateErr) updatedCount++;
+      }
+    }
+  }
+
+  return success({ updated: updatedCount }, 200, origin);
 }
 
 // ── Router ─────────────────────────────────────────────────────────────
@@ -546,6 +734,22 @@ serve(
     if (req.method === "GET") {
       const action = url.searchParams.get("action");
 
+      // WhatsApp webhook verification (Meta sends GET with hub.verify_token)
+      if (action === "whatsapp-webhook") {
+        const verifyToken = Deno.env.get("WHATSAPP_VERIFY_TOKEN");
+        const hubMode = url.searchParams.get("hub.mode");
+        const hubToken = url.searchParams.get("hub.verify_token");
+        const hubChallenge = url.searchParams.get("hub.challenge");
+
+        if (hubMode === "subscribe" && hubToken === verifyToken && hubChallenge) {
+          return new Response(hubChallenge, {
+            status: 200,
+            headers: { "Content-Type": "text/plain" },
+          });
+        }
+        return error("Webhook verification failed", 403, undefined, origin);
+      }
+
       switch (action) {
         case "dashboard":
           return dashboard(req, user);
@@ -555,9 +759,13 @@ serve(
           return overdue(req, user);
         case "customer-credit":
           return customerCredit(req, user);
+        case "message-logs":
+          return messageLogs(req, user);
+        case "reminder-schedules":
+          return reminderSchedules(req, user);
         default:
           return error(
-            "Unknown action. Use: dashboard, ledger, overdue, customer-credit",
+            "Unknown action. Use: dashboard, ledger, overdue, customer-credit, message-logs, reminder-schedules",
             400,
             undefined,
             origin,
@@ -587,9 +795,13 @@ serve(
           return waive(req, user, body);
         case "send-reminder":
           return sendReminder(req, user, body);
+        case "set-reminder-schedule":
+          return setReminderSchedule(req, user, body);
+        case "whatsapp-webhook":
+          return whatsappWebhook(req, user, body);
         default:
           return error(
-            "Unknown action. Use: borrow, record-payment, set-credit-limit, waive, send-reminder",
+            "Unknown action. Use: borrow, record-payment, set-credit-limit, waive, send-reminder, set-reminder-schedule, whatsapp-webhook",
             400,
             undefined,
             origin,
