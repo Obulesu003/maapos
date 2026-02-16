@@ -114,7 +114,15 @@ function KdsPageContent() {
     if (currentStation !== 'all') {
       const stationLower = currentStation.toLowerCase();
       filtered = filtered.filter((o) =>
-        o.items.some((i) => i.station.toLowerCase() === stationLower && (mode === 'tv' || i.status !== 'ready'))
+        o.items.some((i) => {
+          if (i.station.toLowerCase() !== stationLower) return false;
+          if (mode === 'tv') return true;
+          return !['ready', 'served', 'bumped'].includes(i.status);
+        })
+      );
+    } else {
+      filtered = filtered.filter((o) =>
+        o.items.some((i) => !['served', 'bumped'].includes(i.status))
       );
     }
 
