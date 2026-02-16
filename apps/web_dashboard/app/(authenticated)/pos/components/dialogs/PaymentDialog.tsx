@@ -4,8 +4,10 @@ import { useState, useEffect } from 'react';
 import RazorpayCheckout from './RazorpayCheckout';
 import QRCode from 'react-qr-code';
 import { supabase } from '../../../../lib/supabaseClient';
+import { recordOfflinePayment } from '../../../../lib/payment-gateway';
 
 type PaymentMethod = 'cash' | 'card' | 'upi' | 'split' | 'borrow';
+type PaymentStatus = 'idle' | 'processing' | 'success' | 'failed';
 
 interface CreditInfo {
   credit_limit: number;
@@ -15,16 +17,23 @@ interface CreditInfo {
 
 interface PaymentDialogProps {
   total: number;
+  orderId?: string;
   selectedCustomer?: { id: string; name: string; phone: string } | null;
-  onConfirm: (method: PaymentMethod, cashReceived?: number, paymentId?: string) => void;
+  onConfirm: (method: PaymentMethod, cashReceived?: number, paymentId?: string, transactionId?: string) => void;
   onClose: () => void;
 }
 
-export default function PaymentDialog({ total, selectedCustomer, onConfirm, onClose }: PaymentDialogProps) {
+export default function PaymentDialog({ total, orderId, selectedCustomer, onConfirm, onClose }: PaymentDialogProps) {
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod | null>(null);
   const [cashReceived, setCashReceived] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [showRazorpay, setShowRazorpay] = useState(false);
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('idle');
+  const [statusMessage, setStatusMessage] = useState('');
+
+  // Tip state
+  const [tipAmount, setTipAmount] = useState('');
+  const [showTipInput, setShowTipInput] = useState(false);
 
   // Borrow/Credit state
   const [creditInfo, setCreditInfo] = useState<CreditInfo | null>(null);
@@ -46,7 +55,10 @@ export default function PaymentDialog({ total, selectedCustomer, onConfirm, onCl
     Math.ceil(total / 500) * 500,
   ].filter((v, i, a) => a.indexOf(v) === i && v >= total).slice(0, 4);
 
+  const quickTipAmounts = [0, 10, 20, 50, 100];
+
   const change = cashReceived ? parseFloat(cashReceived) - total : 0;
+  const tipValue = parseFloat(tipAmount) || 0;
 
   // Fetch credit info when borrow is selected and customer exists
   useEffect(() => {
@@ -116,29 +128,84 @@ export default function PaymentDialog({ total, selectedCustomer, onConfirm, onCl
       return;
     }
 
-    // Process payment
+    // Record offline payments (cash, UPI) in payment_transactions
     setIsProcessing(true);
-    await new Promise(resolve => setTimeout(resolve, 500));
+    setPaymentStatus('processing');
 
-    console.log('[PaymentDialog] Confirming payment:', selectedMethod);
-    onConfirm(selectedMethod, selectedMethod === 'cash' ? parseFloat(cashReceived) : undefined);
+    try {
+      if ((selectedMethod === 'cash' || selectedMethod === 'upi') && orderId) {
+        const result = await recordOfflinePayment({
+          orderId,
+          amount: total,
+          method: selectedMethod,
+          tipAmount: tipValue,
+          metadata: {
+            cashReceived: selectedMethod === 'cash' ? parseFloat(cashReceived) : undefined,
+            changeGiven: selectedMethod === 'cash' ? change : undefined,
+            customerName: selectedCustomer?.name,
+            customerId: selectedCustomer?.id,
+          },
+        });
+
+        setPaymentStatus('success');
+        setStatusMessage('Payment recorded');
+
+        setTimeout(() => {
+          onConfirm(
+            selectedMethod,
+            selectedMethod === 'cash' ? parseFloat(cashReceived) : undefined,
+            undefined,
+            result.transactionId
+          );
+        }, 400);
+        return;
+      }
+
+      // Fallback: confirm without transaction recording (borrow, or no orderId)
+      setPaymentStatus('success');
+      console.log('[PaymentDialog] Confirming payment:', selectedMethod);
+      setTimeout(() => {
+        onConfirm(selectedMethod, selectedMethod === 'cash' ? parseFloat(cashReceived) : undefined);
+      }, 300);
+    } catch (err: any) {
+      console.error('[PaymentDialog] Error recording payment:', err);
+      setPaymentStatus('failed');
+      setStatusMessage(err.message || 'Failed to record payment');
+
+      // Fall back to confirming without transaction tracking after brief delay
+      setTimeout(() => {
+        onConfirm(selectedMethod, selectedMethod === 'cash' ? parseFloat(cashReceived) : undefined);
+      }, 1500);
+    }
   }
 
-  function handlePaymentSuccess(paymentId: string) {
+  function handlePaymentSuccess(paymentId: string, transactionId?: string) {
+    setPaymentStatus('success');
+    setStatusMessage('Payment verified');
     if (selectedMethod) {
-      onConfirm(selectedMethod, undefined, paymentId);
+      setTimeout(() => {
+        onConfirm(selectedMethod, undefined, paymentId, transactionId);
+      }, 400);
     }
   }
 
   function handlePaymentFailure(error: any) {
     setShowRazorpay(false);
-    alert(`Payment Failed: ${error.description || 'Unknown error'}`);
+    setPaymentStatus('failed');
+    setStatusMessage(error.description || 'Payment failed');
+    setTimeout(() => {
+      setPaymentStatus('idle');
+      setStatusMessage('');
+    }, 3000);
   }
 
   if (showRazorpay) {
     return (
       <RazorpayCheckout
-        amount={total}
+        amount={total + tipValue}
+        orderId={orderId}
+        customerName={selectedCustomer?.name}
+        customerPhone={selectedCustomer?.phone}
         onSuccess={handlePaymentSuccess}
         onFailure={handlePaymentFailure}
         onClose={() => setShowRazorpay(false)}
@@ -152,8 +219,25 @@ export default function PaymentDialog({ total, selectedCustomer, onConfirm, onCl
         {/* Header */}
         <div className="p-4 border-b border-white/10 sticky top-0 bg-slate-900/95 backdrop-blur z-10">
           <h2 className="text-lg font-bold text-white">Payment</h2>
-          <p className="text-2xl font-bold text-indigo-400 mt-1">₹{total.toFixed(2)}</p>
+          <p className="text-2xl font-bold text-indigo-400 mt-1">
+            ₹{total.toFixed(2)}
+            {tipValue > 0 && (
+              <span className="text-sm text-emerald-400 ml-2">+ ₹{tipValue.toFixed(2)} tip</span>
+            )}
+          </p>
         </div>
+
+        {/* Payment Status Banner */}
+        {paymentStatus === 'success' && (
+          <div className="mx-4 mt-3 p-3 rounded-lg text-center text-sm font-medium bg-emerald-500/20 border border-emerald-500/30 text-emerald-400">
+            {statusMessage || 'Payment Successful'}
+          </div>
+        )}
+        {paymentStatus === 'failed' && (
+          <div className="mx-4 mt-3 p-3 rounded-lg text-center text-sm font-medium bg-red-500/20 border border-red-500/30 text-red-400">
+            {statusMessage || 'Payment Failed'}
+          </div>
+        )}
 
         <div className="p-4 space-y-4">
           {/* Payment Method Selection */}
@@ -165,16 +249,19 @@ export default function PaymentDialog({ total, selectedCustomer, onConfirm, onCl
                   key={method.id}
                   onClick={() => {
                     setSelectedMethod(method.id);
+                    setPaymentStatus('idle');
+                    setStatusMessage('');
                     if (method.id === 'cash') {
                       setCashReceived(total.toString());
                     } else {
                       setCashReceived('');
                     }
                   }}
+                  disabled={isProcessing}
                   className={`p-3 rounded-xl border flex flex-col items-center gap-1 transition-all ${selectedMethod === method.id
                     ? `bg-${method.color}-600/20 border-${method.color}-500 shadow-[0_0_15px_rgba(0,0,0,0.3)] transform scale-[1.02]`
                     : 'bg-slate-800 border-white/5 hover:bg-slate-700 hover:border-white/10'
-                    }`}
+                    } ${isProcessing ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
                   <span className="text-2xl">{method.icon}</span>
                   <span className={`font-bold text-sm ${selectedMethod === method.id ? 'text-white' : 'text-slate-400'
@@ -198,21 +285,23 @@ export default function PaymentDialog({ total, selectedCustomer, onConfirm, onCl
                   placeholder="Enter amount"
                   className="w-full bg-slate-950 border border-slate-700 rounded-lg px-4 py-3 text-white text-lg focus:ring-2 focus:ring-emerald-500 outline-none"
                   autoFocus
+                  disabled={isProcessing}
                 />
               </div>
 
               {/* Quick Cash Buttons */}
               <div className="flex gap-2">
-                {quickCashAmounts.map(amount => (
+                {quickCashAmounts.map(amt => (
                   <button
-                    key={amount}
-                    onClick={() => setCashReceived(amount.toString())}
-                    className={`flex-1 py-1.5 rounded-lg text-sm font-medium transition-all ${cashReceived === amount.toString()
+                    key={amt}
+                    onClick={() => setCashReceived(amt.toString())}
+                    disabled={isProcessing}
+                    className={`flex-1 py-1.5 rounded-lg text-sm font-medium transition-all ${cashReceived === amt.toString()
                       ? 'bg-emerald-600 text-white'
                       : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
                       }`}
                   >
-                    ₹{amount}
+                    ₹{amt}
                   </button>
                 ))}
               </div>
@@ -250,6 +339,7 @@ export default function PaymentDialog({ total, selectedCustomer, onConfirm, onCl
               <p className="text-slate-400">
                 Proceeds to Secure Gateway
               </p>
+              <p className="text-xs text-slate-500 mt-1">Powered by Razorpay</p>
             </div>
           )}
 
@@ -315,6 +405,49 @@ export default function PaymentDialog({ total, selectedCustomer, onConfirm, onCl
               ) : null}
             </div>
           )}
+
+          {/* Tip Input (for cash, card, upi) */}
+          {selectedMethod && ['cash', 'card', 'upi'].includes(selectedMethod) && (
+            <div className="border-t border-slate-800 pt-3">
+              <button
+                onClick={() => setShowTipInput(!showTipInput)}
+                className="text-xs text-slate-500 hover:text-slate-300 transition-colors"
+                disabled={isProcessing}
+              >
+                {showTipInput ? 'Hide tip options' : '+ Add tip'}
+              </button>
+
+              {showTipInput && (
+                <div className="mt-2 space-y-2 animate-in slide-in-from-top-2 fade-in duration-200">
+                  <div className="flex gap-2">
+                    {quickTipAmounts.map(amt => (
+                      <button
+                        key={amt}
+                        onClick={() => setTipAmount(amt === 0 ? '' : amt.toString())}
+                        disabled={isProcessing}
+                        className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                          (amt === 0 && !tipAmount) || tipAmount === amt.toString()
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                        }`}
+                      >
+                        {amt === 0 ? 'None' : `₹${amt}`}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="number"
+                    value={tipAmount}
+                    onChange={(e) => setTipAmount(e.target.value)}
+                    placeholder="Custom tip amount"
+                    min="0"
+                    disabled={isProcessing}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Actions */}
@@ -328,18 +461,20 @@ export default function PaymentDialog({ total, selectedCustomer, onConfirm, onCl
           </button>
           <button
             onClick={handleConfirm}
-            disabled={!selectedMethod || isProcessing || (selectedMethod === 'split') || (selectedMethod === 'borrow' && (!selectedCustomer || borrowExceedsLimit || creditLoading || !!creditError))}
+            disabled={!selectedMethod || isProcessing || (selectedMethod === 'split') || paymentStatus === 'success' || (selectedMethod === 'borrow' && (!selectedCustomer || borrowExceedsLimit || creditLoading || !!creditError))}
             className="flex-1 py-3 bg-indigo-600 rounded-lg text-white font-medium hover:bg-indigo-500 disabled:opacity-50 flex items-center justify-center gap-2"
           >
-            {isProcessing ? (
+            {isProcessing || paymentStatus === 'processing' ? (
               <>
-                <span className="animate-spin">⏳</span>
+                <span className="animate-spin inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full"></span>
                 Processing...
               </>
+            ) : paymentStatus === 'success' ? (
+              'Payment Confirmed'
             ) : (
               <>
                 <span>💸</span>
-                Payment Received
+                {selectedMethod === 'card' ? 'Pay via Gateway' : 'Payment Received'}
               </>
             )}
           </button>
