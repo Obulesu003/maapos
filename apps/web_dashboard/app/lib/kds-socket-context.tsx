@@ -53,7 +53,7 @@ async function fetchActiveOrders(): Promise<KdsOrder[]> {
     .from('orders')
     .select('*, order_items(*, products(kitchen_station))')
     .eq('outlet_id', OUTLET_ID)
-    .in('status', ['pending', 'preparing', 'active', 'in_progress'])
+    .in('status', ['pending', 'preparing', 'ready', 'active', 'in_progress'])
     .order('created_at', { ascending: true })
     .limit(100);
 

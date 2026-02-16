@@ -765,37 +765,40 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
         throw updateError;
       }
 
-      // If all items are ready/served/bumped, update the order status too
-      if (status === 'ready' || status === 'served' || status === 'bumped') {
-        const { data: items } = await supabase
-          .from('order_items')
-          .select('status')
-          .eq('order_id', orderId);
+      // Sync parent order status based on all item statuses
+      const { data: items } = await supabase
+        .from('order_items')
+        .select('status')
+        .eq('order_id', orderId);
 
-        const allDone = items?.every(
+      if (items && items.length > 0) {
+        const allServed = items.every(
+          (i: any) => i.status === 'served' || i.status === 'bumped'
+        );
+        const allReady = items.every(
           (i: any) => i.status === 'ready' || i.status === 'served' || i.status === 'bumped'
         );
+        const anyPreparing = items.some(
+          (i: any) => i.status === 'preparing' || i.status === 'ready'
+        );
 
-        if (allDone) {
+        if (allServed) {
+          await supabase
+            .from('orders')
+            .update({ status: 'completed' })
+            .eq('id', orderId);
+        } else if (allReady) {
           await supabase
             .from('orders')
             .update({ status: 'ready' })
             .eq('id', orderId);
-        } else if (status === 'ready' || status === 'served') {
-          // At least one item is being prepared, mark order as preparing
+        } else if (anyPreparing) {
           await supabase
             .from('orders')
             .update({ status: 'preparing' })
             .eq('id', orderId)
             .in('status', ['pending', 'active', 'in_progress']);
         }
-      } else if (status === 'preparing') {
-        // Mark order as preparing if it was pending
-        await supabase
-          .from('orders')
-          .update({ status: 'preparing' })
-          .eq('id', orderId)
-          .in('status', ['pending', 'active', 'in_progress']);
       }
 
       // Broadcast KDS status update for POS notifications
