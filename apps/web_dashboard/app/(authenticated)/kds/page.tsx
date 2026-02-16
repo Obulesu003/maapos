@@ -59,17 +59,6 @@ function KdsPageContent() {
     prevOrderCount.current = count;
   }, [state.orders, announce]);
 
-  // Clamp selectedOrderIndex when orders change
-  useEffect(() => {
-    if (sortedOrders.length === 0) {
-      setSelectedOrderIndex(0);
-      setSelectedItemIndex(0);
-    } else if (selectedOrderIndex >= sortedOrders.length) {
-      setSelectedOrderIndex(sortedOrders.length - 1);
-      setSelectedItemIndex(0);
-    }
-  }, [sortedOrders.length, selectedOrderIndex]);
-
   // Load initial stations and check authentication
   useEffect(() => {
     getStations('11111111-1111-1111-1111-111111111111')
@@ -132,6 +121,17 @@ function KdsPageContent() {
 
     return filtered;
   }, [state.orders, currentStation, isRecallOpen, mode]);
+
+  // Clamp selectedOrderIndex when orders change
+  useEffect(() => {
+    if (sortedOrders.length === 0) {
+      setSelectedOrderIndex(0);
+      setSelectedItemIndex(0);
+    } else if (selectedOrderIndex >= sortedOrders.length) {
+      setSelectedOrderIndex(sortedOrders.length - 1);
+      setSelectedItemIndex(0);
+    }
+  }, [sortedOrders.length, selectedOrderIndex]);
 
   // Actions
   const handleRefresh = useCallback(() => {
@@ -401,7 +401,7 @@ function KdsPageContent() {
             onBumpItem={handleBumpItem}
             onBumpOrder={handleBumpOrder}
             onPrint={handlePrint}
-            now={now}
+            now={now.getTime()}
           />
         ) : (
           /* Standard Grid Layout (Default) */
@@ -419,7 +419,7 @@ function KdsPageContent() {
                     isSelected={idx === selectedOrderIndex}
                     selectedItemIndex={selectedItemIndex}
                     targetTatMinutes={15}
-                    now={now}
+                    now={now.getTime()}
                     onBumpItem={handleBumpItem}
                     onBumpOrder={handleBumpOrder}
                     onPrint={handlePrint}

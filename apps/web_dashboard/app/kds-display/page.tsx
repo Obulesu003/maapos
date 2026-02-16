@@ -386,7 +386,7 @@ function KdsPageContent() {
             onBumpItem={handleBumpItem}
             onBumpOrder={handleBumpOrder}
             onPrint={handlePrint}
-            now={now}
+            now={now.getTime()}
           />
         ) : (
           /* Standard Grid Layout (Default) */
@@ -394,7 +394,9 @@ function KdsPageContent() {
             className="h-full overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent"
             style={{ contentVisibility: 'auto' }}
           >
-            <div className={`grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-${columns}`}>
+            <div className={`grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 ${
+              { 1: 'xl:grid-cols-1', 2: 'xl:grid-cols-2', 3: 'xl:grid-cols-3', 4: 'xl:grid-cols-4', 5: 'xl:grid-cols-5', 6: 'xl:grid-cols-6' }[columns] || 'xl:grid-cols-4'
+            }`}>
               {sortedOrders.map((order, idx) => (
                 <KdsErrorBoundary key={order.id} orderId={order.id}>
                   <KdsOrderCard
@@ -402,7 +404,7 @@ function KdsPageContent() {
                     isSelected={idx === selectedOrderIndex}
                     selectedItemIndex={selectedItemIndex}
                     targetTatMinutes={15}
-                    now={now}
+                    now={now.getTime()}
                     onBumpItem={handleBumpItem}
                     onBumpOrder={handleBumpOrder}
                     onPrint={handlePrint}
