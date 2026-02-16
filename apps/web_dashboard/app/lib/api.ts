@@ -823,15 +823,20 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
       console.warn('[updateKdsOrderStatus] RPC unavailable, using direct update:', error.message);
 
       // Fallback: update order_items table directly
-      const { error: updateError } = await supabase
+      const { data: updateData, error: updateError } = await supabase
         .from('order_items')
         .update({ status })
         .eq('id', itemId)
-        .eq('order_id', orderId);
+        .select('id');
 
       if (updateError) {
         console.error('[updateKdsOrderStatus] Direct update failed:', updateError);
         throw updateError;
+      }
+
+      if (!updateData || updateData.length === 0) {
+        console.error('[updateKdsOrderStatus] No rows matched for item:', itemId);
+        throw new Error(`No order_item found with id=${itemId}`);
       }
 
       // Sync parent order status based on all item statuses
@@ -882,7 +887,7 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
     return { success: data?.success || true };
   } catch (error) {
     console.error('[updateKdsOrderStatus] Failed to update status:', error);
-    return { success: false };
+    throw error; // Re-throw so offline queue can retry
   }
 }
 
