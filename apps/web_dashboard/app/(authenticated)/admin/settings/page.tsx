@@ -76,7 +76,34 @@ export default function SettingsPage() {
     }
   }
 
+  /** Validate UPI address format: alphanumeric with . _ - and @ separator */
+  const UPI_REGEX = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9]+$/;
+  /** Merchant name: letters, numbers, spaces, basic punctuation only */
+  const MERCHANT_NAME_REGEX = /^[a-zA-Z0-9\s._&-]+$/;
+
   async function handleSavePayment() {
+    // Client-side validation
+    if (paymentSettings.upi_enabled && paymentSettings.upi_address) {
+      if (!UPI_REGEX.test(paymentSettings.upi_address)) {
+        alert('Invalid UPI address format. Expected: yourname@bankcode');
+        return;
+      }
+      if (paymentSettings.upi_address.length > 200) {
+        alert('UPI address is too long (max 200 characters)');
+        return;
+      }
+    }
+    if (paymentSettings.upi_merchant_name) {
+      if (!MERCHANT_NAME_REGEX.test(paymentSettings.upi_merchant_name)) {
+        alert('Merchant name contains invalid characters. Only letters, numbers, spaces, and basic punctuation (._&-) are allowed.');
+        return;
+      }
+      if (paymentSettings.upi_merchant_name.length > 200) {
+        alert('Merchant name is too long (max 200 characters)');
+        return;
+      }
+    }
+
     setIsSavingPayment(true);
     const userStr = localStorage.getItem('maa_user');
     const user = userStr ? JSON.parse(userStr) : {};
@@ -327,7 +354,7 @@ export default function SettingsPage() {
                         <p className="text-xs text-slate-500 mb-2">QR Preview (sample &#8377;100)</p>
                         <div className="bg-white rounded-lg p-3 inline-block">
                           <QRCode
-                            value={`upi://pay?pa=${paymentSettings.upi_address}&pn=${encodeURIComponent(paymentSettings.upi_merchant_name || 'Merchant')}&am=100&cu=INR`}
+                            value={`upi://pay?pa=${encodeURIComponent(paymentSettings.upi_address)}&pn=${encodeURIComponent(paymentSettings.upi_merchant_name || 'Merchant')}&am=100&cu=INR`}
                             size={120}
                           />
                         </div>

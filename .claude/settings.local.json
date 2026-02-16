@@ -80,7 +80,9 @@
       "Bash(\"E:/Code and:*)",
       "Bash(npm uninstall:*)",
       "Bash(vercel:*)",
-      "Bash(/tmp/fix_kds.sql:*)"
+      "Bash(/tmp/fix_kds.sql:*)",
+      "Bash(git rm:*)",
+      "Bash(apps/web_dashboard/app/lib/api.ts:*)"
     ]
   }
 }

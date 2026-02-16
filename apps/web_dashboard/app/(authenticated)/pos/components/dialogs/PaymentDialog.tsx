@@ -334,7 +334,7 @@ export default function PaymentDialog({ total, orderId, selectedCustomer, onConf
               {/* UPI QR Code */}
               <div className="w-48 h-48 mb-2">
                 <QRCode
-                  value={`upi://pay?pa=${paySettings.upi_address}&pn=${encodeURIComponent(paySettings.upi_merchant_name || 'Merchant')}&am=${total.toFixed(2)}&cu=INR`}
+                  value={`upi://pay?pa=${encodeURIComponent(paySettings.upi_address)}&pn=${encodeURIComponent(paySettings.upi_merchant_name || 'Merchant')}&am=${total.toFixed(2)}&cu=INR`}
                   size={192}
                   viewBox={`0 0 256 256`}
                   style={{ height: "100%", width: "100%" }}

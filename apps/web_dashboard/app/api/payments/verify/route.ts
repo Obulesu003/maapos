@@ -4,9 +4,6 @@
  * Verifies Razorpay payment signature using HMAC SHA256.
  * This MUST happen server-side - the client should never have access to key_secret.
  *
- * Signature formula:
- *   HMAC_SHA256(razorpay_order_id + "|" + razorpay_payment_id, key_secret)
- *
  * Body: { razorpay_payment_id, razorpay_order_id, razorpay_signature }
  * Returns: { success, transactionId?, status?, message }
  */
@@ -19,15 +16,24 @@ import {
   errorResponse,
   jsonResponse,
 } from '../_helpers';
+import { withApiAuth, AuthenticatedUser } from '../_middleware';
+import { verifySchema, validateBody } from '../_schemas';
+import { checkRateLimit, RATE_LIMITS } from '../_rate-limit';
 
-export async function POST(request: NextRequest) {
+async function handler(request: NextRequest, _user: AuthenticatedUser) {
   try {
-    const body = await request.json();
-    const { razorpay_payment_id, razorpay_order_id, razorpay_signature } = body;
+    // Rate limit
+    const rateLimited = checkRateLimit(request, 'verify', RATE_LIMITS['verify']);
+    if (rateLimited) return rateLimited;
 
-    if (!razorpay_payment_id || !razorpay_order_id || !razorpay_signature) {
-      return errorResponse('Missing required fields: razorpay_payment_id, razorpay_order_id, razorpay_signature');
+    const body = await request.json();
+    const { data: validated, error: validationError } = validateBody(verifySchema, body);
+
+    if (validationError) {
+      return errorResponse(validationError);
     }
+
+    const { razorpay_payment_id, razorpay_order_id, razorpay_signature } = validated;
 
     const { keySecret } = getRazorpayConfig();
     const supabase = getSupabase();
@@ -65,7 +71,7 @@ export async function POST(request: NextRequest) {
         .eq('razorpay_order_id', razorpay_order_id);
 
       return jsonResponse(
-        { success: false, message: 'Payment signature verification failed' },
+        { success: false, message: 'Payment verification failed' },
         400
       );
     }
@@ -77,7 +83,7 @@ export async function POST(request: NextRequest) {
         razorpay_payment_id,
         razorpay_signature,
         status: 'captured',
-        method: 'card', // Razorpay checkout defaults; webhook will update with actual method
+        method: 'card',
       })
       .eq('razorpay_order_id', razorpay_order_id)
       .select('id')
@@ -85,7 +91,6 @@ export async function POST(request: NextRequest) {
 
     if (updateError) {
       console.error('[VerifyPayment] DB update error:', updateError);
-      // Payment is verified even if DB update fails
     }
 
     return jsonResponse({
@@ -96,6 +101,8 @@ export async function POST(request: NextRequest) {
     });
   } catch (err: any) {
     console.error('[VerifyPayment] Unexpected error:', err);
-    return errorResponse(err.message || 'Internal server error', 500);
+    return errorResponse('Internal server error', 500);
   }
 }
+
+export const POST = withApiAuth(handler);

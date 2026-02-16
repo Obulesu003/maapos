@@ -4,7 +4,16 @@
  * Defaults to localhost:3000 for development.
  */
 
-const ALLOWED_ORIGINS = (Deno.env.get("CORS_ORIGINS") || "http://localhost:3000")
+const corsEnv = Deno.env.get("CORS_ORIGINS");
+
+if (!corsEnv && Deno.env.get("DENO_ENV") === "production") {
+  console.error(
+    "⚠️ CRITICAL: CORS_ORIGINS not set in production! " +
+    "Falling back to localhost. Set CORS_ORIGINS to your production domain(s)."
+  );
+}
+
+const ALLOWED_ORIGINS = (corsEnv || "http://localhost:3000")
   .split(",")
   .map((o) => o.trim());
 

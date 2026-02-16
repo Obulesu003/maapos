@@ -12,12 +12,12 @@ const DEFAULT_SETTINGS: PaymentSettings = {
   razorpay_key_id: '',
 };
 
-let cachedSettings: PaymentSettings | null = null;
-let cacheOutletId: string | null = null;
+/** Per-outlet cache to prevent cross-outlet cache poisoning. */
+const settingsCache = new Map<string, PaymentSettings>();
 
 export function usePaymentSettings() {
-  const [settings, setSettings] = useState<PaymentSettings>(cachedSettings || DEFAULT_SETTINGS);
-  const [loading, setLoading] = useState(!cachedSettings);
+  const [settings, setSettings] = useState<PaymentSettings>(DEFAULT_SETTINGS);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const userStr = typeof window !== 'undefined' ? localStorage.getItem('maa_user') : null;
@@ -25,21 +25,21 @@ export function usePaymentSettings() {
     const outletId = user.outletId || 'default-outlet-id';
 
     // Return cached if same outlet
-    if (cachedSettings && cacheOutletId === outletId) {
-      setSettings(cachedSettings);
+    const cached = settingsCache.get(outletId);
+    if (cached) {
+      setSettings(cached);
       setLoading(false);
       return;
     }
 
     let cancelled = false;
 
-    async function fetch() {
+    async function fetchSettings() {
       try {
         const data = await getPaymentSettings(outletId);
         if (!cancelled) {
           if (data) {
-            cachedSettings = data;
-            cacheOutletId = outletId;
+            settingsCache.set(outletId, data);
             setSettings(data);
           } else {
             // No row in DB — use defaults
@@ -54,7 +54,7 @@ export function usePaymentSettings() {
       }
     }
 
-    fetch();
+    fetchSettings();
     return () => { cancelled = true; };
   }, []);
 

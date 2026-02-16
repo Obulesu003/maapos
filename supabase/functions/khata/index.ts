@@ -660,8 +660,8 @@ async function verifyWebhookSignature(req: Request, body: string): Promise<boole
 
   const appSecret = Deno.env.get("WHATSAPP_APP_SECRET");
   if (!appSecret) {
-    console.error("WHATSAPP_APP_SECRET not configured");
-    return false;
+    console.error("[Khata] WHATSAPP_APP_SECRET not configured — rejecting webhook");
+    throw new Error("WHATSAPP_APP_SECRET not configured");
   }
 
   const key = await crypto.subtle.importKey(
@@ -857,8 +857,16 @@ serve(async (req: Request): Promise<Response> => {
     }
 
     if (body.action === "whatsapp-webhook" || body.object === "whatsapp_business_account") {
-      // Verify HMAC signature from Meta
-      const isValid = await verifyWebhookSignature(req, bodyText);
+      // Verify HMAC signature from Meta (throws if secret not configured)
+      let isValid: boolean;
+      try {
+        isValid = await verifyWebhookSignature(req, bodyText);
+      } catch (e: any) {
+        if (e.message?.includes("WHATSAPP_APP_SECRET not configured")) {
+          return error("Webhook endpoint not configured", 503);
+        }
+        throw e;
+      }
       if (!isValid) {
         return error("Invalid webhook signature", 403);
       }

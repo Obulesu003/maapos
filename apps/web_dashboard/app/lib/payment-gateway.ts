@@ -4,7 +4,7 @@
  * All sensitive operations (order creation, signature verification, refunds)
  * are delegated to server-side API routes. This module handles:
  * - Loading the Razorpay checkout SDK
- * - Calling our Next.js API routes
+ * - Calling our Next.js API routes with auth tokens
  * - Types shared between client and server
  */
 
@@ -113,13 +113,35 @@ export const loadRazorpay = (): Promise<boolean> => {
 };
 
 // ============================================
+// Auth Helper
+// ============================================
+
+/** Get the stored auth token for API calls. */
+function getAuthToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem('maa_token');
+}
+
+/** Build authorization headers for API requests. */
+function authHeaders(): Record<string, string> {
+  const token = getAuthToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+// ============================================
 // API Helpers
 // ============================================
 
 async function apiCall<T>(url: string, body: Record<string, unknown>): Promise<T> {
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(),
     body: JSON.stringify(body),
   });
 
@@ -139,10 +161,6 @@ async function apiCall<T>(url: string, body: Record<string, unknown>): Promise<T
 /**
  * Creates a Razorpay order via our server-side API route.
  * The server calls Razorpay Orders API and creates a payment_transactions record.
- *
- * @param amount - Amount in INR (will be converted to paisa server-side)
- * @param orderId - Internal order UUID (optional, links payment to POS order)
- * @param metadata - Extra data to store with the transaction
  */
 export const createPaymentIntent = async (
   amount: number,
@@ -206,7 +224,9 @@ export const initiateRefund = async (
  * Gets payment status for a transaction.
  */
 export const getPaymentStatus = async (transactionId: string): Promise<PaymentStatusResult> => {
-  const res = await fetch(`/api/payments/status?id=${encodeURIComponent(transactionId)}`);
+  const res = await fetch(`/api/payments/status?id=${encodeURIComponent(transactionId)}`, {
+    headers: authHeaders(),
+  });
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.error || 'Failed to get payment status');

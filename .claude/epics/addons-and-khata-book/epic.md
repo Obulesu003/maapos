@@ -4,7 +4,8 @@ status: backlog
 created: 2026-02-16T01:01:03Z
 progress: 0%
 prd: .claude/prds/addons-and-khata-book.md
-github: [Will be updated when synced to GitHub]
+github: https://github.com/Obulesu003/maapos/issues/59
+updated: 2026-02-16T01:13:30Z
 ---
 
 # Epic: Add-ons Management & Khata Book
@@ -77,19 +78,19 @@ Two features built on existing infrastructure:
 - Critical path: Task 3 → Task 4 → Task 6
 
 ## Tasks Created
-- [ ] 001.md - Modifiers Edge Function (parallel: true)
-- [ ] 002.md - Add-ons Management UI (parallel: false, depends on 001)
-- [ ] 003.md - Khata Book DB Migration (parallel: true)
-- [ ] 004.md - Khata Edge Function (parallel: false, depends on 003)
-- [ ] 005.md - Khata Book Dashboard Page (parallel: false, depends on 004)
-- [ ] 006.md - POS Borrow Payment Integration (parallel: true, depends on 004)
-- [ ] 007.md - WhatsApp Integration & Reminder System (parallel: true, depends on 004)
+- [ ] #60 - Modifiers Edge Function (parallel: true)
+- [ ] #61 - Add-ons Management UI (parallel: false, depends on #60)
+- [ ] #62 - Khata Book DB Migration (parallel: true)
+- [ ] #63 - Khata Edge Function (parallel: false, depends on #62)
+- [ ] #64 - Khata Book Dashboard Page (parallel: false, depends on #63)
+- [ ] #65 - POS Borrow Payment Integration (parallel: true, depends on #63)
+- [ ] #66 - WhatsApp Integration & Reminder System (parallel: true, depends on #63)
 
 Total tasks: 7
-Parallel tasks: 4 (001, 003, 006, 007)
-Sequential tasks: 3 (002, 004, 005)
+Parallel tasks: 4 (#60, #62, #65, #66)
+Sequential tasks: 3 (#61, #63, #64)
 
 Execution waves:
-- Wave 1: 001 + 003 (parallel — add-ons API + khata migration)
-- Wave 2: 002 + 004 (parallel — add-ons UI + khata API)
-- Wave 3: 005 + 006 + 007 (parallel — dashboard + POS borrow + WhatsApp)
+- Wave 1: #60 + #62 (parallel — add-ons API + khata migration)
+- Wave 2: #61 + #63 (parallel — add-ons UI + khata API)
+- Wave 3: #64 + #65 + #66 (parallel — dashboard + POS borrow + WhatsApp)

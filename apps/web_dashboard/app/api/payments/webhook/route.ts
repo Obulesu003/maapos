@@ -5,25 +5,32 @@
  * Verifies webhook signature using HMAC SHA256 of the raw request body
  * signed with the webhook secret (RAZORPAY_WEBHOOK_SECRET).
  *
- * Events handled:
- * - payment.captured  -> mark transaction as captured
- * - payment.failed    -> mark transaction as failed
- * - refund.created    -> update refund info
- * - order.paid        -> mark transaction as paid
- *
- * Razorpay sends the signature in the X-Razorpay-Signature header.
+ * HARD FAIL: Returns 503 if webhook secret is not configured.
+ * Validates Content-Type and payload schema.
  */
 
 import { NextRequest } from 'next/server';
 import crypto from 'crypto';
 import { getSupabase, jsonResponse, errorResponse } from '../_helpers';
+import { checkRateLimit, RATE_LIMITS } from '../_rate-limit';
 
 export async function POST(request: NextRequest) {
   try {
+    // Rate limit
+    const rateLimited = checkRateLimit(request, 'webhook', RATE_LIMITS['webhook']);
+    if (rateLimited) return rateLimited;
+
+    // Content-Type check
+    const contentType = request.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return errorResponse('Invalid Content-Type: expected application/json', 415);
+    }
+
+    // HARD FAIL if webhook secret is not configured
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
     if (!webhookSecret) {
-      console.error('[Webhook] RAZORPAY_WEBHOOK_SECRET not configured');
-      return errorResponse('Webhook not configured', 500);
+      console.error('[Webhook] RAZORPAY_WEBHOOK_SECRET not configured — rejecting all webhooks');
+      return errorResponse('Webhook endpoint not configured', 503);
     }
 
     // Read raw body for signature verification
@@ -56,8 +63,22 @@ export async function POST(request: NextRequest) {
     }
 
     // Parse the verified payload
-    const event = JSON.parse(rawBody);
-    const eventType = event.event;
+    let event: any;
+    try {
+      event = JSON.parse(rawBody);
+    } catch {
+      return errorResponse('Invalid JSON payload', 400);
+    }
+
+    const eventType = event?.event;
+    if (!eventType || typeof eventType !== 'string') {
+      return errorResponse('Invalid webhook payload: missing event type', 400);
+    }
+
+    // Validate payload has expected structure
+    if (!event.payload || typeof event.payload !== 'object') {
+      return errorResponse('Invalid webhook payload: missing payload object', 400);
+    }
 
     console.log(`[Webhook] Received event: ${eventType}`);
 
@@ -65,7 +86,8 @@ export async function POST(request: NextRequest) {
 
     switch (eventType) {
       case 'payment.captured': {
-        const payment = event.payload.payment.entity;
+        const payment = event.payload?.payment?.entity;
+        if (!payment?.id || !payment?.order_id) break;
         await supabase
           .from('payment_transactions')
           .update({
@@ -78,8 +100,6 @@ export async function POST(request: NextRequest) {
               bank: payment.bank,
               wallet: payment.wallet,
               vpa: payment.vpa,
-              email: payment.email,
-              contact: payment.contact,
               captured_at: new Date().toISOString(),
             },
           })
@@ -88,7 +108,8 @@ export async function POST(request: NextRequest) {
       }
 
       case 'payment.failed': {
-        const payment = event.payload.payment.entity;
+        const payment = event.payload?.payment?.entity;
+        if (!payment?.id || !payment?.order_id) break;
         await supabase
           .from('payment_transactions')
           .update({
@@ -107,7 +128,8 @@ export async function POST(request: NextRequest) {
       }
 
       case 'payment.authorized': {
-        const payment = event.payload.payment.entity;
+        const payment = event.payload?.payment?.entity;
+        if (!payment?.id || !payment?.order_id) break;
         await supabase
           .from('payment_transactions')
           .update({
@@ -120,8 +142,9 @@ export async function POST(request: NextRequest) {
       }
 
       case 'refund.created': {
-        const refund = event.payload.refund.entity;
-        const refundAmountInr = refund.amount / 100; // Convert paisa to INR
+        const refund = event.payload?.refund?.entity;
+        if (!refund?.id || !refund?.payment_id) break;
+        const refundAmountInr = refund.amount / 100;
         await supabase
           .from('payment_transactions')
           .update({
@@ -135,13 +158,13 @@ export async function POST(request: NextRequest) {
       }
 
       case 'order.paid': {
-        const order = event.payload.order.entity;
-        // Ensure transaction is marked as captured when order is fully paid
+        const order = event.payload?.order?.entity;
+        if (!order?.id) break;
         await supabase
           .from('payment_transactions')
           .update({ status: 'captured' })
           .eq('razorpay_order_id', order.id)
-          .eq('status', 'pending'); // Only update if still pending
+          .eq('status', 'pending');
         break;
       }
 
@@ -154,7 +177,6 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     console.error('[Webhook] Processing error:', err);
     // Return 200 even on error to prevent Razorpay from retrying
-    // (we log the error for investigation)
     return jsonResponse({ received: true, error: 'Processing error logged' });
   }
 }

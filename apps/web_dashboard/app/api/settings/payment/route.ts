@@ -1,6 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
+/** Strip HTML-dangerous characters and limit length. */
+function sanitize(value: string | null | undefined, maxLen: number = 200): string {
+  if (!value) return '';
+  return value.replace(/[<>&"']/g, '').slice(0, maxLen);
+}
+
 // Public endpoint — no auth required (for guest checkout pages)
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -32,10 +38,10 @@ export async function GET(request: Request) {
     );
   }
 
-  // Only return UPI-related fields — no Razorpay info on public endpoints
+  // Sanitize output to prevent XSS via stored UPI address/merchant name
   return NextResponse.json({
     upi_enabled: data.upi_enabled,
-    upi_address: data.upi_address,
-    upi_merchant_name: data.upi_merchant_name,
+    upi_address: sanitize(data.upi_address),
+    upi_merchant_name: sanitize(data.upi_merchant_name),
   });
 }
