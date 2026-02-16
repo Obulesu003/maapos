@@ -685,7 +685,7 @@ export async function createOrder(order: CreateOrderRequest) {
       total_amount: total,
       payment_method: order.paymentMethod || 'cash',
       payment_status: paymentStatus,
-      status: 'completed',
+      status: 'pending',
     })
     .select('id, order_number')
     .single();
@@ -1741,8 +1741,72 @@ export async function updateAggregatorOrderStatus(orderId: string, status: strin
 }
 // Duplicate and dangling getAnalytics removed
 export async function getRolePermissions() { return {} as RolePermissions; }
-export async function getOutletSettings(id: string) { return {} as OutletSettings; }
-export async function updateOutletSettings(st: any) { return {} as OutletSettings; }
+export async function getOutletSettings(outletId: string): Promise<OutletSettings | null> {
+  const { data, error } = await supabase
+    .from('outlets')
+    .select('id, name, address, phone, gst_number, settings')
+    .eq('id', outletId)
+    .maybeSingle();
+
+  if (error) {
+    console.error('[getOutletSettings] Error:', error);
+    return null;
+  }
+  if (!data) return null;
+
+  const s = data.settings || {};
+  return {
+    id: data.id,
+    name: data.name || '',
+    address: data.address || '',
+    phone: data.phone || '',
+    email: s.email || '',
+    taxRate: s.tax_rate ?? 5,
+    serviceChargeRate: s.service_charge_rate ?? 0,
+    currency: s.currency || 'INR',
+    timezone: s.timezone || 'Asia/Kolkata',
+    printerEnabled: s.printer_enabled ?? false,
+    kdsEnabled: s.kds_enabled ?? false,
+    aggregatorEnabled: s.aggregator_enabled ?? false,
+  };
+}
+export async function updateOutletSettings(outletId: string, settings: Partial<OutletSettings>): Promise<OutletSettings | null> {
+  const { data: existing } = await supabase
+    .from('outlets')
+    .select('settings')
+    .eq('id', outletId)
+    .single();
+
+  const currentSettings = existing?.settings || {};
+  const updatedSettings = {
+    ...currentSettings,
+    email: settings.email ?? currentSettings.email,
+    tax_rate: settings.taxRate ?? currentSettings.tax_rate,
+    service_charge_rate: settings.serviceChargeRate ?? currentSettings.service_charge_rate,
+    currency: settings.currency ?? currentSettings.currency,
+    timezone: settings.timezone ?? currentSettings.timezone,
+    printer_enabled: settings.printerEnabled ?? currentSettings.printer_enabled,
+    kds_enabled: settings.kdsEnabled ?? currentSettings.kds_enabled,
+    aggregator_enabled: settings.aggregatorEnabled ?? currentSettings.aggregator_enabled,
+  };
+
+  const updateFields: Record<string, any> = { settings: updatedSettings };
+  if (settings.name !== undefined) updateFields.name = settings.name;
+  if (settings.address !== undefined) updateFields.address = settings.address;
+  if (settings.phone !== undefined) updateFields.phone = settings.phone;
+
+  const { error } = await supabase
+    .from('outlets')
+    .update(updateFields)
+    .eq('id', outletId);
+
+  if (error) {
+    console.error('[updateOutletSettings] Error:', error);
+    throw new Error(error.message || 'Failed to update outlet settings');
+  }
+
+  return getOutletSettings(outletId);
+}
 
 // ==========================================
 // Payment Settings
