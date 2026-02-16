@@ -430,14 +430,13 @@ function KdsPageContent() {
                 </div>
               )}
 
-              {/* Hidden Print Area */}
-              <div className="hidden print:block absolute top-0 left-0 bg-white z-50">
-                <KdsPrintSlip order={printingOrder} />
-              </div>
             </div>
           </div>
         )}
       </div>
+
+      {/* Print Slip — rendered at root level, hidden on screen, shown only in print */}
+      <KdsPrintSlip order={printingOrder} />
     </div>
   );
 }

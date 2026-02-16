@@ -896,8 +896,38 @@ export async function getKdsHistory(limit: number = 20): Promise<KdsOrder[]> {
     });
 
     if (error) {
-      console.error('[getKdsHistory] RPC error:', error);
-      return [];
+      console.warn('[getKdsHistory] RPC unavailable, using direct query:', error.message);
+
+      // Fallback: query completed/ready orders directly
+      const { data: orders, error: queryError } = await supabase
+        .from('orders')
+        .select('*, order_items(*)')
+        .in('status', ['ready', 'completed', 'served', 'archived'])
+        .order('created_at', { ascending: false })
+        .limit(limit);
+
+      if (queryError) {
+        console.error('[getKdsHistory] Direct query failed:', queryError);
+        return [];
+      }
+
+      return (orders || []).map((order: any) => ({
+        id: order.id,
+        orderNumber: order.order_number || order.orderNumber || 0,
+        tableNumber: order.table_number || order.tableNumber,
+        createdAt: order.created_at || order.createdAt,
+        status: order.status,
+        priority: order.priority || 'normal',
+        items: (order.order_items || []).map((item: any) => ({
+          id: item.id,
+          productName: item.product_name || item.productName || 'Unknown',
+          quantity: item.quantity || 1,
+          modifiers: item.modifiers || [],
+          notes: item.notes || '',
+          station: item.station || 'general',
+          status: item.status || 'ready'
+        }))
+      }));
     }
 
     if (!data || !Array.isArray(data)) return [];
@@ -933,8 +963,22 @@ export async function recallOrder(orderId: string) {
     });
 
     if (error) {
-      console.error('[recallOrder] RPC error:', error);
-      throw error;
+      console.warn('[recallOrder] RPC unavailable, using direct update:', error.message);
+
+      // Fallback: set order status back to 'preparing' and reset item statuses
+      const { error: orderError } = await supabase
+        .from('orders')
+        .update({ status: 'preparing' })
+        .eq('id', orderId);
+
+      if (orderError) throw orderError;
+
+      const { error: itemsError } = await supabase
+        .from('order_items')
+        .update({ status: 'pending' })
+        .eq('order_id', orderId);
+
+      if (itemsError) throw itemsError;
     }
 
     return { success: true };
