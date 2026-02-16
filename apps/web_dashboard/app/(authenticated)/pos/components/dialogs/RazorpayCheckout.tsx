@@ -14,6 +14,7 @@ interface RazorpayCheckoutProps {
   orderId?: string;
   customerName?: string;
   customerPhone?: string;
+  keyId?: string;
   onSuccess: (paymentId: string, transactionId?: string) => void;
   onFailure: (error: any) => void;
   onClose: () => void;
@@ -32,6 +33,7 @@ export default function RazorpayCheckout({
   orderId,
   customerName,
   customerPhone,
+  keyId,
   onSuccess,
   onFailure,
   onClose,
@@ -57,7 +59,7 @@ export default function RazorpayCheckout({
       const paymentIntent = await createPaymentIntent(amount, orderId);
 
       // 3. Open Razorpay checkout with real order ID
-      const razorpayKeyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+      const razorpayKeyId = keyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
       if (!razorpayKeyId) {
         throw new Error('Payment gateway not configured. Contact support.');
       }
@@ -122,7 +124,7 @@ export default function RazorpayCheckout({
       setError(err.message || 'Payment initialization failed');
       setState('error');
     }
-  }, [amount, orderId, customerName, customerPhone, onSuccess, onFailure, onClose]);
+  }, [amount, orderId, customerName, customerPhone, keyId, onSuccess, onFailure, onClose]);
 
   useEffect(() => {
     initializePayment();

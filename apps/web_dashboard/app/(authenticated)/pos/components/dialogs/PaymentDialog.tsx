@@ -5,6 +5,7 @@ import RazorpayCheckout from './RazorpayCheckout';
 import QRCode from 'react-qr-code';
 import { supabase } from '../../../../lib/supabaseClient';
 import { recordOfflinePayment } from '../../../../lib/payment-gateway';
+import { usePaymentSettings } from '../../../../lib/usePaymentSettings';
 
 type PaymentMethod = 'cash' | 'card' | 'upi' | 'split' | 'borrow';
 type PaymentStatus = 'idle' | 'processing' | 'success' | 'failed';
@@ -40,13 +41,23 @@ export default function PaymentDialog({ total, orderId, selectedCustomer, onConf
   const [creditLoading, setCreditLoading] = useState(false);
   const [creditError, setCreditError] = useState<string | null>(null);
 
-  const paymentMethods = [
+  // Dynamic payment settings
+  const { settings: paySettings, loading: paySettingsLoading } = usePaymentSettings();
+
+  const allPaymentMethods = [
     { id: 'cash' as PaymentMethod, label: 'Cash', icon: '💵', color: 'emerald' },
     { id: 'card' as PaymentMethod, label: 'Card', icon: '💳', color: 'blue' },
     { id: 'upi' as PaymentMethod, label: 'UPI (Verified)', icon: '📱', color: 'purple' },
     { id: 'split' as PaymentMethod, label: 'Split', icon: '✂️', color: 'amber' },
     { id: 'borrow' as PaymentMethod, label: 'Borrow/Udhar', icon: '📒', color: 'rose' },
   ];
+
+  // Filter methods based on settings
+  const paymentMethods = allPaymentMethods.filter(m => {
+    if (m.id === 'card') return paySettings.razorpay_enabled;
+    if (m.id === 'upi') return paySettings.upi_enabled;
+    return true;
+  });
 
   const quickCashAmounts = [
     Math.ceil(total / 10) * 10,
@@ -206,6 +217,7 @@ export default function PaymentDialog({ total, orderId, selectedCustomer, onConf
         orderId={orderId}
         customerName={selectedCustomer?.name}
         customerPhone={selectedCustomer?.phone}
+        keyId={paySettings.razorpay_key_id || undefined}
         onSuccess={handlePaymentSuccess}
         onFailure={handlePaymentFailure}
         onClose={() => setShowRazorpay(false)}
@@ -322,14 +334,14 @@ export default function PaymentDialog({ total, orderId, selectedCustomer, onConf
               {/* UPI QR Code */}
               <div className="w-48 h-48 mb-2">
                 <QRCode
-                  value={`upi://pay?pa=paytm.s1zbjqx@pty&pn=Urban%20Feast&am=${total.toFixed(2)}&cu=INR`}
+                  value={`upi://pay?pa=${paySettings.upi_address}&pn=${encodeURIComponent(paySettings.upi_merchant_name || 'Merchant')}&am=${total.toFixed(2)}&cu=INR`}
                   size={192}
                   viewBox={`0 0 256 256`}
                   style={{ height: "100%", width: "100%" }}
                 />
               </div>
               <p className="text-slate-900 font-bold mt-2 text-lg">₹{total.toFixed(2)}</p>
-              <p className="text-slate-500 text-xs font-mono bg-slate-100 px-2 py-1 rounded">paytm.s1zbjqx@pty</p>
+              <p className="text-slate-500 text-xs font-mono bg-slate-100 px-2 py-1 rounded">{paySettings.upi_address}</p>
             </div>
           )}
 

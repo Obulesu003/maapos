@@ -16,8 +16,8 @@ export default function GuestCartPage() {
     const [isFetchingGuest, setIsFetchingGuest] = useState(false);
     const [cartTotal, setCartTotal] = useState(0);
 
-    // TODO: Get from env or settings
-    const RESTAURANT_UPI = 'paytm.s1zbjqx@pty';
+    const [restaurantUpi, setRestaurantUpi] = useState('');
+    const [upiMerchantName, setUpiMerchantName] = useState('MaaPOS');
     const RESTAURANT_WHATSAPP = '919876543210'; // Replace with actual owner number
 
     useEffect(() => {
@@ -28,6 +28,15 @@ export default function GuestCartPage() {
             const total = items.reduce((sum: number, i: any) => sum + (i.unitPrice * i.quantity), 0);
             setCartTotal(total);
         }
+
+        // Fetch payment settings from public API
+        fetch('/api/settings/payment?outletId=default-outlet-id')
+            .then(res => res.json())
+            .then(data => {
+                if (data.upi_address) setRestaurantUpi(data.upi_address);
+                if (data.upi_merchant_name) setUpiMerchantName(data.upi_merchant_name);
+            })
+            .catch(err => console.error('Failed to fetch payment settings', err));
     }, []);
 
     const handlePhoneBlur = async () => {
@@ -72,7 +81,7 @@ export default function GuestCartPage() {
     const handlePayOnline = () => {
         // Generate UPI Intent Link
         // Format: upi://pay?pa=ADDRESS&pn=NAME&am=AMOUNT&cu=INR
-        const upiLink = `upi://pay?pa=${RESTAURANT_UPI}&pn=MaaPOS&am=${cartTotal}&cu=INR`;
+        const upiLink = `upi://pay?pa=${restaurantUpi}&pn=${encodeURIComponent(upiMerchantName)}&am=${cartTotal}&cu=INR`;
 
         // In a real mobile app, this opens the UPI app picker.
         // In a web browser, it tries to open installed apps.
