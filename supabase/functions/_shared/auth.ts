@@ -66,6 +66,17 @@ export function getUserClient(jwt: string): SupabaseClient {
 }
 
 /**
+ * Hash a PIN using SHA-256.
+ * Returns a lowercase hex string (64 chars).
+ */
+export async function hashPin(pin: string): Promise<string> {
+  const data = new TextEncoder().encode(pin);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
  * Extract and verify the JWT from the Authorization header.
  * Returns the authenticated user info or null.
  */
@@ -96,13 +107,9 @@ export async function verifyAuth(req: Request): Promise<AuthUser | null> {
 
     return {
       userId: user.id,
-      staffId: metadata.staff_id || appMetadata.staff_id || "",
-      outletId:
-        metadata.outlet_id ||
-        appMetadata.outlet_id ||
-        req.headers.get("x-outlet-id") ||
-        "",
-      role: metadata.role || appMetadata.role || "waiter",
+      staffId: appMetadata.staff_id || metadata.staff_id || "",
+      outletId: appMetadata.outlet_id || metadata.outlet_id || "",
+      role: appMetadata.role || "waiter",
       name: metadata.name,
       phone: user.phone || metadata.phone,
     };

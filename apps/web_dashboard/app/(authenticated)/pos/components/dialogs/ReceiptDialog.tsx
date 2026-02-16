@@ -12,39 +12,15 @@ interface ReceiptDialogProps {
 export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
     const componentRef = useRef<HTMLDivElement>(null);
 
-    const handlePrint = () => {
-        const content = componentRef.current;
-        if (content) {
-            const printWindow = window.open('', '_blank');
-            printWindow?.document.write(`
-        <html>
-          <head>
-            <title>Print Receipt</title>
-            <style>
-              body { font-family: 'Courier New', monospace; padding: 20px; text-align: center; }
-              table { width: 100%; text-align: left; border-collapse: collapse; margin: 10px 0; }
-              th, td { padding: 5px 0; border-bottom: 1px dashed #000; font-size: 14px; }
-              .header { margin-bottom: 20px; }
-              .title { font-size: 20px; font-weight: bold; }
-              .totals { margin-top: 10px; border-top: 1px dashed #000; padding-top: 10px; text-align: right; }
-              .footer { margin-top: 30px; font-size: 12px; }
-              @media print {
-                @page { margin: 0; size: 80mm auto; }
-                body { margin: 0.5cm; }
-              }
-            </style>
-          </head>
-          <body>
-            ${content.innerHTML}
-          </body>
-        </html>
-      `);
-            printWindow?.document.close();
-            printWindow?.focus();
-            printWindow?.print();
-            printWindow?.close();
-        }
-    };
+    const handlePrint = useReactToPrint({
+        contentRef: componentRef,
+        pageStyle: `
+            @page { margin: 0; size: 80mm auto; }
+            body { font-family: 'Courier New', monospace; padding: 20px; text-align: center; margin: 0.5cm; }
+            table { width: 100%; text-align: left; border-collapse: collapse; margin: 10px 0; }
+            th, td { padding: 5px 0; border-bottom: 1px dashed #000; font-size: 14px; }
+        `,
+    });
 
     return (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4">

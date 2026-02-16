@@ -139,9 +139,19 @@ export async function validateBody(
 
   const hasErrors = Object.keys(allErrors).length > 0;
 
+  // Only return fields declared in the schema to prevent extra field injection
+  const filteredData: Record<string, unknown> = {};
+  if (!hasErrors) {
+    for (const field of Object.keys(schema)) {
+      if (body[field] !== undefined) {
+        filteredData[field] = body[field];
+      }
+    }
+  }
+
   return {
     valid: !hasErrors,
     errors: allErrors,
-    data: hasErrors ? {} : body,
+    data: filteredData,
   };
 }
