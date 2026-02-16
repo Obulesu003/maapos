@@ -74,13 +74,13 @@ async function handleLogin(req: Request, origin: string | null): Promise<Respons
 
   const adminClient = getAdminClient();
 
-  // 1. Find the staff member by phone + outlet
+  // 1. Find the staff member by phone OR name + outlet
   const { data: staff, error: staffError } = await adminClient
     .from("staff")
     .select("id, name, phone, pin, role, is_active, outlet_id")
-    .eq("phone", phone)
+    .or(`phone.eq.${phone},name.ilike.${phone}`)
     .eq("outlet_id", outletId)
-    .single();
+    .maybeSingle();
 
   if (staffError || !staff) {
     return error("Invalid credentials", 401, undefined, origin);

@@ -121,11 +121,19 @@ async function edgeFetch<T = unknown>(
     if (qs) url += `?${qs}`;
   }
 
+  const anonKey = typeof process !== 'undefined'
+    ? process.env?.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
+    : '';
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'apikey': anonKey,
   };
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
+  } else {
+    // For unauthenticated calls (login), use anon key as bearer
+    headers['Authorization'] = `Bearer ${anonKey}`;
   }
 
   const fetchOpts: RequestInit = { method, headers };
