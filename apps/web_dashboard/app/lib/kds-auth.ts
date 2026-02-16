@@ -120,5 +120,6 @@ export function getDefaultStation(session: KdsSession | null): string {
     return 'all';
   }
 
-  return session.stationId;
+  // Return lowercased station name to match order_items.station values
+  return session.stationName.toLowerCase();
 }

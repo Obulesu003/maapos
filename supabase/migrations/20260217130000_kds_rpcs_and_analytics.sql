@@ -19,7 +19,7 @@ ALTER TABLE kitchen_stations
   ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';
 
 -- Seed default PINs per station
-UPDATE kitchen_stations SET pin = '1111' WHERE name = 'Grill'   AND pin = '1234';
+UPDATE kitchen_stations SET pin = '1111' WHERE name = 'Hot'     AND pin = '1234';
 UPDATE kitchen_stations SET pin = '2222' WHERE name = 'Fryer'   AND pin = '1234';
 UPDATE kitchen_stations SET pin = '3333' WHERE name = 'Salad'   AND pin = '1234';
 UPDATE kitchen_stations SET pin = '4444' WHERE name = 'Drinks'  AND pin = '1234';
