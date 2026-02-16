@@ -311,10 +311,12 @@ export interface ModifierOption {
   groupId: string;
   name: string;
   price: number;
+  sortOrder?: number;
+  isAvailable?: boolean;
 }
 
 export async function getModifierGroups() {
-  const { data, error } = await supabase.from('modifier_groups').select('*, modifier_options(*)');
+  const { data, error } = await supabase.from('modifier_groups').select('*, modifier_options(*)').order('name', { ascending: true });
   if (error) throw error;
 
   return data.map((g: any) => ({
@@ -326,7 +328,9 @@ export async function getModifierGroups() {
       id: o.id,
       groupId: o.group_id,
       name: o.name,
-      price: parseFloat(o.price)
+      price: parseFloat(o.price),
+      sortOrder: o.sort_order ?? 0,
+      isAvailable: o.is_available ?? true,
     })) || []
   })) as ModifierGroup[];
 }
@@ -398,6 +402,118 @@ export async function getProductModifiers(productId: string) {
       }))
     };
   }) as ModifierGroup[];
+}
+
+export async function updateModifierGroup(groupId: string, data: { name?: string; minSelect?: number; maxSelect?: number }) {
+  const updates: Record<string, unknown> = {};
+  if (data.name !== undefined) updates.name = data.name.trim();
+  if (data.minSelect !== undefined) updates.min_select = data.minSelect;
+  if (data.maxSelect !== undefined) updates.max_select = data.maxSelect;
+
+  const { data: group, error } = await supabase
+    .from('modifier_groups')
+    .update(updates)
+    .eq('id', groupId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return { id: group.id, name: group.name, minSelect: group.min_select, maxSelect: group.max_select };
+}
+
+export async function updateModifierOption(optionId: string, data: { name?: string; price?: number; sortOrder?: number }) {
+  const updates: Record<string, unknown> = {};
+  if (data.name !== undefined) updates.name = data.name.trim();
+  if (data.price !== undefined) updates.price = data.price;
+  if (data.sortOrder !== undefined) updates.sort_order = data.sortOrder;
+
+  const { data: opt, error } = await supabase
+    .from('modifier_options')
+    .update(updates)
+    .eq('id', optionId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return { id: opt.id, groupId: opt.group_id, name: opt.name, price: parseFloat(opt.price), sortOrder: opt.sort_order ?? 0, isAvailable: opt.is_available ?? true };
+}
+
+export async function deleteModifierGroup(groupId: string) {
+  // Cascade: delete product_modifiers links
+  await supabase.from('product_modifiers').delete().eq('group_id', groupId);
+  // Cascade: delete modifier_options
+  await supabase.from('modifier_options').delete().eq('group_id', groupId);
+  // Delete the group
+  const { error } = await supabase.from('modifier_groups').delete().eq('id', groupId);
+  if (error) throw error;
+  return { deleted: true };
+}
+
+export async function deleteModifierOption(optionId: string) {
+  const { error } = await supabase.from('modifier_options').delete().eq('id', optionId);
+  if (error) throw error;
+  return { deleted: true };
+}
+
+export async function toggleModifierOption(optionId: string) {
+  // Fetch current value
+  const { data: current, error: fetchErr } = await supabase
+    .from('modifier_options')
+    .select('is_available')
+    .eq('id', optionId)
+    .single();
+  if (fetchErr) throw fetchErr;
+
+  const newVal = !(current.is_available ?? true);
+  const { data: opt, error } = await supabase
+    .from('modifier_options')
+    .update({ is_available: newVal })
+    .eq('id', optionId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return { id: opt.id, groupId: opt.group_id, name: opt.name, price: parseFloat(opt.price), sortOrder: opt.sort_order ?? 0, isAvailable: opt.is_available };
+}
+
+export async function unlinkModifier(productId: string, groupId: string) {
+  const { error } = await supabase
+    .from('product_modifiers')
+    .delete()
+    .eq('product_id', productId)
+    .eq('group_id', groupId);
+  if (error) throw error;
+  return { unlinked: true };
+}
+
+export async function bulkLinkModifier(groupId: string, productIds: string[]) {
+  // Get existing links
+  const { data: existing } = await supabase
+    .from('product_modifiers')
+    .select('product_id')
+    .eq('group_id', groupId)
+    .in('product_id', productIds);
+
+  const alreadyLinked = new Set((existing || []).map((l: any) => l.product_id));
+  const newLinks = productIds
+    .filter(id => !alreadyLinked.has(id))
+    .map(product_id => ({ product_id, group_id: groupId }));
+
+  if (newLinks.length > 0) {
+    const { error } = await supabase.from('product_modifiers').insert(newLinks);
+    if (error) throw error;
+  }
+
+  return { linked: newLinks.length, skipped: alreadyLinked.size };
+}
+
+export async function getLinkedProductIds(groupId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('product_modifiers')
+    .select('product_id')
+    .eq('group_id', groupId);
+  if (error) throw error;
+  return (data || []).map((l: any) => l.product_id);
 }
 
 // ==========================================

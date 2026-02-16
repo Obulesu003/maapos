@@ -13,6 +13,7 @@ import { ModifierGroupModal } from './ModifierGroupModal';
 import { ImportInventoryModal } from './ImportInventoryModal';
 import { CategoryManagerModal } from './CategoryManagerModal';
 import { BulkImportModal } from './BulkImportModal';
+import { ModifierGroupsManager } from './components/ModifierGroupsManager';
 
 export default function MenuPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -21,6 +22,7 @@ export default function MenuPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [activeTab, setActiveTab] = useState<'menu' | 'addons'>('menu');
 
   // Bulk Selection
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -219,6 +221,34 @@ export default function MenuPage() {
         </div>
       </div>
 
+      {/* Tab Switcher */}
+      <div className="flex gap-1 bg-slate-800/50 p-1 rounded-xl border border-white/5 w-fit">
+        <button
+          onClick={() => setActiveTab('menu')}
+          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+            activeTab === 'menu'
+              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
+          }`}
+        >
+          Menu Items
+        </button>
+        <button
+          onClick={() => setActiveTab('addons')}
+          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+            activeTab === 'addons'
+              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
+          }`}
+        >
+          Add-ons
+        </button>
+      </div>
+
+      {activeTab === 'addons' ? (
+        <ModifierGroupsManager />
+      ) : (
+      <>
       {/* Controls Bar */}
       <GlassCard className="flex flex-col md:flex-row gap-4 justify-between items-center sticky top-4 z-10 backdrop-blur-xl">
         {/* Search */}
@@ -299,6 +329,8 @@ export default function MenuPage() {
           <h3 className="text-xl font-medium text-white">No items found</h3>
           <p className="text-slate-400">Try adjusting your search or category filter.</p>
         </div>
+      )}
+      </>
       )}
 
       {/* MODALS */}
