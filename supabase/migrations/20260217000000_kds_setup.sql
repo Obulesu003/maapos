@@ -96,6 +96,7 @@ CREATE TRIGGER trg_set_order_item_station
 
 -- ── 7. KDS Credentials view ────────────────────────────────────────────────
 
+DROP VIEW IF EXISTS kds_stations_view;
 CREATE OR REPLACE VIEW kds_stations_view AS
 SELECT
   ks.id,
