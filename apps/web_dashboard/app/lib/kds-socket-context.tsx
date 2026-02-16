@@ -65,7 +65,8 @@ async function fetchActiveOrders(): Promise<KdsOrder[]> {
     throw error; // Propagate so callers can handle connection state
   }
 
-  return (data || []).map(mapOrder).filter((o): o is KdsOrder => o !== null);
+  const orders = (data || []).map(mapOrder).filter((o): o is KdsOrder => o !== null);
+  return orders;
 }
 
 interface KdsSocketProviderProps {

@@ -30,7 +30,29 @@ import {
   getCategoryStationMappings,
   updateCategoryStation,
   excludeCategoryFromKds,
+  getKdsAnalytics,
+  addKitchenStation,
+  deleteKitchenStation,
+  updateKdsPin,
 } from '../../lib/api';
+
+const OUTLET_ID = '11111111-1111-1111-1111-111111111111';
+
+interface KdsAnalyticsData {
+  ordersToday: number;
+  completedToday: number;
+  avgTatSeconds: number;
+  stationPerformance: { station: string; orderCount: number; avgTatSeconds: number }[];
+}
+
+function formatTat(seconds: number): string {
+  if (!seconds || seconds <= 0) return '0m';
+  const m = Math.floor(seconds / 60);
+  const s = Math.round(seconds % 60);
+  if (m === 0) return `${s}s`;
+  if (s === 0) return `${m}m`;
+  return `${m}m ${s}s`;
+}
 
 export default function KdsManagePage() {
   const [activeTab, setActiveTab] = useState<'overview' | 'stations' | 'credentials' | 'analytics' | 'settings' | 'routing'>(
@@ -40,17 +62,22 @@ export default function KdsManagePage() {
   const [credentials, setCredentials] = useState<any[]>([]);
   const [editingCredential, setEditingCredential] = useState<string | null>(null);
   const [categoryMappings, setCategoryMappings] = useState<any[]>([]);
+  const [analytics, setAnalytics] = useState<KdsAnalyticsData>({
+    ordersToday: 0,
+    completedToday: 0,
+    avgTatSeconds: 0,
+    stationPerformance: [],
+  });
+
+  const refreshStations = () => {
+    getStations(OUTLET_ID).then(setStations).catch(console.error);
+  };
 
   useEffect(() => {
-    getStations('11111111-1111-1111-1111-111111111111')
-      .then(setStations)
-      .catch(console.error);
-    getKdsCredentials()
-      .then(setCredentials)
-      .catch(console.error);
-    getCategoryStationMappings()
-      .then(setCategoryMappings)
-      .catch(console.error);
+    refreshStations();
+    getKdsCredentials().then(setCredentials).catch(console.error);
+    getCategoryStationMappings().then(setCategoryMappings).catch(console.error);
+    getKdsAnalytics(OUTLET_ID).then(setAnalytics).catch(console.error);
   }, []);
 
   const tabs = [
@@ -93,8 +120,8 @@ export default function KdsManagePage() {
 
       {/* Content */}
       <div className="space-y-6">
-        {activeTab === 'overview' && <OverviewTab stations={stations} />}
-        {activeTab === 'stations' && <StationsTab stations={stations} setStations={setStations} />}
+        {activeTab === 'overview' && <OverviewTab stations={stations} analytics={analytics} />}
+        {activeTab === 'stations' && <StationsTab stations={stations} setStations={setStations} refreshStations={refreshStations} />}
         {activeTab === 'credentials' && (
           <CredentialsTab
             credentials={credentials}
@@ -102,7 +129,7 @@ export default function KdsManagePage() {
             setEditingCredential={setEditingCredential}
           />
         )}
-        {activeTab === 'analytics' && <AnalyticsTab />}
+        {activeTab === 'analytics' && <AnalyticsTab analytics={analytics} />}
         {activeTab === 'settings' && <SettingsTab />}
         {activeTab === 'routing' && (
           <CategoryRoutingTab
@@ -116,19 +143,23 @@ export default function KdsManagePage() {
   );
 }
 
-function OverviewTab({ stations }: { stations: any[] }) {
+function OverviewTab({ stations, analytics }: { stations: any[]; analytics: KdsAnalyticsData }) {
+  const efficiency = analytics.ordersToday > 0
+    ? Math.round((analytics.completedToday / analytics.ordersToday) * 100)
+    : 0;
+
   const stats = [
-    { label: 'Active Stations', value: stations.length, icon: Users, color: 'bg-blue-500', trend: '+2' },
-    { label: 'Orders Today', value: 147, icon: Activity, color: 'bg-green-500', trend: '+12%' },
-    { label: 'Avg TAT', value: '12m', icon: Clock, color: 'bg-amber-500', trend: '-3m' },
-    { label: 'Efficiency', value: '94%', icon: TrendingUp, color: 'bg-purple-500', trend: '+5%' },
+    { label: 'Active Stations', value: stations.length, icon: Users, color: 'bg-blue-500' },
+    { label: 'Orders Today', value: analytics.ordersToday, icon: Activity, color: 'bg-green-500' },
+    { label: 'Avg TAT', value: formatTat(analytics.avgTatSeconds), icon: Clock, color: 'bg-amber-500' },
+    { label: 'Efficiency', value: `${efficiency}%`, icon: TrendingUp, color: 'bg-purple-500' },
   ];
 
   const displayModes = [
-    { name: 'Standard Grid', icon: Monitor, active: 3, description: 'Multi-column responsive layout' },
-    { name: 'TV Mode', icon: Tv, active: 1, description: 'Auto-scrolling display' },
-    { name: 'Tablet Mode', icon: Tablet, active: 2, description: '2-column touch layout' },
-    { name: 'Expo Mode', icon: Eye, active: 1, description: 'Ready-only pickup view' },
+    { name: 'Standard Grid', icon: Monitor, description: 'Multi-column responsive layout' },
+    { name: 'TV Mode', icon: Tv, description: 'Auto-scrolling display' },
+    { name: 'Tablet Mode', icon: Tablet, description: '2-column touch layout' },
+    { name: 'Expo Mode', icon: Eye, description: 'Ready-only pickup view' },
   ];
 
   return (
@@ -143,7 +174,6 @@ function OverviewTab({ stations }: { stations: any[] }) {
                 <div className={`${stat.color} p-3 rounded-lg`}>
                   <Icon className="w-6 h-6 text-white" />
                 </div>
-                <span className="text-sm font-medium text-green-600">{stat.trend}</span>
               </div>
               <div className="text-3xl font-bold text-slate-900 mb-1">{stat.value}</div>
               <div className="text-sm text-slate-600">{stat.label}</div>
@@ -164,59 +194,76 @@ function OverviewTab({ stations }: { stations: any[] }) {
                   <Icon className="w-5 h-5 text-slate-600" />
                   <span className="font-medium text-slate-900">{mode.name}</span>
                 </div>
-                <p className="text-sm text-slate-600 mb-2">{mode.description}</p>
-                <div className="text-lg font-bold text-indigo-600">{mode.active} active</div>
+                <p className="text-sm text-slate-600">{mode.description}</p>
               </div>
             );
           })}
         </div>
       </div>
 
-      {/* Recent Activity */}
+      {/* Stations List */}
       <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
-        <h2 className="text-lg font-semibold text-slate-900 mb-4">Recent Activity</h2>
+        <h2 className="text-lg font-semibold text-slate-900 mb-4">Stations</h2>
         <div className="space-y-3">
-          {[
-            { station: 'Grill Station', status: 'online', time: '2 min ago', icon: CheckCircle2, color: 'text-green-500' },
-            { station: 'Fryer Station', status: 'online', time: '5 min ago', icon: CheckCircle2, color: 'text-green-500' },
-            { station: 'Expo (Central)', status: 'online', time: '10 min ago', icon: CheckCircle2, color: 'text-green-500' },
-            { station: 'Salad Station', status: 'offline', time: '1 hour ago', icon: XCircle, color: 'text-red-500' },
-          ].map((activity, i) => {
-            const Icon = activity.icon;
-            return (
-              <div key={i} className="flex items-center justify-between py-3 border-b border-slate-100 last:border-0">
-                <div className="flex items-center gap-3">
-                  <Icon className={`w-5 h-5 ${activity.color}`} />
-                  <div>
-                    <div className="font-medium text-slate-900">{activity.station}</div>
-                    <div className="text-sm text-slate-600">{activity.status}</div>
-                  </div>
+          {stations.map((station) => (
+            <div key={station.id} className="flex items-center justify-between py-3 border-b border-slate-100 last:border-0">
+              <div className="flex items-center gap-3">
+                <CheckCircle2 className="w-5 h-5 text-green-500" />
+                <div>
+                  <div className="font-medium text-slate-900">{station.name}</div>
+                  <div className="text-sm text-slate-600">TAT target: {station.targetTatMinutes || 10}m</div>
                 </div>
-                <span className="text-sm text-slate-500">{activity.time}</span>
               </div>
-            );
-          })}
+              <span className="text-sm text-green-600">Active</span>
+            </div>
+          ))}
+          {stations.length === 0 && (
+            <p className="text-slate-500 text-sm">No stations configured.</p>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-function StationsTab({ stations, setStations }: { stations: any[]; setStations: (s: any[]) => void }) {
+function StationsTab({
+  stations,
+  setStations,
+  refreshStations,
+}: {
+  stations: any[];
+  setStations: (s: any[]) => void;
+  refreshStations: () => void;
+}) {
   const [isAddingStation, setIsAddingStation] = useState(false);
   const [newStation, setNewStation] = useState({ name: '', description: '' });
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
-  const handleAddStation = () => {
-    if (newStation.name) {
-      const station = {
-        id: Date.now().toString(),
-        name: newStation.name,
-        description: newStation.description,
-        createdAt: new Date().toISOString(),
-      };
-      setStations([...stations, station]);
+  const handleAddStation = async () => {
+    if (!newStation.name.trim()) return;
+    setSaving(true);
+    try {
+      await addKitchenStation(OUTLET_ID, newStation.name.trim());
       setNewStation({ name: '', description: '' });
       setIsAddingStation(false);
+      refreshStations();
+    } catch (err) {
+      console.error('Failed to add station:', err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteStation = async (stationId: string) => {
+    setDeleting(stationId);
+    try {
+      await deleteKitchenStation(stationId);
+      refreshStations();
+    } catch (err) {
+      console.error('Failed to delete station:', err);
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -257,9 +304,10 @@ function StationsTab({ stations, setStations }: { stations: any[]; setStations: 
           <div className="flex gap-2">
             <button
               onClick={handleAddStation}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-colors"
+              disabled={saving}
+              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-colors disabled:opacity-50"
             >
-              Save Station
+              {saving ? 'Saving...' : 'Save Station'}
             </button>
             <button
               onClick={() => setIsAddingStation(false)}
@@ -281,10 +329,11 @@ function StationsTab({ stations, setStations }: { stations: any[]; setStations: 
                 <p className="text-sm text-slate-600">{station.description || 'No description'}</p>
               </div>
               <div className="flex gap-1">
-                <button className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-                  <Edit className="w-4 h-4 text-slate-600" />
-                </button>
-                <button className="p-2 hover:bg-red-50 rounded-lg transition-colors">
+                <button
+                  onClick={() => handleDeleteStation(station.id)}
+                  disabled={deleting === station.id}
+                  className="p-2 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
+                >
                   <Trash2 className="w-4 h-4 text-red-600" />
                 </button>
               </div>
@@ -292,6 +341,7 @@ function StationsTab({ stations, setStations }: { stations: any[]; setStations: 
             <div className="flex items-center gap-2 text-sm">
               <div className="w-2 h-2 rounded-full bg-green-500"></div>
               <span className="text-slate-600">Active</span>
+              {deleting === station.id && <span className="text-slate-400 ml-2">Deleting...</span>}
             </div>
           </div>
         ))}
@@ -309,6 +359,30 @@ function CredentialsTab({
   editingCredential: string | null;
   setEditingCredential: (id: string | null) => void;
 }) {
+  const [newPins, setNewPins] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState<string | null>(null);
+
+  const handleSavePin = async (stationId: string) => {
+    const pin = newPins[stationId];
+    if (!pin || pin.length !== 4) return;
+    setSaving(stationId);
+    try {
+      const success = await updateKdsPin(stationId, pin);
+      if (success) {
+        setEditingCredential(null);
+        setNewPins((prev) => {
+          const next = { ...prev };
+          delete next[stationId];
+          return next;
+        });
+      }
+    } catch (err) {
+      console.error('Failed to update PIN:', err);
+    } finally {
+      setSaving(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3 mb-4">
@@ -363,6 +437,11 @@ function CredentialsTab({
                     maxLength={4}
                     pattern="[0-9]*"
                     placeholder="Enter new PIN"
+                    value={newPins[cred.station_id] || ''}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                      setNewPins((prev) => ({ ...prev, [cred.station_id]: val }));
+                    }}
                     className="w-full bg-white px-3 py-2 border border-slate-300 rounded text-center font-mono text-2xl tracking-wider"
                   />
                 </>
@@ -380,12 +459,23 @@ function CredentialsTab({
 
             {editingCredential === cred.station_id && (
               <div className="flex gap-2 mt-4">
-                <button className="flex-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-colors flex items-center justify-center gap-2">
+                <button
+                  onClick={() => handleSavePin(cred.station_id)}
+                  disabled={saving === cred.station_id || !newPins[cred.station_id] || (newPins[cred.station_id] || '').length !== 4}
+                  className="flex-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                >
                   <Save className="w-4 h-4" />
-                  Save
+                  {saving === cred.station_id ? 'Saving...' : 'Save'}
                 </button>
                 <button
-                  onClick={() => setEditingCredential(null)}
+                  onClick={() => {
+                    setEditingCredential(null);
+                    setNewPins((prev) => {
+                      const next = { ...prev };
+                      delete next[cred.station_id];
+                      return next;
+                    });
+                  }}
                   className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg transition-colors"
                 >
                   Cancel
@@ -399,7 +489,11 @@ function CredentialsTab({
   );
 }
 
-function AnalyticsTab() {
+function AnalyticsTab({ analytics }: { analytics: KdsAnalyticsData }) {
+  const efficiency = analytics.ordersToday > 0
+    ? Math.round((analytics.completedToday / analytics.ordersToday) * 100)
+    : 0;
+
   return (
     <div className="space-y-6">
       <h2 className="text-lg font-semibold text-slate-900">KDS Analytics</h2>
@@ -408,18 +502,16 @@ function AnalyticsTab() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
           <h3 className="text-sm text-slate-600 mb-2">Average TAT</h3>
-          <div className="text-3xl font-bold text-slate-900 mb-1">12m 34s</div>
-          <div className="text-sm text-green-600">-2m 15s from yesterday</div>
+          <div className="text-3xl font-bold text-slate-900 mb-1">{formatTat(analytics.avgTatSeconds)}</div>
         </div>
         <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
           <h3 className="text-sm text-slate-600 mb-2">Orders Completed</h3>
-          <div className="text-3xl font-bold text-slate-900 mb-1">147</div>
-          <div className="text-sm text-green-600">+18 from yesterday</div>
+          <div className="text-3xl font-bold text-slate-900 mb-1">{analytics.completedToday}</div>
+          <div className="text-sm text-slate-500">{analytics.ordersToday} total today</div>
         </div>
         <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
           <h3 className="text-sm text-slate-600 mb-2">Station Efficiency</h3>
-          <div className="text-3xl font-bold text-slate-900 mb-1">94%</div>
-          <div className="text-sm text-green-600">+5% from yesterday</div>
+          <div className="text-3xl font-bold text-slate-900 mb-1">{efficiency}%</div>
         </div>
       </div>
 
@@ -427,31 +519,34 @@ function AnalyticsTab() {
       <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
         <h3 className="font-semibold text-slate-900 mb-4">Station Performance</h3>
         <div className="space-y-4">
-          {[
-            { station: 'Grill', orders: 45, avg: '11m', efficiency: 96 },
-            { station: 'Fryer', orders: 38, avg: '13m', efficiency: 92 },
-            { station: 'Salad', orders: 32, avg: '8m', efficiency: 98 },
-            { station: 'Dessert', orders: 22, avg: '6m', efficiency: 99 },
-            { station: 'Drinks', orders: 54, avg: '4m', efficiency: 100 },
-          ].map((item) => (
-            <div key={item.station} className="flex items-center justify-between">
-              <div className="flex-1">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-medium text-slate-900">{item.station}</span>
-                  <span className="text-sm text-slate-600">
-                    {item.orders} orders • {item.avg} avg
-                  </span>
+          {analytics.stationPerformance.length === 0 ? (
+            <p className="text-slate-500 text-sm">No station performance data yet.</p>
+          ) : (
+            analytics.stationPerformance.map((item) => {
+              const stationEfficiency = analytics.ordersToday > 0
+                ? Math.min(100, Math.round((item.orderCount / analytics.ordersToday) * 100 * analytics.stationPerformance.length))
+                : 0;
+              return (
+                <div key={item.station} className="flex items-center justify-between">
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-medium text-slate-900">{item.station}</span>
+                      <span className="text-sm text-slate-600">
+                        {item.orderCount} orders &bull; {formatTat(item.avgTatSeconds)} avg
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-2">
+                      <div
+                        className="bg-indigo-600 h-2 rounded-full"
+                        style={{ width: `${Math.min(stationEfficiency, 100)}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                  <span className="ml-4 text-sm font-medium text-indigo-600">{stationEfficiency}%</span>
                 </div>
-                <div className="w-full bg-slate-200 rounded-full h-2">
-                  <div
-                    className="bg-indigo-600 h-2 rounded-full"
-                    style={{ width: `${item.efficiency}%` }}
-                  ></div>
-                </div>
-              </div>
-              <span className="ml-4 text-sm font-medium text-indigo-600">{item.efficiency}%</span>
-            </div>
-          ))}
+              );
+            })
+          )}
         </div>
       </div>
     </div>
@@ -628,7 +723,47 @@ function CategoryRoutingTab({
   );
 }
 
+const KDS_SETTINGS_KEY = 'kds_settings';
+
+interface KdsSettings {
+  tatTarget: number;
+  autoScrollSpeed: number;
+  voiceEnabled: boolean;
+  overdueAlerts: boolean;
+  rushAlerts: boolean;
+}
+
+const defaultSettings: KdsSettings = {
+  tatTarget: 15,
+  autoScrollSpeed: 8,
+  voiceEnabled: true,
+  overdueAlerts: true,
+  rushAlerts: true,
+};
+
+function loadSettings(): KdsSettings {
+  if (typeof window === 'undefined') return defaultSettings;
+  try {
+    const raw = localStorage.getItem(KDS_SETTINGS_KEY);
+    if (raw) return { ...defaultSettings, ...JSON.parse(raw) };
+  } catch {}
+  return defaultSettings;
+}
+
 function SettingsTab() {
+  const [settings, setSettings] = useState<KdsSettings>(defaultSettings);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    setSettings(loadSettings());
+  }, []);
+
+  const handleSave = () => {
+    localStorage.setItem(KDS_SETTINGS_KEY, JSON.stringify(settings));
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
   return (
     <div className="space-y-6">
       <h2 className="text-lg font-semibold text-slate-900">KDS Settings</h2>
@@ -640,11 +775,12 @@ function SettingsTab() {
           <div className="flex items-center justify-between">
             <div>
               <div className="font-medium text-slate-900">Default TAT Target</div>
-              <div className="text-sm text-slate-600">Target turnaround time for orders</div>
+              <div className="text-sm text-slate-600">Target turnaround time for orders (minutes)</div>
             </div>
             <input
               type="number"
-              defaultValue={15}
+              value={settings.tatTarget}
+              onChange={(e) => setSettings({ ...settings, tatTarget: parseInt(e.target.value) || 15 })}
               className="w-20 px-3 py-2 border border-slate-300 rounded-lg text-center"
             />
           </div>
@@ -655,7 +791,8 @@ function SettingsTab() {
             </div>
             <input
               type="number"
-              defaultValue={8}
+              value={settings.autoScrollSpeed}
+              onChange={(e) => setSettings({ ...settings, autoScrollSpeed: parseInt(e.target.value) || 8 })}
               className="w-20 px-3 py-2 border border-slate-300 rounded-lg text-center"
             />
           </div>
@@ -665,7 +802,12 @@ function SettingsTab() {
               <div className="text-sm text-slate-600">Enable audio alerts for new orders</div>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
-              <input type="checkbox" defaultChecked className="sr-only peer" />
+              <input
+                type="checkbox"
+                checked={settings.voiceEnabled}
+                onChange={(e) => setSettings({ ...settings, voiceEnabled: e.target.checked })}
+                className="sr-only peer"
+              />
               <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
             </label>
           </div>
@@ -682,7 +824,12 @@ function SettingsTab() {
               <div className="text-sm text-slate-600">Alert when orders exceed TAT</div>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
-              <input type="checkbox" defaultChecked className="sr-only peer" />
+              <input
+                type="checkbox"
+                checked={settings.overdueAlerts}
+                onChange={(e) => setSettings({ ...settings, overdueAlerts: e.target.checked })}
+                className="sr-only peer"
+              />
               <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
             </label>
           </div>
@@ -692,11 +839,33 @@ function SettingsTab() {
               <div className="text-sm text-slate-600">Special alerts for priority orders</div>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
-              <input type="checkbox" defaultChecked className="sr-only peer" />
+              <input
+                type="checkbox"
+                checked={settings.rushAlerts}
+                onChange={(e) => setSettings({ ...settings, rushAlerts: e.target.checked })}
+                className="sr-only peer"
+              />
               <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
             </label>
           </div>
         </div>
+      </div>
+
+      {/* Save Button */}
+      <div className="flex items-center gap-3">
+        <button
+          onClick={handleSave}
+          className="px-6 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-colors flex items-center gap-2"
+        >
+          <Save className="w-4 h-4" />
+          Save Settings
+        </button>
+        {saved && (
+          <span className="inline-flex items-center gap-1 text-sm text-green-600">
+            <CheckCircle2 className="w-4 h-4" />
+            Settings saved
+          </span>
+        )}
       </div>
     </div>
   );

@@ -1070,6 +1070,54 @@ export async function getStations(outletId: string) {
   }
 }
 
+// KDS Analytics
+export async function getKdsAnalytics(outletId: string = '11111111-1111-1111-1111-111111111111') {
+  try {
+    const { data, error } = await supabase.rpc('get_kds_analytics', {
+      p_outlet_id: outletId,
+    });
+    if (error) {
+      console.error('[getKdsAnalytics] RPC error:', error);
+      return { ordersToday: 0, completedToday: 0, avgTatSeconds: 0, stationPerformance: [] };
+    }
+    return data || { ordersToday: 0, completedToday: 0, avgTatSeconds: 0, stationPerformance: [] };
+  } catch (error) {
+    console.error('[getKdsAnalytics] Error:', error);
+    return { ordersToday: 0, completedToday: 0, avgTatSeconds: 0, stationPerformance: [] };
+  }
+}
+
+// Add a kitchen station
+export async function addKitchenStation(outletId: string, name: string, emoji: string = '', targetTat: number = 10) {
+  try {
+    const { data, error } = await supabase.rpc('add_kitchen_station', {
+      p_outlet_id: outletId,
+      p_name: name,
+      p_emoji: emoji,
+      p_target_tat: targetTat,
+    });
+    if (error) throw error;
+    return data;
+  } catch (error) {
+    console.error('[addKitchenStation] Error:', error);
+    throw error;
+  }
+}
+
+// Delete a kitchen station
+export async function deleteKitchenStation(stationId: string) {
+  try {
+    const { data, error } = await supabase.rpc('delete_kitchen_station', {
+      p_station_id: stationId,
+    });
+    if (error) throw error;
+    return data;
+  } catch (error) {
+    console.error('[deleteKitchenStation] Error:', error);
+    throw error;
+  }
+}
+
 // Discounts - Stubbed
 export async function getDiscounts() {
   return [] as Discount[];

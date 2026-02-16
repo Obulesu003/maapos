@@ -114,8 +114,9 @@ function KdsPageContent() {
     }
 
     if (currentStation !== 'all') {
+      const stationLower = currentStation.toLowerCase();
       filtered = filtered.filter((o) =>
-        o.items.some((i) => i.station === currentStation && (mode === 'tv' || i.status !== 'ready'))
+        o.items.some((i) => i.station.toLowerCase() === stationLower && (mode === 'tv' || i.status !== 'ready'))
       );
     }
 
@@ -354,7 +355,10 @@ function KdsPageContent() {
         />
 
         <div className="flex items-center justify-between mt-4">
-          <KdsStationBar stations={accessibleStations} selected={currentStation} onSelect={setCurrentStation} />
+          <KdsStationBar stations={accessibleStations} selected={currentStation} onSelect={(s) => {
+            if (s === 'all' && session?.role === 'station') return;
+            setCurrentStation(s);
+          }} />
           <KdsModeSelector currentMode={mode} />
         </div>
       </div>
