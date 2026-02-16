@@ -7,6 +7,7 @@ import { ConfirmProvider } from './lib/confirm-context';
 import { ToastProvider } from './lib/toast-context';
 import { NotificationProvider } from './lib/notification-context';
 import { WebSocketProvider } from './lib/websocket-context';
+import { I18nProvider } from './lib/i18n-provider';
 
 export const metadata: Metadata = {
   title: 'Urban Feast Enterprise Dashboard',
@@ -25,7 +26,9 @@ export default function RootLayout({
           <WebSocketProvider>
             <ToastProvider>
               <ConfirmProvider>
-                {children}
+                <I18nProvider>
+                  {children}
+                </I18nProvider>
               </ConfirmProvider>
             </ToastProvider>
           </WebSocketProvider>

@@ -29,6 +29,12 @@ const navItems: NavItem[] = [
   { href: '/crm', label: 'Customers', icon: '👥', permission: 'admin' },
   { href: '/staff', label: 'Staff', icon: '👤', permission: 'admin' },
   { href: '/outlets', label: 'Outlets', icon: '🏪', permission: 'admin' },
+  // Operations
+  { href: '/orders', label: 'Orders', icon: '📋', permission: 'admin' },
+  { href: '/reservations', label: 'Reservations', icon: '📅', permission: 'admin' },
+  { href: '/recipes', label: 'Recipes', icon: '📖', permission: 'admin' },
+  { href: '/audit-logs', label: 'Audit Logs', icon: '🛡️', permission: 'admin' },
+  { href: '/khata-book', label: 'Khata Book', icon: '📒', permission: 'admin' },
   // Admin Section
   {
     href: '/admin',

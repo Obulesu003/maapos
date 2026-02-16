@@ -1,7 +1,7 @@
 "use client";
 
 import Link from 'next/link';
-import { ChefHat, Users, BarChart3, ArrowRight, Monitor } from 'lucide-react';
+import { ChefHat, Users, BarChart3, ArrowRight, Monitor, Shield, BookOpen } from 'lucide-react';
 
 export default function Home() {
   const modules = [
@@ -49,6 +49,24 @@ export default function Home() {
       color: "text-orange-400",
       bg: "bg-orange-500/10",
       ariaLabel: "Open KDS Management for kitchen display system, station management, and analytics"
+    },
+    {
+      name: "Audit Logs",
+      desc: "Compliance, Activity Trail",
+      href: "/audit-logs",
+      icon: Shield,
+      color: "text-rose-400",
+      bg: "bg-rose-500/10",
+      ariaLabel: "Open Audit Logs for compliance and activity trail"
+    },
+    {
+      name: "Khata Book",
+      desc: "Credit Ledger, Payments",
+      href: "/khata-book",
+      icon: BookOpen,
+      color: "text-amber-400",
+      bg: "bg-amber-500/10",
+      ariaLabel: "Open Khata Book for credit ledger and payment tracking"
     },
   ];
 
