@@ -177,6 +177,13 @@ export async function login(phone: string, pin: string, outletId: string) {
     localStorage.setItem('sb-access-token', data.session.access_token);
     localStorage.setItem('maa_token', data.session.access_token);
     localStorage.setItem('maa_user', JSON.stringify(data.user));
+
+    // Establish Supabase client session for auto-refresh and RPC auth
+    const { supabase } = await import('./supabaseClient');
+    await supabase.auth.setSession({
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+    });
   }
 
   return {

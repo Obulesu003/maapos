@@ -8,3 +8,13 @@ if (!supabaseUrl || !supabaseAnonKey) {
 }
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+// Keep localStorage token in sync when Supabase auto-refreshes the session
+if (typeof window !== 'undefined') {
+  supabase.auth.onAuthStateChange((_event, session) => {
+    if (session?.access_token) {
+      localStorage.setItem('maa_token', session.access_token);
+      localStorage.setItem('sb-access-token', session.access_token);
+    }
+  });
+}

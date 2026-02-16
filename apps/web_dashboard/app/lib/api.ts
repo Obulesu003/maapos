@@ -27,45 +27,9 @@ const handleResponse = <T>(data: T | null, error: any, context: string): T => {
 // Auth
 // ==========================================
 export async function login(phone: string, pin: string, outletId: string) {
-  console.log('[Login] Attempting login with:', { phone: phone.trim(), pin: pin.trim() });
-
-  const { data, error } = await supabase
-    .from('staff')
-    .select('*')
-    // Allow login by Phone OR Name (case-insensitive for name)
-    .or(`phone.eq.${phone.trim()},name.ilike.${phone.trim()}`)
-    .eq('pin', pin.trim())
-    .eq('is_active', true)
-    .maybeSingle();
-
-  console.log('[Login] Query result:', { data: data ? 'found' : 'not found', error });
-
-  if (error || !data) {
-    console.error('Login Error:', error);
-    throw new Error(error?.message || 'Invalid Phone or PIN');
-  }
-
-  // Determine user role and construct user object
-  const user: User = {
-    id: data.id,
-    name: data.name,
-    role: data.role as any,
-    phone: data.phone,
-    outletId: data.outlet_id || outletId, // Fallback
-  };
-
-  // Persist to local storage manually to match legacy behavior
-  if (typeof window !== 'undefined') {
-    localStorage.setItem('maa_token', 'supabase-session');
-    localStorage.setItem('maa_user', JSON.stringify(user));
-  }
-
-  return {
-    success: true,
-    token: 'supabase-session',
-    user,
-    expiresIn: 86400 * 7
-  };
+  // Use Edge Function auth for proper JWT-based sessions
+  const { login: edgeLogin } = await import('./edge-api');
+  return edgeLogin(phone, pin, outletId);
 }
 
 export async function verifyPin(pin: string, action: string) {
