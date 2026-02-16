@@ -779,7 +779,7 @@ export async function getKdsOrders(station?: string): Promise<KdsOrder[]> {
 
 export async function updateKdsOrderStatus(orderId: string, itemId: string, status: string) {
   try {
-    // Use the bump_kds_item RPC function we created
+    // Try RPC first, fall back to direct table update
     const { data, error } = await supabase.rpc('bump_kds_item', {
       p_order_id: orderId,
       p_item_id: itemId,
@@ -787,14 +787,104 @@ export async function updateKdsOrderStatus(orderId: string, itemId: string, stat
     });
 
     if (error) {
-      console.error('[updateKdsOrderStatus] RPC error:', error);
-      throw error;
+      console.warn('[updateKdsOrderStatus] RPC unavailable, using direct update:', error.message);
+
+      // Fallback: update order_items table directly
+      const { error: updateError } = await supabase
+        .from('order_items')
+        .update({ status })
+        .eq('id', itemId)
+        .eq('order_id', orderId);
+
+      if (updateError) {
+        console.error('[updateKdsOrderStatus] Direct update failed:', updateError);
+        throw updateError;
+      }
+
+      // If all items are ready/served/bumped, update the order status too
+      if (status === 'ready' || status === 'served' || status === 'bumped') {
+        const { data: items } = await supabase
+          .from('order_items')
+          .select('status')
+          .eq('order_id', orderId);
+
+        const allDone = items?.every(
+          (i: any) => i.status === 'ready' || i.status === 'served' || i.status === 'bumped'
+        );
+
+        if (allDone) {
+          await supabase
+            .from('orders')
+            .update({ status: 'ready' })
+            .eq('id', orderId);
+        } else if (status === 'ready' || status === 'served') {
+          // At least one item is being prepared, mark order as preparing
+          await supabase
+            .from('orders')
+            .update({ status: 'preparing' })
+            .eq('id', orderId)
+            .in('status', ['pending', 'active', 'in_progress']);
+        }
+      } else if (status === 'preparing') {
+        // Mark order as preparing if it was pending
+        await supabase
+          .from('orders')
+          .update({ status: 'preparing' })
+          .eq('id', orderId)
+          .in('status', ['pending', 'active', 'in_progress']);
+      }
+
+      // Broadcast KDS status update for POS notifications
+      await broadcastKdsUpdate(orderId, itemId, status);
+
+      return { success: true };
     }
+
+    // Broadcast KDS status update for POS notifications
+    await broadcastKdsUpdate(orderId, itemId, status);
 
     return { success: data?.success || true };
   } catch (error) {
     console.error('[updateKdsOrderStatus] Failed to update status:', error);
     return { success: false };
+  }
+}
+
+/** Broadcast a KDS status change to POS via Supabase Realtime */
+async function broadcastKdsUpdate(orderId: string, itemId: string, status: string) {
+  try {
+    // Fetch order details for the notification
+    const { data: order } = await supabase
+      .from('orders')
+      .select('order_number, table_number')
+      .eq('id', orderId)
+      .single();
+
+    const { data: item } = await supabase
+      .from('order_items')
+      .select('product_name, quantity')
+      .eq('id', itemId)
+      .single();
+
+    const channel = supabase.channel('kds-to-pos');
+    await channel.send({
+      type: 'broadcast',
+      event: 'kds_update',
+      payload: {
+        orderId,
+        itemId,
+        status,
+        orderNumber: order?.order_number,
+        tableNumber: order?.table_number,
+        productName: item?.product_name,
+        quantity: item?.quantity,
+        timestamp: new Date().toISOString(),
+      },
+    });
+    supabase.removeChannel(channel);
+  } catch (e) {
+    // Non-critical — don't block the status update
+    console.warn('[broadcastKdsUpdate] Failed:', e);
   }
 }
 

@@ -9,13 +9,16 @@ interface KdsSocketContextValue {
   state: KdsState;
   dispatch: KdsDispatch;
   now: Date;
+  /** Call this after a local optimistic update to suppress the next poll cycle */
+  suppressNextPoll: () => void;
 }
 
 const KdsSocketContext = createContext<KdsSocketContextValue | null>(null);
 
 const OUTLET_ID = '11111111-1111-1111-1111-111111111111';
-const POLL_INTERVAL = 5000;
+const POLL_INTERVAL = 10000; // 10s (was 5s — less aggressive to avoid overwriting optimistic updates)
 const CLOCK_INTERVAL = 1000;
+const SUPPRESS_DURATION = 3000; // Skip polls for 3s after a local action
 
 function mapOrderItems(rawItems: any[]): KdsOrderItem[] {
   return (rawItems || []).map((item: any) => ({
@@ -69,6 +72,12 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
   const [now, setNow] = useState(new Date());
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const clockRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const suppressUntilRef = useRef(0);
+
+  // Suppress polling after local actions so optimistic updates aren't overwritten
+  const suppressNextPoll = useCallback(() => {
+    suppressUntilRef.current = Date.now() + SUPPRESS_DURATION;
+  }, []);
 
   // Clock tick for elapsed time displays
   useEffect(() => {
@@ -109,6 +118,8 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
         },
         async () => {
           // On any order change, refetch all active orders
+          // But respect the suppress window for local changes
+          if (Date.now() < suppressUntilRef.current) return;
           const orders = await fetchActiveOrders();
           dispatch({ type: 'SET_ORDERS', payload: orders });
         }
@@ -122,6 +133,7 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
         },
         async () => {
           // On any item change, refetch all active orders
+          if (Date.now() < suppressUntilRef.current) return;
           const orders = await fetchActiveOrders();
           dispatch({ type: 'SET_ORDERS', payload: orders });
         }
@@ -138,6 +150,9 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
   // Polling fallback in case realtime misses events
   useEffect(() => {
     pollRef.current = setInterval(async () => {
+      // Skip poll if we recently did a local action (optimistic update in progress)
+      if (Date.now() < suppressUntilRef.current) return;
+
       const orders = await fetchActiveOrders();
       dispatch({ type: 'SET_ORDERS', payload: orders });
     }, POLL_INTERVAL);
@@ -148,7 +163,7 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
   }, [dispatch]);
 
   return (
-    <KdsSocketContext.Provider value={{ isConnected, state, dispatch, now }}>
+    <KdsSocketContext.Provider value={{ isConnected, state, dispatch, now, suppressNextPoll }}>
       {children}
     </KdsSocketContext.Provider>
   );

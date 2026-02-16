@@ -23,9 +23,11 @@ export interface CartItem extends OrderItem {
 
 import { useRouter } from 'next/navigation';
 import { ShoppingBag } from 'lucide-react';
+import { useToast } from '../../lib/toast-context';
 
 export default function POSPage() {
   const router = useRouter();
+  const { showToast } = useToast();
 
   // Server data
   const [products, setProducts] = useState<Product[]>([]);
@@ -86,7 +88,30 @@ export default function POSPage() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => loadData())
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    // Listen for KDS status updates (kitchen → POS notifications)
+    const kdsChannel = supabase
+      .channel('kds-to-pos')
+      .on('broadcast', { event: 'kds_update' }, ({ payload }) => {
+        if (!payload) return;
+        const { orderNumber, tableNumber, productName, quantity, status } = payload;
+        const orderLabel = orderNumber ? `#${orderNumber}` : '';
+        const tableLabel = tableNumber ? ` (Table ${tableNumber})` : '';
+        const itemLabel = productName ? `${quantity}x ${productName}` : '';
+
+        if (status === 'preparing') {
+          showToast('info', `Kitchen started ${orderLabel}${tableLabel}${itemLabel ? ` — ${itemLabel}` : ''}`, 5000);
+        } else if (status === 'ready') {
+          showToast('success', `Order ${orderLabel}${tableLabel} ready for pickup${itemLabel ? ` — ${itemLabel}` : ''}`, 8000);
+        } else if (status === 'served' || status === 'bumped') {
+          showToast('success', `Order ${orderLabel}${tableLabel} served`, 4000);
+        }
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+      supabase.removeChannel(kdsChannel);
+    };
   }, []);
 
   async function loadData(silent = false) {

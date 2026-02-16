@@ -29,7 +29,7 @@ import KdsSettingsPanel from '../../components/kds/KdsSettingsPanel';
 import { enqueueAction } from '../../lib/offline-queue';
 
 function KdsPageContent() {
-  const { isConnected, state, dispatch, now } = useKdsSocket();
+  const { isConnected, state, dispatch, now, suppressNextPoll } = useKdsSocket();
   const { mode, station: stationParam, columns } = useKdsModeParams();
 
   // Local UI State
@@ -137,6 +137,9 @@ function KdsPageContent() {
         else nextStatus = 'served';
       }
 
+      // Suppress polling so optimistic update isn't overwritten
+      suppressNextPoll();
+
       // Optimistic update
       dispatch({
         type: 'UPDATE_ITEM_STATUS',
@@ -149,7 +152,7 @@ function KdsPageContent() {
         payload: { orderId, itemId, status: nextStatus! },
       });
     },
-    [dispatch, state.orders]
+    [dispatch, state.orders, suppressNextPoll]
   );
 
   const handleBumpOrder = useCallback(
@@ -157,6 +160,7 @@ function KdsPageContent() {
       const order = state.orders.find((o) => o.id === orderId);
       if (!order) return;
 
+      suppressNextPoll();
       const allItems = order.items;
       const hasPending = allItems.some((i) => i.status === 'pending');
       const hasPreparing = allItems.some((i) => i.status === 'preparing');
@@ -192,7 +196,7 @@ function KdsPageContent() {
         });
       }
     },
-    [state.orders, handleBumpItem, dispatch]
+    [state.orders, handleBumpItem, dispatch, suppressNextPoll]
   );
 
   // Effect to load history when panel opens
