@@ -2438,7 +2438,7 @@ export interface OperatingHours {
   [day: string]: { open: string; close: string; closed?: boolean } | boolean | undefined;
 }
 
-export interface OutletSettings { id: string; name: string; address: string; phone: string; email: string; gstNumber: string; fssaiNumber: string; logoUrl: string; orderFormat: string; socialLinks: SocialLinks; operatingHours: OperatingHours; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; printerEnabled: boolean; kdsEnabled: boolean; aggregatorEnabled: boolean; menuLinkUrl: string; khataSettings?: { defaultCreditLimit: number; overdueDays: number; autoRemind: boolean }; }
+export interface OutletSettings { id: string; name: string; address: string; phone: string; email: string; gstNumber: string; fssaiNumber: string; logoUrl: string; orderFormat: string; socialLinks: SocialLinks; operatingHours: OperatingHours; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; printerEnabled: boolean; kdsEnabled: boolean; aggregatorEnabled: boolean; menuLinkUrl: string; khataSettings?: { defaultCreditLimit: number; overdueDays: number; autoRemind: boolean }; printerConfig?: { receipt?: { type: string; address?: string; host?: string; port?: number; name: string; id: string }; kot?: { type: string; address?: string; host?: string; port?: number; name: string; id: string } }; }
 
 export interface PaymentSettings {
   id?: string;
