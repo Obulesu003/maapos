@@ -82,7 +82,19 @@
       "Bash(vercel:*)",
       "Bash(/tmp/fix_kds.sql:*)",
       "Bash(git rm:*)",
-      "Bash(apps/web_dashboard/app/lib/api.ts:*)"
+      "Bash(apps/web_dashboard/app/lib/api.ts:*)",
+      "Bash(npx supabase functions deploy:*)",
+      "Bash(git status:*)",
+      "Bash(npx rimraf:*)",
+      "Bash(npx vercel:*)",
+      "Bash(git stash:*)",
+      "Bash(VERCEL_ORG_ID=team_FZiIWDnXOeZkaDe8iRUwDeL0 npx vercel link:*)",
+      "Bash(npx supabase:*)",
+      "Bash(python3:*)",
+      "Bash(TOKEN=\"eyJhbGciOiJFUzI1NiIsImtpZCI6IjYxNDMyZGY3LThlMzUtNGRhNy04NDZlLTJhY2E3ZDhlOTIxZCIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL25tbmNja2Z2cm1xcmF1cGtmcWdtLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiJmNTk4YmExNS1lNzgxLTQ4YmEtYTM5OC05NmIzMWQ1Yzc0ZDIiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzcxMjcxODg2LCJpYXQiOjE3NzEyNjgyODYsImVtYWlsIjoic3RhZmYtMWYyYmUyZDgtNjA0NC00ZDVmLTk2ZjMtOWNkN2E3NTQwM2IwQG1hYXBvcy5pbnRlcm5hbCIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7Im91dGxldF9pZCI6IjExMTExMTExLTExMTEtMTExMS0xMTExLTExMTExMTExMTExMSIsInByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXSwicm9sZSI6ImFkbWluIiwic3RhZmZfaWQiOiIxZjJiZTJkOC02MDQ0LTRkNWYtOTZmMy05Y2Q3YTc1NDAzYjAifSwidXNlcl9tZXRhZGF0YSI6eyJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwibmFtZSI6IkFkbWluIFVzZXIiLCJvdXRsZXRfaWQiOiIxMTExMTExMS0xMTExLTExMTEtMTExMS0xMTExMTExMTExMTEiLCJwaG9uZSI6Ijk4NzY1NDMyMTAiLCJyb2xlIjoiYWRtaW4iLCJzdGFmZl9pZCI6IjFmMmJlMmQ4LTYwNDQtNGQ1Zi05NmYzLTljZDdhNzU0MDNiMCJ9LCJyb2xlIjoiYXV0aGVudGljYXRlZCIsImFhbCI6ImFhbDEiLCJhbXIiOlt7Im1ldGhvZCI6InBhc3N3b3JkIiwidGltZXN0YW1wIjoxNzcxMjY4Mjg2fV0sInNlc3Npb25faWQiOiI0Mzg1NjExNS1kYjMyLTQzN2EtODgzYS00YWJhZmMwNWFhNTEiLCJpc19hbm9ueW1vdXMiOmZhbHNlfQ.lTBtMYIRrdabxy8vX1HU4GlMubn0sftxygpXEqX2ik46RnzJ4qcE8oZzwcKhAq2qnyamvATqsMBmnyru6oVrkA\")",
+      "WebFetch(domain:www.urbanfeastcompany.com)",
+      "Bash(command -v:*)",
+      "Bash(supabase:*)"
     ]
   }
 }
