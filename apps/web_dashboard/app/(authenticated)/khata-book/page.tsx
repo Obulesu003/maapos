@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import KhataSummaryCards from './components/KhataSummaryCards';
 import KhataCustomerList, {
@@ -27,6 +27,8 @@ export default function KhataBookPage() {
   const [overdueCustomers, setOverdueCustomers] = useState<KhataCustomer[]>([]);
   const [tab, setTab] = useState<Tab>('all');
   const [loading, setLoading] = useState(true);
+  const [outletId, setOutletId] = useState<string>('');
+  const loadAllTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
 
   // Dialog state
   const [selectedCustomer, setSelectedCustomer] =
@@ -106,20 +108,40 @@ export default function KhataBookPage() {
   }, [fetchDashboard, fetchCustomers, fetchOverdue]);
 
   useEffect(() => {
+    const userStr = localStorage.getItem('maa_user');
+    if (userStr) {
+      try {
+        const user = JSON.parse(userStr);
+        setOutletId(user.outletId || '');
+      } catch {}
+    }
+  }, []);
+
+  useEffect(() => {
     loadAll();
+
+    if (!outletId) return; // Don't subscribe without outlet filter
 
     // Realtime: auto-refresh when khata_entries change (borrow/payment from any device)
     const channel = supabase
       .channel('khata-realtime')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'khata_entries' }, () => {
-        loadAll();
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'khata_entries',
+        filter: `outlet_id=eq.${outletId}`,
+      }, () => {
+        // Debounce: batch rapid inserts into a single reload
+        clearTimeout(loadAllTimeoutRef.current);
+        loadAllTimeoutRef.current = setTimeout(loadAll, 500);
       })
       .subscribe();
 
     return () => {
+      clearTimeout(loadAllTimeoutRef.current);
       supabase.removeChannel(channel);
     };
-  }, [loadAll]);
+  }, [loadAll, outletId]);
 
   async function handleSendReminder(customer: KhataCustomer) {
     try {

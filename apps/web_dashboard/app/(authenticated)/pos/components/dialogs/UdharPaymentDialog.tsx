@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 interface UdharPaymentDialogProps {
   customerId: string;
@@ -24,14 +24,42 @@ export default function UdharPaymentDialog({
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [currentOutstanding, setCurrentOutstanding] = useState(outstanding);
+  const [refreshing, setRefreshing] = useState(true);
+
+  useEffect(() => {
+    async function refreshBalance() {
+      try {
+        const token = localStorage.getItem('maa_token');
+        const res = await fetch(
+          `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=customer-credit&customer_id=${customerId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+            },
+          }
+        );
+        const json = await res.json();
+        if (json.data?.outstanding_balance != null) {
+          setCurrentOutstanding(json.data.outstanding_balance);
+        }
+      } catch {
+        // Fall back to prop value
+      } finally {
+        setRefreshing(false);
+      }
+    }
+    refreshBalance();
+  }, [customerId]);
 
   const numAmount = parseFloat(amount) || 0;
 
   const quickPercents = [
-    { label: '25%', value: Math.round(outstanding * 0.25) },
-    { label: '50%', value: Math.round(outstanding * 0.5) },
-    { label: '75%', value: Math.round(outstanding * 0.75) },
-    { label: '100%', value: outstanding },
+    { label: '25%', value: Math.round(currentOutstanding * 0.25) },
+    { label: '50%', value: Math.round(currentOutstanding * 0.5) },
+    { label: '75%', value: Math.round(currentOutstanding * 0.75) },
+    { label: '100%', value: currentOutstanding },
   ];
 
   const methods: { id: PaymentMethod; label: string; icon: string }[] = [
@@ -46,7 +74,7 @@ export default function UdharPaymentDialog({
       setError('Amount must be greater than 0');
       return;
     }
-    if (numAmount > outstanding) {
+    if (numAmount > currentOutstanding) {
       setError('Amount cannot exceed outstanding balance');
       return;
     }
@@ -95,7 +123,7 @@ export default function UdharPaymentDialog({
           <h2 className="text-lg font-bold text-white">Collect Udhar Payment</h2>
           <p className="text-slate-400 text-sm mt-1">{customerName}</p>
           <p className="text-rose-400 font-bold mt-1">
-            Outstanding: ₹{outstanding.toLocaleString('en-IN')}
+            Outstanding: {refreshing ? '...' : `₹${currentOutstanding.toLocaleString('en-IN')}`}
           </p>
         </div>
 
@@ -113,7 +141,7 @@ export default function UdharPaymentDialog({
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-4 py-3 text-white text-lg focus:ring-2 focus:ring-indigo-500 outline-none"
               autoFocus
               min={1}
-              max={outstanding}
+              max={currentOutstanding}
             />
           </div>
 
@@ -196,7 +224,7 @@ export default function UdharPaymentDialog({
           </button>
           <button
             onClick={handleSubmit}
-            disabled={submitting || numAmount <= 0 || numAmount > outstanding}
+            disabled={submitting || numAmount <= 0 || numAmount > currentOutstanding}
             className="flex-1 py-3 bg-emerald-600 rounded-lg text-white font-medium hover:bg-emerald-500 disabled:opacity-50 transition-colors"
           >
             {submitting ? 'Processing...' : `Collect ₹${numAmount.toLocaleString('en-IN')}`}

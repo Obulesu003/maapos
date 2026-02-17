@@ -94,9 +94,9 @@ export default function PaymentDialog({ total, orderId, selectedCustomer, onConf
         if (!res.ok) throw new Error('Failed to fetch credit info');
         const data = await res.json();
         setCreditInfo({
-          credit_limit: data.credit_limit ?? 5000,
+          credit_limit: data.credit_limit ?? 0,
           outstanding_balance: data.outstanding_balance ?? 0,
-          available_credit: (data.credit_limit ?? 5000) - (data.outstanding_balance ?? 0),
+          available_credit: (data.credit_limit ?? 0) - (data.outstanding_balance ?? 0),
         });
       } catch (err: any) {
         setCreditError(err.message || 'Failed to fetch credit info');
