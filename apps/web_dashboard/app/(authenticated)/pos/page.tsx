@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getProducts, getTables, createOrder, getCategories, Product, Table, Customer, OrderItem, CreateOrderRequest, Modifier, Category } from '../../lib/api';
+import { getProducts, getTables, createOrder, getCategories, getNextOrderNumber, Product, Table, Customer, OrderItem, CreateOrderRequest, Modifier, Category } from '../../lib/api';
 import { supabase } from '../../lib/supabaseClient';
 import { useCartStore } from '../../lib/stores';
 import MenuGrid from './components/MenuGrid';
@@ -352,9 +352,28 @@ export default function POSPage() {
           : (paymentMethod ? `[Payment: ${paymentMethod.toUpperCase()} - ${paymentId || 'N/A'}]` : undefined),
       };
 
+      // Get formatted order number from RPC before creating order
+      let formattedOrderNumber: string | undefined;
+      try {
+        formattedOrderNumber = await getNextOrderNumber(user.outletId);
+      } catch (e) {
+        console.error('[POS] Failed to get formatted order number:', e);
+        // Don't block order creation — fallback handled below
+      }
+
       const response = await createOrder(orderRequest);
 
       if (response.success) {
+        // If a formatted order number was generated, update the order row
+        if (formattedOrderNumber && (response as any).orderId) {
+          supabase.from('orders')
+            .update({ order_number: formattedOrderNumber })
+            .eq('id', (response as any).orderId)
+            .then(({ error }) => {
+              if (error) console.warn('[POS] Failed to save formatted order number:', error.message);
+            });
+        }
+
         // If borrow payment, record the credit entry in khata
         let outstandingBalance: number | undefined;
         if (paymentMethod === 'borrow' && selectedCustomer?.id) {
@@ -390,7 +409,7 @@ export default function POSPage() {
         const orderData = {
           ...response,
           items: orderRequest.items,
-          orderNumber: (response as any).orderNumber || '...',
+          orderNumber: formattedOrderNumber || (response as any).orderNumber || '...',
           total: calcTotal,
           subtotal: calcSubtotal,
           tax: calcTax,
