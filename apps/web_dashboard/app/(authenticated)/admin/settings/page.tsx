@@ -5,6 +5,7 @@ import { getOutletSettings, updateOutletSettings, OutletSettings, getPaymentSett
 import { invalidateOutletSettings } from '../../../lib/useOutletSettings';
 import { supabase } from '../../../lib/supabaseClient';
 import QRCode from 'react-qr-code';
+import PrinterSettings from './components/PrinterSettings';
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<OutletSettings>({
@@ -29,7 +30,7 @@ export default function SettingsPage() {
   });
 
   const [isSaving, setIsSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'general' | 'pos' | 'integrations' | 'branding'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'pos' | 'integrations' | 'branding' | 'printers'>('general');
 
   // Branding tab state
   const [logoMode, setLogoMode] = useState<'upload' | 'url'>('upload');
@@ -148,6 +149,7 @@ export default function SettingsPage() {
     { id: 'pos' as const, label: 'POS Settings', icon: '💳' },
     { id: 'integrations' as const, label: 'Integrations', icon: '🔌' },
     { id: 'branding' as const, label: 'Branding', icon: '🎨' },
+    { id: 'printers' as const, label: 'Printers', icon: '🖨️' },
   ];
 
   // === Branding helpers ===
@@ -938,6 +940,10 @@ export default function SettingsPage() {
               </button>
             </div>
           </div>
+        )}
+
+        {activeTab === 'printers' && (
+          <PrinterSettings settings={settings} />
         )}
       </div>
 

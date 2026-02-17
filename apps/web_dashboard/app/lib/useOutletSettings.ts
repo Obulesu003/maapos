@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { getOutletSettings, OutletSettings } from './api';
+import { cacheSettings, getCachedSettings } from './offline-cache';
 
 const DEFAULT_SETTINGS: OutletSettings = {
   id: '',
@@ -57,12 +58,24 @@ export function useOutletSettings() {
           if (data) {
             settingsCache.set(outletId, data);
             setSettings(data);
+            // Write-through to IndexedDB for offline access
+            cacheSettings(outletId, data).catch(() => {});
           } else {
             setSettings(DEFAULT_SETTINGS);
           }
         }
       } catch (err) {
         console.error('[useOutletSettings] Failed to fetch:', err);
+        // Fallback to IndexedDB cache when offline
+        if (!cancelled) {
+          try {
+            const cached = await getCachedSettings(outletId);
+            if (cached) {
+              settingsCache.set(outletId, cached);
+              setSettings(cached);
+            }
+          } catch { /* IndexedDB unavailable */ }
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Maa POS</string>
+    <string name="title_activity_main">Maa POS</string>
+    <string name="package_name">com.maa.pos</string>
+    <string name="custom_url_scheme">com.maa.pos</string>
+</resources>

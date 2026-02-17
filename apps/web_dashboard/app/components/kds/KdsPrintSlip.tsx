@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useCallback } from 'react';
+import {
+  getPrinterService,
+  isNativePlatform,
+  encodeKOT,
+  usePrinterStore,
+} from '@/app/lib/printer';
+import type { KOTData } from '@/app/lib/printer';
 
 const PRINT_STYLES = `
 @media print {
@@ -32,6 +39,8 @@ const PRINT_STYLES = `
 `;
 
 export default function KdsPrintSlip({ order, restaurantName }: { order: any; restaurantName?: string }) {
+  const kotPrinter = usePrinterStore((s) => s.kotPrinter);
+
   // Inject print styles into <head> on mount, remove on unmount
   useEffect(() => {
     const style = document.createElement('style');
@@ -42,6 +51,45 @@ export default function KdsPrintSlip({ order, restaurantName }: { order: any; re
       document.head.removeChild(style);
     };
   }, []);
+
+  // Native (Capacitor) printing — auto-print when order is set
+  useEffect(() => {
+    if (!order || !isNativePlatform()) return;
+    if (!kotPrinter) {
+      console.warn('KdsPrintSlip: No KOT printer configured. Skipping native print.');
+      return;
+    }
+
+    const printNative = async () => {
+      try {
+        const kotData: KOTData = {
+          restaurantName: restaurantName || undefined,
+          orderNumber: order.orderNumber,
+          tableNumber: order.tableNumber || order.table,
+          createdAt: order.createdAt,
+          priority: order.priority,
+          items: (order.items || []).map((item: any) => ({
+            productName: item.productName,
+            quantity: item.quantity || 1,
+            modifiers: item.modifiers,
+            notes: item.notes,
+            station: item.station,
+          })),
+        };
+
+        const escposBytes = encodeKOT(kotData);
+        const svc = getPrinterService(kotPrinter.type);
+        if (!svc.isConnected()) {
+          await svc.connect(kotPrinter);
+        }
+        await svc.print(escposBytes);
+      } catch (err) {
+        console.error('KDS native print failed:', err);
+      }
+    };
+
+    printNative();
+  }, [order, kotPrinter, restaurantName]);
 
   if (!order) return null;
 

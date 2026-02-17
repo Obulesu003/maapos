@@ -1,9 +1,16 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState, useCallback } from 'react';
 import { useReactToPrint } from 'react-to-print';
 import { useOutletSettings } from '../../../../lib/useOutletSettings';
 import QRCode from 'react-qr-code';
+import {
+  getPrinterService,
+  isNativePlatform,
+  encodeReceipt,
+  usePrinterStore,
+} from '@/app/lib/printer';
+import type { ReceiptData } from '@/app/lib/print-service';
 
 /* ── Helpers ───────────────────────────────────────────────── */
 
@@ -41,8 +48,11 @@ interface ReceiptDialogProps {
 export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
     const componentRef = useRef<HTMLDivElement>(null);
     const { settings } = useOutletSettings();
+    const [printError, setPrintError] = useState<string | null>(null);
+    const [isPrinting, setIsPrinting] = useState(false);
+    const receiptPrinter = usePrinterStore((s) => s.receiptPrinter);
 
-    const handlePrint = useReactToPrint({
+    const handleBrowserPrint = useReactToPrint({
         contentRef: componentRef,
         pageStyle: `
             @page { margin: 0; size: 80mm auto; }
@@ -59,6 +69,64 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
             th, td { padding: 3px 0; font-size: 12px; }
         `,
     });
+
+    const handlePrint = useCallback(async () => {
+        if (!isNativePlatform()) {
+            handleBrowserPrint();
+            return;
+        }
+
+        // Native (Capacitor) path — use ESC/POS thermal printing
+        setPrintError(null);
+        setIsPrinting(true);
+        try {
+            if (!receiptPrinter) {
+                setPrintError('No receipt printer configured. Go to Settings → Printers to set one up.');
+                return;
+            }
+
+            const subtotal = order.subtotal ?? (order.total - (order.tax || 0) + (order.discount || 0));
+            const receiptData: ReceiptData & { menuLinkUrl?: string } = {
+                restaurantName: settings.name || 'Restaurant',
+                address: settings.address || '',
+                phone: settings.phone || '',
+                gstIn: settings.gstNumber || '',
+                fssaiNumber: settings.fssaiNumber || '',
+                orderNumber: formatOrderNumber(settings.orderFormat, order.orderNumber),
+                date: new Date().toISOString(),
+                table: order.table || undefined,
+                type: order.orderType || 'dine-in',
+                items: order.items.map((item: any) => ({
+                    name: item.productName,
+                    quantity: item.quantity,
+                    price: item.unitPrice,
+                    total: item.unitPrice * item.quantity,
+                })),
+                subtotal,
+                tax: order.tax || 0,
+                discount: order.discount || 0,
+                total: order.total,
+                customerName: order.customerName,
+                paymentMethod: order.paymentMethod,
+                logoUrl: settings.logoUrl,
+                menuLinkUrl: settings.menuLinkUrl || undefined,
+            };
+
+            const escposBytes = encodeReceipt(receiptData);
+            const svc = getPrinterService(receiptPrinter.type);
+            if (!svc.isConnected()) {
+                await svc.connect(receiptPrinter);
+            }
+            await svc.print(escposBytes);
+        } catch (err: any) {
+            console.error('Thermal print failed:', err);
+            setPrintError(
+                err?.message || 'Printing failed. Check that your printer is on and in range.',
+            );
+        } finally {
+            setIsPrinting(false);
+        }
+    }, [handleBrowserPrint, receiptPrinter, order, settings]);
 
     const restaurantName = settings.name || 'Restaurant';
     const taxAmount = order.tax || 0;
@@ -291,19 +359,33 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                 </div>
 
                 {/* ── Actions ──────────────────────────────────── */}
-                <div className="p-4 bg-slate-50 border-t flex gap-3">
-                    <button
-                        onClick={onClose}
-                        className="flex-1 py-3 px-4 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-100"
-                    >
-                        Close
-                    </button>
-                    <button
-                        onClick={handlePrint}
-                        className="flex-1 py-3 px-4 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-500 shadow-lg"
-                    >
-                        Print Receipt
-                    </button>
+                <div className="p-4 bg-slate-50 border-t">
+                    {printError && (
+                        <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+                            <p>{printError}</p>
+                            <button
+                                onClick={() => setPrintError(null)}
+                                className="mt-1 text-red-500 underline text-xs"
+                            >
+                                Dismiss
+                            </button>
+                        </div>
+                    )}
+                    <div className="flex gap-3">
+                        <button
+                            onClick={onClose}
+                            className="flex-1 py-3 px-4 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-100"
+                        >
+                            Close
+                        </button>
+                        <button
+                            onClick={handlePrint}
+                            disabled={isPrinting}
+                            className="flex-1 py-3 px-4 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-500 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {isPrinting ? 'Printing...' : 'Print Receipt'}
+                        </button>
+                    </div>
                 </div>
 
             </div>
