@@ -43,11 +43,26 @@ export interface SessionEntry {
   updatedAt: Date;
 }
 
+export interface CachedSettings {
+  outletId: string;
+  dataJson: string; // JSON-serialized OutletSettings
+  cachedAt: Date;
+}
+
+export interface CachedCustomer {
+  id: string;
+  outletId: string;
+  dataJson: string; // JSON-serialized Customer
+  cachedAt: Date;
+}
+
 class MaaPosDB extends Dexie {
   cart!: Table<CartEntry>;
   offlineOrders!: Table<OfflineOrder>;
   productCache!: Table<CachedProduct>;
   sessions!: Table<SessionEntry>;
+  settingsCache!: Table<CachedSettings>;
+  customerCache!: Table<CachedCustomer>;
 
   constructor() {
     super('maa-pos');
@@ -56,6 +71,14 @@ class MaaPosDB extends Dexie {
       offlineOrders: '++id, tempId, status, createdAt',
       productCache: 'id, categoryId',
       sessions: '++id, &key',
+    });
+    this.version(2).stores({
+      cart: '++id, outletId',
+      offlineOrders: '++id, tempId, status, createdAt',
+      productCache: 'id, categoryId',
+      sessions: '++id, &key',
+      settingsCache: '&outletId',
+      customerCache: 'id, outletId',
     });
   }
 }
