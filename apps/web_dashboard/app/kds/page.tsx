@@ -225,13 +225,13 @@ function KdsPageContent() {
   // Effect to load history when panel opens
   useEffect(() => {
     if (isRecallOpen) {
-      getKdsHistory(20)
+      getKdsHistory(20, session?.role === 'station' ? currentStation : undefined)
         .then((orders) => {
           dispatch({ type: 'SET_RECALLED_ORDERS', payload: orders });
         })
         .catch(console.error);
     }
-  }, [isRecallOpen, dispatch]);
+  }, [isRecallOpen, dispatch, session, currentStation]);
 
   const handleRecall = useCallback(
     async (orderId: string) => {
