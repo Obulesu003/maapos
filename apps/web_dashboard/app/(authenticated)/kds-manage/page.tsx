@@ -97,6 +97,13 @@ export default function KdsManagePage() {
     getKitchenShifts(OUTLET_ID).then(setShifts).catch(console.error);
   }, []);
 
+  // Refresh analytics when switching to overview or analytics tab
+  useEffect(() => {
+    if (activeTab === 'overview' || activeTab === 'analytics') {
+      getKdsAnalytics(OUTLET_ID).then(setAnalytics).catch(console.error);
+    }
+  }, [activeTab]);
+
   useEffect(() => {
     // Auto-refresh sessions every 30 seconds
     const interval = setInterval(() => {

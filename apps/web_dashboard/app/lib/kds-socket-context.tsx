@@ -18,7 +18,7 @@ const KdsSocketContext = createContext<KdsSocketContextValue | null>(null);
 const OUTLET_ID = '11111111-1111-1111-1111-111111111111';
 const POLL_INTERVAL = 10000; // 10s
 const CLOCK_INTERVAL = 1000;
-const SUPPRESS_DURATION = 6000; // 6s — longer to handle slow networks
+const SUPPRESS_DURATION = 8000; // 8s — longer to handle slow networks
 
 function mapOrderItems(rawItems: any[]): KdsOrderItem[] {
   return (rawItems || []).map((item: any) => ({
@@ -82,10 +82,17 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
   const clockRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const suppressUntilRef = useRef(0);
   const fetchingRef = useRef(false); // Prevent concurrent fetches
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastOrderSnapshotRef = useRef<string>(''); // For diff-check
 
   // Suppress polling after local actions so optimistic updates aren't overwritten
   const suppressNextPoll = useCallback(() => {
     suppressUntilRef.current = Date.now() + SUPPRESS_DURATION;
+  }, []);
+
+  // Build a snapshot string of order IDs + statuses for diff-checking
+  const buildSnapshot = useCallback((orders: KdsOrder[]) => {
+    return orders.map(o => `${o.id}:${o.status}:${o.items.map(i => `${i.id}:${i.status}`).join(',')}`).sort().join('|');
   }, []);
 
   // Safe fetch that prevents concurrent calls and respects suppress window
@@ -99,7 +106,12 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
       // Only dispatch if we're still outside the suppress window
       // (a local action may have happened while we were fetching)
       if (force || Date.now() >= suppressUntilRef.current) {
-        dispatch({ type: 'SET_ORDERS', payload: orders });
+        // Diff-check: only dispatch if data actually changed
+        const snapshot = buildSnapshot(orders);
+        if (snapshot !== lastOrderSnapshotRef.current) {
+          lastOrderSnapshotRef.current = snapshot;
+          dispatch({ type: 'SET_ORDERS', payload: orders });
+        }
       }
       setIsConnected(true);
     } catch {
@@ -107,7 +119,15 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
     } finally {
       fetchingRef.current = false;
     }
-  }, [dispatch]);
+  }, [dispatch, buildSnapshot]);
+
+  // Debounced version for realtime events — collapses rapid changes into one fetch
+  const debouncedFetch = useCallback(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      safeFetchAndDispatch();
+    }, 300);
+  }, [safeFetchAndDispatch]);
 
   // Clock tick for elapsed time displays
   useEffect(() => {
@@ -150,7 +170,7 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
           table: 'orders',
           filter: `outlet_id=eq.${OUTLET_ID}`,
         },
-        () => { safeFetchAndDispatch(); }
+        () => { debouncedFetch(); }
       )
       .on(
         'postgres_changes',
@@ -159,16 +179,17 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
           schema: 'public',
           table: 'order_items',
         },
-        () => { safeFetchAndDispatch(); }
+        () => { debouncedFetch(); }
       )
       .subscribe((status) => {
         setIsConnected(status === 'SUBSCRIBED');
       });
 
     return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
       supabase.removeChannel(channel);
     };
-  }, [safeFetchAndDispatch]);
+  }, [debouncedFetch]);
 
   // Polling fallback in case realtime misses events
   useEffect(() => {
