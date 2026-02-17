@@ -940,17 +940,18 @@ async function broadcastKdsUpdate(orderId: string, itemId: string, status: strin
 }
 
 // KDS History (for recall feature)
-export async function getKdsHistory(limit: number = 20): Promise<KdsOrder[]> {
+export async function getKdsHistory(limit: number = 20, station?: string): Promise<KdsOrder[]> {
   try {
     const { data, error } = await supabase.rpc('get_kds_history_v2', {
-      p_limit: limit
+      p_limit: limit,
+      p_station: station || null
     });
 
     if (error) {
       console.warn('[getKdsHistory] RPC unavailable, using direct query:', error.message);
 
       // Fallback: query completed/ready orders directly
-      const { data: orders, error: queryError } = await supabase
+      let query = supabase
         .from('orders')
         .select('*, order_items(*, products(kitchen_station))')
         .eq('outlet_id', '11111111-1111-1111-1111-111111111111')
@@ -958,12 +959,24 @@ export async function getKdsHistory(limit: number = 20): Promise<KdsOrder[]> {
         .order('created_at', { ascending: false })
         .limit(limit);
 
+      const { data: orders, error: queryError } = await query;
+
       if (queryError) {
         console.error('[getKdsHistory] Direct query failed:', queryError);
         return [];
       }
 
-      return (orders || []).map((order: any) => ({
+      // Filter by station if provided
+      let filteredOrders = orders || [];
+      if (station) {
+        filteredOrders = filteredOrders.filter((order: any) =>
+          (order.order_items || []).some((item: any) =>
+            (item.station || '').toLowerCase() === station.toLowerCase()
+          )
+        );
+      }
+
+      return filteredOrders.map((order: any) => ({
         id: order.id,
         orderNumber: order.order_number || order.orderNumber || 0,
         tableNumber: order.table_number || order.tableNumber,
@@ -1116,6 +1129,116 @@ export async function deleteKitchenStation(stationId: string) {
     console.error('[deleteKitchenStation] Error:', error);
     throw error;
   }
+}
+
+// Update a kitchen station
+export async function updateKitchenStation(stationId: string, data: { name?: string; emoji?: string; targetTat?: number; isActive?: boolean }) {
+  const { data: result, error } = await supabase.rpc('update_kitchen_station', {
+    p_station_id: stationId,
+    p_name: data.name || null,
+    p_emoji: data.emoji || null,
+    p_target_tat: data.targetTat || null,
+    p_is_active: data.isActive ?? null,
+  });
+  if (error) throw error;
+  return result;
+}
+
+// Get product station mappings
+export async function getProductStationMappings(outletId: string = '11111111-1111-1111-1111-111111111111') {
+  const { data, error } = await supabase
+    .from('products')
+    .select('id, name, kitchen_station, category_id, categories(name)')
+    .eq('outlet_id', outletId)
+    .eq('is_active', true)
+    .order('name');
+  if (error) { console.error('[getProductStationMappings]', error); return []; }
+  return (data || []).map((p: any) => ({
+    id: p.id,
+    name: p.name,
+    station: p.kitchen_station || 'general',
+    categoryId: p.category_id,
+    categoryName: p.categories?.name || 'Uncategorized',
+  }));
+}
+
+// Update product station
+export async function updateProductStation(productId: string, station: string) {
+  const { error } = await supabase
+    .from('products')
+    .update({ kitchen_station: station })
+    .eq('id', productId);
+  if (error) throw error;
+  return true;
+}
+
+// Get KDS login sessions
+export async function getKdsLoginSessions(limit: number = 50) {
+  try {
+    const { data, error } = await supabase.rpc('get_kds_login_sessions', { p_limit: limit });
+    if (error) { console.error('[getKdsLoginSessions]', error); return []; }
+    return data || [];
+  } catch (err) { console.error('[getKdsLoginSessions]', err); return []; }
+}
+
+// Create KDS login session
+export async function createKdsLoginSession(stationId: string, stationName: string, role: string) {
+  const { data, error } = await supabase
+    .from('kds_login_sessions')
+    .insert({ station_id: stationId, station_name: stationName, role, is_active: true })
+    .select('id')
+    .single();
+  if (error) { console.error('[createKdsLoginSession]', error); return null; }
+  return data?.id;
+}
+
+// End KDS login session
+export async function endKdsLoginSession(sessionId: string) {
+  const { error } = await supabase
+    .from('kds_login_sessions')
+    .update({ is_active: false, logout_at: new Date().toISOString() })
+    .eq('id', sessionId);
+  if (error) console.error('[endKdsLoginSession]', error);
+}
+
+// Kitchen Shifts
+export async function getKitchenShifts(outletId: string = '11111111-1111-1111-1111-111111111111') {
+  try {
+    const { data, error } = await supabase.rpc('get_kitchen_shifts', { p_outlet_id: outletId });
+    if (error) { console.error('[getKitchenShifts]', error); return []; }
+    return data || [];
+  } catch (err) { console.error('[getKitchenShifts]', err); return []; }
+}
+
+export async function addKitchenShift(outletId: string, name: string, startTime: string, endTime: string, days: string[] = ['mon','tue','wed','thu','fri','sat','sun']) {
+  const { data, error } = await supabase.rpc('add_kitchen_shift', {
+    p_outlet_id: outletId,
+    p_name: name,
+    p_start_time: startTime,
+    p_end_time: endTime,
+    p_days: days,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function updateKitchenShift(shiftId: string, data: { name?: string; startTime?: string; endTime?: string; days?: string[]; isActive?: boolean }) {
+  const { data: result, error } = await supabase.rpc('update_kitchen_shift', {
+    p_shift_id: shiftId,
+    p_name: data.name || null,
+    p_start_time: data.startTime || null,
+    p_end_time: data.endTime || null,
+    p_days: data.days || null,
+    p_is_active: data.isActive ?? null,
+  });
+  if (error) throw error;
+  return result;
+}
+
+export async function deleteKitchenShift(shiftId: string) {
+  const { data, error } = await supabase.rpc('delete_kitchen_shift', { p_shift_id: shiftId });
+  if (error) throw error;
+  return data;
 }
 
 // Discounts - Stubbed
@@ -1797,7 +1920,7 @@ export async function getRolePermissions() { return {} as RolePermissions; }
 export async function getOutletSettings(outletId: string): Promise<OutletSettings | null> {
   const { data, error } = await supabase
     .from('outlets')
-    .select('id, name, address, phone, gst_number, settings')
+    .select('id, name, address, phone, gst_number, fssai_number, logo_url, order_format, social_links, operating_hours, settings')
     .eq('id', outletId)
     .maybeSingle();
 
@@ -1815,6 +1938,11 @@ export async function getOutletSettings(outletId: string): Promise<OutletSetting
     phone: data.phone || '',
     email: s.email || '',
     gstNumber: data.gst_number || '',
+    fssaiNumber: data.fssai_number || '',
+    logoUrl: data.logo_url || '',
+    orderFormat: data.order_format || '#{SEQ}',
+    socialLinks: data.social_links || {},
+    operatingHours: data.operating_hours || {},
     taxRate: s.tax_rate ?? 5,
     serviceChargeRate: s.service_charge_rate ?? 0,
     currency: s.currency || 'INR',
@@ -1848,6 +1976,11 @@ export async function updateOutletSettings(outletId: string, settings: Partial<O
   if (settings.name !== undefined) updateFields.name = settings.name;
   if (settings.address !== undefined) updateFields.address = settings.address;
   if (settings.phone !== undefined) updateFields.phone = settings.phone;
+  if (settings.fssaiNumber !== undefined) updateFields.fssai_number = settings.fssaiNumber;
+  if (settings.logoUrl !== undefined) updateFields.logo_url = settings.logoUrl;
+  if (settings.orderFormat !== undefined) updateFields.order_format = settings.orderFormat;
+  if (settings.socialLinks !== undefined) updateFields.social_links = settings.socialLinks;
+  if (settings.operatingHours !== undefined) updateFields.operating_hours = settings.operatingHours;
 
   const { error } = await supabase
     .from('outlets')
@@ -1860,6 +1993,47 @@ export async function updateOutletSettings(outletId: string, settings: Partial<O
   }
 
   return getOutletSettings(outletId);
+}
+
+// ==========================================
+// Order Number Sequencing
+// ==========================================
+export async function getNextOrderNumber(outletId: string, format?: string): Promise<string> {
+  const { data, error } = await supabase.rpc('next_order_number', {
+    p_outlet_id: outletId,
+    p_format: format || '#{SEQ}',
+  });
+  if (error) {
+    console.error('[getNextOrderNumber] RPC error:', error);
+    return `#${Date.now()}`; // Fallback
+  }
+  return data as string;
+}
+
+// ==========================================
+// Logo Upload
+// ==========================================
+export async function uploadOutletLogo(outletId: string, file: File): Promise<string> {
+  const ext = file.name.split('.').pop() || 'png';
+  const path = `${outletId}/logo.${ext}`;
+
+  const { error } = await supabase.storage
+    .from('outlet-logos')
+    .upload(path, file, { upsert: true, contentType: file.type });
+
+  if (error) {
+    console.error('[uploadOutletLogo] Upload error:', error);
+    throw new Error(error.message || 'Failed to upload logo');
+  }
+
+  const { data: urlData } = supabase.storage
+    .from('outlet-logos')
+    .getPublicUrl(path);
+
+  // Update outlet record with new logo URL
+  await supabase.from('outlets').update({ logo_url: urlData.publicUrl }).eq('id', outletId);
+
+  return urlData.publicUrl;
 }
 
 // ==========================================
@@ -2209,7 +2383,19 @@ export interface CreateStockCategoryRequest { name: string; type?: string; icon?
 export interface AggregatorOrder { id: string; platform: 'swiggy' | 'zomato' | 'other'; externalOrderId: string; customerName: string; items: { name: string; quantity: number; price: number }[]; total: number; status: 'pending' | 'accepted' | 'preparing' | 'ready' | 'picked_up'; createdAt: string; }
 export interface AnalyticsData { totalRevenue: number; grossSales?: number; netSales?: number; totalTax?: number; totalDiscount?: number; totalOrders: number; averageOrderValue: number; topProducts: { name: string; quantity: number; revenue: number }[]; }
 export interface RolePermissions { [role: string]: string[]; }
-export interface OutletSettings { id: string; name: string; address: string; phone: string; email: string; gstNumber: string; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; printerEnabled: boolean; kdsEnabled: boolean; aggregatorEnabled: boolean; }
+export interface SocialLinks {
+  instagram?: string;
+  facebook?: string;
+  google?: string;
+  zomato?: string;
+  swiggy?: string;
+}
+
+export interface OperatingHours {
+  [day: string]: { open: string; close: string; closed?: boolean };
+}
+
+export interface OutletSettings { id: string; name: string; address: string; phone: string; email: string; gstNumber: string; fssaiNumber: string; logoUrl: string; orderFormat: string; socialLinks: SocialLinks; operatingHours: OperatingHours; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; printerEnabled: boolean; kdsEnabled: boolean; aggregatorEnabled: boolean; }
 
 export interface PaymentSettings {
   id?: string;
@@ -3232,26 +3418,6 @@ export async function getKdsCredentials(): Promise<any[]> {
     return data || [];
   } catch (error) {
     console.error('[getKdsCredentials] Error:', error);
-    return [];
-  }
-}
-
-export async function getKdsLoginSessions(limit: number = 50): Promise<any[]> {
-  try {
-    const { data, error } = await supabase
-      .from('kds_sessions_view')
-      .select('id, station_id, logged_in_at, logged_out_at, session_duration_minutes')
-      .order('logged_in_at', { ascending: false })
-      .limit(limit);
-
-    if (error) {
-      console.error('[getKdsLoginSessions] Error:', error);
-      return [];
-    }
-
-    return data || [];
-  } catch (error) {
-    console.error('[getKdsLoginSessions] Error:', error);
     return [];
   }
 }
