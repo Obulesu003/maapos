@@ -5,6 +5,7 @@
  *   ?action=dashboard                                — Outstanding totals, borrower & overdue counts
  *   ?action=ledger&customer_id=X&from=DATE&to=DATE   — Full transaction history for a customer
  *   ?action=overdue&days=7                            — Customers with credit older than N days
+ *   ?action=customers                                  — All active customers with balances
  *   ?action=customer-credit&customer_id=X             — Credit limit & outstanding for a customer
  *
  * POST routes (via action in JSON body):
@@ -229,6 +230,61 @@ async function overdue(req: Request, user: AuthUser): Promise<Response> {
       outstanding: info.outstanding,
       last_borrow_date: info.lastBorrow,
       days_overdue: info.daysOverdue,
+    };
+  });
+
+  return success(result, 200, origin);
+}
+
+// ── GET: All Customers ────────────────────────────────────────────────
+
+async function allCustomers(req: Request, user: AuthUser): Promise<Response> {
+  const origin = req.headers.get("Origin");
+  const db = getSupabase();
+
+  // Fetch all active customers for the outlet
+  const { data: custs, error: custErr } = await db
+    .from("customers")
+    .select("id, name, phone, credit_limit, credit_enabled, is_active")
+    .eq("outlet_id", user.outletId)
+    .eq("is_active", true)
+    .order("name", { ascending: true });
+
+  if (custErr) return error(custErr.message, 500, undefined, origin);
+
+  // Fetch all khata entries to compute per-customer outstanding & last borrow
+  const { data: entries, error: entErr } = await db
+    .from("khata_entries")
+    .select("customer_id, type, amount, created_at")
+    .eq("outlet_id", user.outletId);
+
+  if (entErr) return error(entErr.message, 500, undefined, origin);
+
+  // Build balance map
+  const balanceMap = new Map<string, { outstanding: number; lastBorrow: string | null }>();
+  for (const e of entries || []) {
+    const cur = balanceMap.get(e.customer_id) || { outstanding: 0, lastBorrow: null };
+    if (e.type === "borrow") {
+      cur.outstanding += Number(e.amount);
+      if (!cur.lastBorrow || e.created_at > cur.lastBorrow) {
+        cur.lastBorrow = e.created_at;
+      }
+    } else {
+      cur.outstanding -= Number(e.amount);
+    }
+    balanceMap.set(e.customer_id, cur);
+  }
+
+  const result = (custs || []).map((c: any) => {
+    const info = balanceMap.get(c.id) || { outstanding: 0, lastBorrow: null };
+    return {
+      customer_id: c.id,
+      customer_name: c.name,
+      phone: c.phone || "",
+      outstanding_balance: Math.round(info.outstanding * 100) / 100,
+      credit_limit: Number(c.credit_limit) || 0,
+      credit_enabled: c.credit_enabled ?? false,
+      last_borrow_date: info.lastBorrow,
     };
   });
 
@@ -771,6 +827,8 @@ const authenticatedHandler = withAuth(async ({ req, user }) => {
         return ledger(req, user);
       case "overdue":
         return overdue(req, user);
+      case "customers":
+        return allCustomers(req, user);
       case "customer-credit":
         return customerCredit(req, user);
       case "message-logs":
@@ -779,7 +837,7 @@ const authenticatedHandler = withAuth(async ({ req, user }) => {
         return reminderSchedules(req, user);
       default:
         return error(
-          "Unknown action. Use: dashboard, ledger, overdue, customer-credit, message-logs, reminder-schedules",
+          "Unknown action. Use: dashboard, ledger, overdue, customers, customer-credit, message-logs, reminder-schedules",
           400,
           undefined,
           origin,

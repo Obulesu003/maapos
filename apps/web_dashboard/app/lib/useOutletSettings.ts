@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS: OutletSettings = {
   kdsEnabled: false,
   aggregatorEnabled: false,
   menuLinkUrl: '',
+  khataSettings: { defaultCreditLimit: 5000, overdueDays: 7, autoRemind: false },
 };
 
 /** Per-outlet cache to prevent cross-outlet cache poisoning. */

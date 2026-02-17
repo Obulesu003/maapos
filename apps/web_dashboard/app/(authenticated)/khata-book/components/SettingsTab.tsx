@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { getOutletSettings, updateOutletSettings } from '../../../lib/api';
+import { invalidateOutletSettings } from '../../../lib/useOutletSettings';
 
 /* ---------- Types ---------- */
 
@@ -9,8 +11,6 @@ interface KhataSettings {
   overdueDays: number;
   autoRemind: boolean;
 }
-
-const STORAGE_KEY = 'khata_settings';
 
 const defaultSettings: KhataSettings = {
   defaultCreditLimit: 5000,
@@ -24,53 +24,64 @@ interface SettingsTabProps {
 
 /* ---------- Component ---------- */
 
-export default function SettingsTab({ outletId: _outletId }: SettingsTabProps) {
+export default function SettingsTab({ outletId }: SettingsTabProps) {
   const [settings, setSettings] = useState<KhataSettings>(defaultSettings);
   const [saving, setSaving] = useState(false);
+  const [loadingSettings, setLoadingSettings] = useState(true);
   const [showSaved, setShowSaved] = useState(false);
 
-  /* Load settings from localStorage on mount */
+  /* Load settings from backend on mount */
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        // Validate each field type individually
-        const loaded: KhataSettings = {
-          defaultCreditLimit:
-            typeof parsed.defaultCreditLimit === 'number' &&
-            parsed.defaultCreditLimit >= 0
-              ? parsed.defaultCreditLimit
-              : defaultSettings.defaultCreditLimit,
-          overdueDays:
-            typeof parsed.overdueDays === 'number' && parsed.overdueDays >= 1
-              ? parsed.overdueDays
-              : defaultSettings.overdueDays,
-          autoRemind:
-            typeof parsed.autoRemind === 'boolean'
-              ? parsed.autoRemind
-              : defaultSettings.autoRemind,
-        };
-        setSettings(loaded);
-      }
-    } catch {
-      // Invalid JSON in localStorage, keep defaults
+    if (!outletId) {
+      setLoadingSettings(false);
+      return;
     }
-  }, []);
+    let cancelled = false;
+    async function load() {
+      try {
+        const data = await getOutletSettings(outletId);
+        if (!cancelled && data?.khataSettings) {
+          setSettings({
+            defaultCreditLimit:
+              typeof data.khataSettings.defaultCreditLimit === 'number'
+                ? data.khataSettings.defaultCreditLimit
+                : defaultSettings.defaultCreditLimit,
+            overdueDays:
+              typeof data.khataSettings.overdueDays === 'number' && data.khataSettings.overdueDays >= 1
+                ? data.khataSettings.overdueDays
+                : defaultSettings.overdueDays,
+            autoRemind:
+              typeof data.khataSettings.autoRemind === 'boolean'
+                ? data.khataSettings.autoRemind
+                : defaultSettings.autoRemind,
+          });
+        }
+      } catch (err) {
+        console.error('[SettingsTab] Failed to load settings:', err);
+      } finally {
+        if (!cancelled) setLoadingSettings(false);
+      }
+    }
+    load();
+    return () => { cancelled = true; };
+  }, [outletId]);
 
   /* Save handler */
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
+    if (!outletId) return;
     setSaving(true);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      await updateOutletSettings(outletId, { khataSettings: settings });
+      invalidateOutletSettings(outletId);
       setShowSaved(true);
       setTimeout(() => setShowSaved(false), 2000);
-    } catch {
-      // Storage full or unavailable - silently fail
+    } catch (err: any) {
+      console.error('[SettingsTab] Save error:', err);
+      alert(err?.message || 'Failed to save settings');
     } finally {
       setSaving(false);
     }
-  }, [settings]);
+  }, [outletId, settings]);
 
   /* Field updaters */
   function updateField<K extends keyof KhataSettings>(
@@ -78,6 +89,14 @@ export default function SettingsTab({ outletId: _outletId }: SettingsTabProps) {
     value: KhataSettings[K]
   ) {
     setSettings((prev) => ({ ...prev, [key]: value }));
+  }
+
+  if (loadingSettings) {
+    return (
+      <div className="bg-slate-800/50 border border-white/5 rounded-xl p-8 flex items-center justify-center">
+        <span className="text-slate-400 text-sm">Loading settings...</span>
+      </div>
+    );
   }
 
   return (

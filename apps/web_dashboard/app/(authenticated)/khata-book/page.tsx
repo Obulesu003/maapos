@@ -21,6 +21,7 @@ import RemindersTab from './components/RemindersTab';
 import SettingsTab from './components/SettingsTab';
 import {
   fetchDashboardStats,
+  fetchAllCustomers,
   fetchOverdueCustomers,
   fetchAgingData,
   fetchPaginatedLedger,
@@ -85,7 +86,7 @@ export default function KhataBookPage() {
       const [statsRes, allCust, overdueCust, agingRes, topRes, recentRes] =
         await Promise.all([
           fetchDashboardStats(oid),
-          fetchOverdueCustomers(oid, 0),
+          fetchAllCustomers(oid),
           fetchOverdueCustomers(oid, 7),
           oid ? fetchAgingData(oid) : Promise.resolve([]),
           oid ? fetchTopBorrowers(oid, 5) : Promise.resolve([]),
@@ -129,9 +130,28 @@ export default function KhataBookPage() {
       )
       .subscribe();
 
+    // Realtime: auto-refresh when customers are added/updated
+    const customerChannel = supabase
+      .channel('khata-customers-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'customers',
+          filter: `outlet_id=eq.${outletId}`,
+        },
+        () => {
+          clearTimeout(loadAllTimeoutRef.current);
+          loadAllTimeoutRef.current = setTimeout(loadAll, 500);
+        },
+      )
+      .subscribe();
+
     return () => {
       clearTimeout(loadAllTimeoutRef.current);
       supabase.removeChannel(channel);
+      supabase.removeChannel(customerChannel);
     };
   }, [loadAll, outletId]);
 

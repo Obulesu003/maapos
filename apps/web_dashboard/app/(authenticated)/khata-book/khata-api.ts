@@ -100,6 +100,21 @@ export async function fetchOverdueCustomers(
   }));
 }
 
+export async function fetchAllCustomers(
+  _outletId: string,
+): Promise<KhataCustomer[]> {
+  const json = await edgeGet({ action: 'customers' });
+  return (json.data || []).map((c: any) => ({
+    customer_id: c.customer_id,
+    customer_name: c.customer_name,
+    phone: c.phone,
+    outstanding_balance: c.outstanding_balance ?? 0,
+    credit_limit: c.credit_limit,
+    credit_enabled: c.credit_enabled,
+    last_borrow_date: c.last_borrow_date,
+  }));
+}
+
 export async function fetchCustomerLedger(
   _outletId: string,
   customerId: string,
