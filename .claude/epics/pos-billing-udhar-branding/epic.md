@@ -1,8 +1,8 @@
 ---
 name: pos-billing-udhar-branding
-status: backlog
+status: completed
 created: 2026-02-17T00:42:52Z
-progress: 0%
+progress: 100%
 prd: .claude/prds/pos-billing-udhar-branding.md
 github: [Will be updated when synced to GitHub]
 ---
@@ -88,14 +88,14 @@ Extend the MAA POS system with: (a) Supabase Realtime subscriptions for the Udha
 **Critical path:** Task 1 (DB) → Task 2 (API) → Tasks 3-8 (parallel frontend work)
 
 ## Tasks Created
-- [ ] 001.md - Database migration — branding columns, order sequences, khata RLS (parallel: false)
-- [ ] 002.md - API layer — OutletSettings branding fields, order number, logo upload (parallel: false, depends: 001)
-- [ ] 003.md - Khata realtime subscriptions — live cross-tab sync (parallel: true, depends: 001)
-- [ ] 004.md - Brand Management admin tab — Identity, Compliance, Hours, Digital Presence (parallel: true, depends: 002)
-- [ ] 005.md - Logo upload component — Supabase Storage + URL input (parallel: true, depends: 002, 004)
-- [ ] 006.md - QR code generator — branded menu QR with logo overlay + download (parallel: true, depends: 004)
-- [ ] 007.md - Order number integration — POS uses next_order_number RPC (parallel: true, depends: 001, 002)
-- [ ] 008.md - Receipt branding — FSSAI, logo, formatted order number in receipt + print (parallel: true, depends: 002, 007)
+- [x] 001.md - Database migration — branding columns, order sequences, khata RLS
+- [x] 002.md - API layer — OutletSettings branding fields, order number, logo upload
+- [x] 003.md - Khata realtime subscriptions — already implemented (pre-existing)
+- [x] 004.md - Brand Management admin tab — Identity, Compliance, Hours, Digital Presence
+- [x] 005.md - Logo upload component — integrated into Brand Management tab
+- [x] 006.md - QR code generator — integrated into Brand Management tab
+- [x] 007.md - Order number integration — POS uses next_order_number RPC
+- [x] 008.md - Receipt branding — FSSAI, logo, formatted order number in receipt + print
 
 Total tasks: 8
 Parallel tasks: 6 (003-008)

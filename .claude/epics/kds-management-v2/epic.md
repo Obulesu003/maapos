@@ -4,7 +4,7 @@ status: backlog
 created: 2026-02-17T00:41:05Z
 progress: 0%
 prd: .claude/prds/kds-management-v2.md
-github: [Will be updated when synced to GitHub]
+github: https://github.com/Obulesu003/maapos/issues/69
 ---
 
 # Epic: KDS Management V2 — Fix History/Analytics + Comprehensive Management
@@ -87,15 +87,15 @@ New `kitchen_shifts` table with lightweight schema. Shifts are informational for
 - Total: 7 tasks
 
 ## Tasks Created
-- [ ] 001.md - Auto-complete orders when all items are bumped (parallel: true)
-- [ ] 002.md - Station-filtered recall panel (parallel: false, depends: 001)
-- [ ] 003.md - Station edit functionality in manage page (parallel: true)
-- [ ] 004.md - Individual product station routing UI (parallel: true)
-- [ ] 005.md - Shift management — schema, RPCs, and UI (parallel: true)
-- [ ] 006.md - Login session tracking tab (parallel: true)
-- [ ] 007.md - Backfill existing bumped orders to completed (parallel: false, depends: 001)
+- [ ] #70 - Auto-complete orders when all items are bumped (parallel: true)
+- [ ] #71 - Station-filtered recall panel (parallel: false, depends: #70)
+- [ ] #73 - Station edit functionality in manage page (parallel: true)
+- [ ] #75 - Individual product station routing UI (parallel: true)
+- [ ] #72 - Shift management — schema, RPCs, and UI (parallel: true)
+- [ ] #74 - Login session tracking tab (parallel: true)
+- [ ] #76 - Backfill existing bumped orders to completed (parallel: false, depends: #70)
 
 Total tasks: 7
-Parallel tasks: 5 (001, 003, 004, 005, 006)
-Sequential tasks: 2 (002 → after 001, 007 → after 001)
+Parallel tasks: 5 (#70, #73, #75, #72, #74)
+Sequential tasks: 2 (#71 → after #70, #76 → after #70)
 Estimated total effort: ~16 hours
