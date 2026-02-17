@@ -17,6 +17,7 @@
     "@fontsource/inter": "^5.2.8",
     "@supabase/supabase-js": "^2.93.3",
     "capacitor-tcp-socket": "^7.1.0",
+    "capacitor-thermal-printer-bluetooth": "^0.2.18",
     "clsx": "^2.1.0",
     "dexie": "^4.3.0",
     "framer-motion": "^10.18.0",
