@@ -24,6 +24,7 @@ import KdsTabletLayout from '../components/kds/KdsTabletLayout';
 import KdsExpoLayout from '../components/kds/KdsExpoLayout';
 import { useKdsVoice } from '../lib/useKdsVoice';
 import KdsPrintSlip from '../components/kds/KdsPrintSlip';
+import { isNativePlatform } from '@/app/lib/printer';
 import { useOutletSettings } from '../lib/useOutletSettings';
 import KdsAllDaySidebar from '../components/kds/KdsAllDaySidebar';
 import KdsSettingsPanel from '../components/kds/KdsSettingsPanel';
@@ -250,9 +251,13 @@ function KdsPageContent() {
       const order = state.orders.find((o) => o.id === orderId);
       if (order) {
         setPrintingOrder(order);
-        setTimeout(() => {
-          window.print();
-        }, 100);
+        // On native, KdsPrintSlip handles ESC/POS printing via its useEffect.
+        // On browser, trigger the HTML print path.
+        if (!isNativePlatform()) {
+          setTimeout(() => {
+            window.print();
+          }, 100);
+        }
       }
     },
     [state.orders]
