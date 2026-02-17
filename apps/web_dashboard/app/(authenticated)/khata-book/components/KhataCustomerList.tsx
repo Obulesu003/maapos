@@ -9,6 +9,9 @@ export interface KhataCustomer {
   outstanding_balance: number;
   last_borrow_date?: string;
   last_payment_date?: string;
+  credit_limit?: number;
+  credit_enabled?: boolean;
+  is_active?: boolean;
 }
 
 interface KhataCustomerListProps {
