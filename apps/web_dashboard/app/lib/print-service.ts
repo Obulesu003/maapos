@@ -1,3 +1,12 @@
+function escapeHtml(s: string | number | undefined | null): string {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 export interface ReceiptData {
   restaurantName: string;
   address: string;
@@ -51,20 +60,20 @@ export const generateReceiptHtml = (data: ReceiptData): string => {
       </head>
       <body>
         <div class="header">
-          ${data.logoUrl ? `<img src="${data.logoUrl}" style="height:40px;margin:0 auto 5px auto;display:block;" alt="logo" />` : ''}
-          <h1 class="title">${data.restaurantName}</h1>
-          ${data.address ? `<p class="info">${data.address}</p>` : ''}
-          ${data.phone ? `<p class="info">Tel: ${data.phone}</p>` : ''}
-          ${data.gstIn ? `<p class="info">GSTIN: ${data.gstIn}</p>` : ''}
-          ${data.fssaiNumber ? `<p class="info">FSSAI: ${data.fssaiNumber}</p>` : ''}
+          ${data.logoUrl && /^https:\/\//.test(data.logoUrl) ? `<img src="${escapeHtml(data.logoUrl)}" style="height:40px;margin:0 auto 5px auto;display:block;" alt="logo" />` : ''}
+          <h1 class="title">${escapeHtml(data.restaurantName)}</h1>
+          ${data.address ? `<p class="info">${escapeHtml(data.address)}</p>` : ''}
+          ${data.phone ? `<p class="info">Tel: ${escapeHtml(data.phone)}</p>` : ''}
+          ${data.gstIn ? `<p class="info">GSTIN: ${escapeHtml(data.gstIn)}</p>` : ''}
+          ${data.fssaiNumber ? `<p class="info">FSSAI: ${escapeHtml(data.fssaiNumber)}</p>` : ''}
         </div>
         
         <div class="meta">
-          <div class="row"><span>Order #:</span> <span>${data.orderNumber}</span></div>
-          <div class="row"><span>Date:</span> <span>${new Date(data.date).toLocaleString()}</span></div>
-          <div class="row"><span>Type:</span> <span>${data.type}</span></div>
-          ${data.table ? `<div class="row"><span>Table:</span> <span>${data.table}</span></div>` : ''}
-          ${data.customerName ? `<div class="row"><span>Customer:</span> <span>${data.customerName}</span></div>` : ''}
+          <div class="row"><span>Order #:</span> <span>${escapeHtml(data.orderNumber)}</span></div>
+          <div class="row"><span>Date:</span> <span>${escapeHtml(new Date(data.date).toLocaleString())}</span></div>
+          <div class="row"><span>Type:</span> <span>${escapeHtml(data.type)}</span></div>
+          ${data.table ? `<div class="row"><span>Table:</span> <span>${escapeHtml(data.table)}</span></div>` : ''}
+          ${data.customerName ? `<div class="row"><span>Customer:</span> <span>${escapeHtml(data.customerName)}</span></div>` : ''}
         </div>
         
         <table class="table">
@@ -78,25 +87,25 @@ export const generateReceiptHtml = (data: ReceiptData): string => {
           <tbody>
             ${data.items.map(item => `
               <tr>
-                <td>${item.quantity}</td>
-                <td>${item.name}</td>
-                <td class="col-price">${item.total.toFixed(2)}</td>
+                <td>${escapeHtml(item.quantity)}</td>
+                <td>${escapeHtml(item.name)}</td>
+                <td class="col-price">${escapeHtml(item.total.toFixed(2))}</td>
               </tr>
             `).join('')}
           </tbody>
         </table>
         
         <div class="totals">
-          <div class="row"><span>Subtotal:</span> <span>${data.subtotal.toFixed(2)}</span></div>
-          ${data.discount > 0 ? `<div class="row"><span>Discount:</span> <span>-${data.discount.toFixed(2)}</span></div>` : ''}
-          <div class="row"><span>CGST (2.5%):</span> <span>${(data.tax / 2).toFixed(2)}</span></div>
-          <div class="row"><span>SGST (2.5%):</span> <span>${(data.tax / 2).toFixed(2)}</span></div>
-          <div class="row total-row"><span>Total:</span> <span>₹${data.total.toFixed(2)}</span></div>
-          ${data.paymentMethod ? `<div class="row" style="margin-top:5px; font-style:italic"><span>Paid via:</span> <span>${data.paymentMethod}</span></div>` : ''}
+          <div class="row"><span>Subtotal:</span> <span>${escapeHtml(data.subtotal.toFixed(2))}</span></div>
+          ${data.discount > 0 ? `<div class="row"><span>Discount:</span> <span>-${escapeHtml(data.discount.toFixed(2))}</span></div>` : ''}
+          <div class="row"><span>CGST (2.5%):</span> <span>${escapeHtml((data.tax / 2).toFixed(2))}</span></div>
+          <div class="row"><span>SGST (2.5%):</span> <span>${escapeHtml((data.tax / 2).toFixed(2))}</span></div>
+          <div class="row total-row"><span>Total:</span> <span>₹${escapeHtml(data.total.toFixed(2))}</span></div>
+          ${data.paymentMethod ? `<div class="row" style="margin-top:5px; font-style:italic"><span>Paid via:</span> <span>${escapeHtml(data.paymentMethod)}</span></div>` : ''}
         </div>
         
         <div class="footer">
-          <p>Thank you for visiting ${data.restaurantName}!</p>
+          <p>Thank you for visiting ${escapeHtml(data.restaurantName)}!</p>
         </div>
       </body>
     </html>

@@ -251,9 +251,9 @@ export default function SettingsPage() {
   function handleLogoFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const allowed = ['image/png', 'image/jpeg', 'image/svg+xml'];
+    const allowed = ['image/png', 'image/jpeg'];
     if (!allowed.includes(file.type)) {
-      alert('Only PNG, JPG, and SVG files are allowed.');
+      alert('Only PNG and JPG files are allowed.');
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
@@ -658,11 +658,11 @@ export default function SettingsPage() {
                     <div className="space-y-3">
                       <input
                         type="file"
-                        accept=".png,.jpg,.jpeg,.svg"
+                        accept=".png,.jpg,.jpeg"
                         onChange={handleLogoFileChange}
                         className="block w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 file:cursor-pointer"
                       />
-                      <p className="text-xs text-slate-500">PNG, JPG, or SVG. Max 2MB.</p>
+                      <p className="text-xs text-slate-500">PNG or JPG. Max 2MB.</p>
                       {logoFile && (
                         <button
                           onClick={handleLogoUpload}

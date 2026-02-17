@@ -37,7 +37,7 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                 {/* Receipt Preview (Scrollable) */}
                 <div className="flex-1 overflow-auto p-4 md:p-8 bg-white" ref={componentRef}>
                     <div className="text-center mb-6">
-                        {settings.logoUrl && (
+                        {settings.logoUrl && /^https?:\/\//.test(settings.logoUrl) && (
                             <img src={settings.logoUrl} className="h-12 mx-auto mb-2" alt="logo" />
                         )}
                         <h1 className="text-2xl font-bold uppercase tracking-wider">{restaurantName}</h1>

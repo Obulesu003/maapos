@@ -32,17 +32,19 @@ export async function login(phone: string, pin: string, outletId: string) {
   return edgeLogin(phone, pin, outletId);
 }
 
-export async function verifyPin(pin: string, action: string) {
-  // Simple verification against any staff member? Or current user?
-  // For now, check if ANY active staff has this pin
-  const { data } = await supabase
+export async function verifyPin(pin: string, action: string, staffId?: string) {
+  const query = supabase
     .from('staff')
-    .select('id')
+    .select('id, role')
     .eq('pin', pin)
-    .eq('is_active', true)
-    .maybeSingle();
+    .eq('is_active', true);
 
-  return { success: !!data };
+  if (staffId) {
+    query.eq('id', staffId);
+  }
+
+  const { data } = await query.maybeSingle();
+  return { success: !!data, role: data?.role };
 }
 
 // ==========================================
@@ -941,9 +943,10 @@ async function broadcastKdsUpdate(orderId: string, itemId: string, status: strin
 
 // KDS History (for recall feature)
 export async function getKdsHistory(limit: number = 20, station?: string): Promise<KdsOrder[]> {
+  const clampedLimit = Math.min(Math.max(1, limit), 200);
   try {
     const { data, error } = await supabase.rpc('get_kds_history_v2', {
-      p_limit: limit,
+      p_limit: clampedLimit,
       p_station: station || null
     });
 
@@ -1119,6 +1122,7 @@ export async function addKitchenStation(outletId: string, name: string, emoji: s
 
 // Delete a kitchen station
 export async function deleteKitchenStation(stationId: string) {
+  if (!stationId) throw new Error('Station ID is required');
   try {
     const { data, error } = await supabase.rpc('delete_kitchen_station', {
       p_station_id: stationId,
@@ -1126,18 +1130,19 @@ export async function deleteKitchenStation(stationId: string) {
     if (error) throw error;
     return data;
   } catch (error) {
-    console.error('[deleteKitchenStation] Error:', error);
+    console.error('[deleteKitchenStation] Failed to delete station');
     throw error;
   }
 }
 
 // Update a kitchen station
 export async function updateKitchenStation(stationId: string, data: { name?: string; emoji?: string; targetTat?: number; isActive?: boolean }) {
+  if (!stationId) throw new Error('Station ID is required');
   const { data: result, error } = await supabase.rpc('update_kitchen_station', {
     p_station_id: stationId,
-    p_name: data.name || null,
-    p_emoji: data.emoji || null,
-    p_target_tat: data.targetTat || null,
+    p_name: data.name ?? null,
+    p_emoji: data.emoji ?? null,
+    p_target_tat: data.targetTat ?? null,
     p_is_active: data.isActive ?? null,
   });
   if (error) throw error;
@@ -1193,12 +1198,14 @@ export async function createKdsLoginSession(stationId: string, stationName: stri
 }
 
 // End KDS login session
-export async function endKdsLoginSession(sessionId: string) {
+export async function endKdsLoginSession(sessionId: string): Promise<boolean> {
+  if (!sessionId) return false;
   const { error } = await supabase
     .from('kds_login_sessions')
     .update({ is_active: false, logout_at: new Date().toISOString() })
     .eq('id', sessionId);
-  if (error) console.error('[endKdsLoginSession]', error);
+  if (error) { console.error('[endKdsLoginSession] Failed to end session'); return false; }
+  return true;
 }
 
 // Kitchen Shifts
@@ -1211,6 +1218,9 @@ export async function getKitchenShifts(outletId: string = '11111111-1111-1111-11
 }
 
 export async function addKitchenShift(outletId: string, name: string, startTime: string, endTime: string, days: string[] = ['mon','tue','wed','thu','fri','sat','sun']) {
+  if (!name || name.trim().length === 0) throw new Error('Shift name is required');
+  if (name.trim().length > 50) throw new Error('Shift name must be under 50 characters');
+  if (!days || days.length === 0) throw new Error('At least one day must be selected');
   const { data, error } = await supabase.rpc('add_kitchen_shift', {
     p_outlet_id: outletId,
     p_name: name,
@@ -1223,12 +1233,13 @@ export async function addKitchenShift(outletId: string, name: string, startTime:
 }
 
 export async function updateKitchenShift(shiftId: string, data: { name?: string; startTime?: string; endTime?: string; days?: string[]; isActive?: boolean }) {
+  if (!shiftId) throw new Error('Shift ID is required');
   const { data: result, error } = await supabase.rpc('update_kitchen_shift', {
     p_shift_id: shiftId,
-    p_name: data.name || null,
-    p_start_time: data.startTime || null,
-    p_end_time: data.endTime || null,
-    p_days: data.days || null,
+    p_name: data.name ?? null,
+    p_start_time: data.startTime ?? null,
+    p_end_time: data.endTime ?? null,
+    p_days: data.days ?? null,
     p_is_active: data.isActive ?? null,
   });
   if (error) throw error;
@@ -1236,6 +1247,7 @@ export async function updateKitchenShift(shiftId: string, data: { name?: string;
 }
 
 export async function deleteKitchenShift(shiftId: string) {
+  if (!shiftId) throw new Error('Shift ID is required');
   const { data, error } = await supabase.rpc('delete_kitchen_shift', { p_shift_id: shiftId });
   if (error) throw error;
   return data;
@@ -1953,6 +1965,16 @@ export async function getOutletSettings(outletId: string): Promise<OutletSetting
   };
 }
 export async function updateOutletSettings(outletId: string, settings: Partial<OutletSettings>): Promise<OutletSettings | null> {
+  // Validate social links are HTTPS URLs
+  if (settings.socialLinks) {
+    const links = settings.socialLinks as Record<string, string>;
+    for (const [key, url] of Object.entries(links)) {
+      if (url && url.trim() !== '' && !/^https?:\/\//i.test(url)) {
+        throw new Error(`Social link "${key}" must be a valid URL starting with http:// or https://`);
+      }
+    }
+  }
+
   const { data: existing } = await supabase
     .from('outlets')
     .select('settings')
@@ -2014,6 +2036,15 @@ export async function getNextOrderNumber(outletId: string, format?: string): Pro
 // Logo Upload
 // ==========================================
 export async function uploadOutletLogo(outletId: string, file: File): Promise<string> {
+  // Validate file type and size
+  const allowedTypes = ['image/png', 'image/jpeg'];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error('Invalid file type. Only PNG and JPEG are allowed.');
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    throw new Error('File too large. Maximum size is 2MB.');
+  }
+
   const ext = file.name.split('.').pop() || 'png';
   const path = `${outletId}/logo.${ext}`;
 
@@ -3331,7 +3362,40 @@ export interface KdsAuthResult {
   sessionId?: string;
 }
 
+// Client-side rate limiting for PIN verification
+const pinAttemptTracker = {
+  attempts: 0,
+  lastAttempt: 0,
+  lockedUntil: 0,
+};
+
+const PIN_MAX_ATTEMPTS = 5;
+const PIN_LOCKOUT_MS = 5 * 60 * 1000; // 5 minutes
+
 export async function verifyKdsPin(pin: string): Promise<KdsAuthResult> {
+  // Validate PIN format (4-6 digits)
+  if (!pin || !/^\d{4,6}$/.test(pin)) {
+    return { success: false };
+  }
+
+  // Client-side rate limiting
+  const now = Date.now();
+  if (pinAttemptTracker.lockedUntil > now) {
+    const remainSec = Math.ceil((pinAttemptTracker.lockedUntil - now) / 1000);
+    console.warn(`[verifyKdsPin] Locked out. Try again in ${remainSec}s`);
+    return { success: false };
+  }
+
+  pinAttemptTracker.attempts++;
+  pinAttemptTracker.lastAttempt = now;
+
+  if (pinAttemptTracker.attempts > PIN_MAX_ATTEMPTS) {
+    pinAttemptTracker.lockedUntil = now + PIN_LOCKOUT_MS;
+    pinAttemptTracker.attempts = 0;
+    console.warn('[verifyKdsPin] Too many attempts. Locked for 5 minutes.');
+    return { success: false };
+  }
+
   try {
     const { data, error } = await supabase.rpc('verify_kds_pin', {
       p_pin: pin,
@@ -3340,7 +3404,7 @@ export async function verifyKdsPin(pin: string): Promise<KdsAuthResult> {
     });
 
     if (error) {
-      console.error('[verifyKdsPin] RPC error:', error);
+      console.error('[verifyKdsPin] Authentication check failed');
       return { success: false };
     }
 
@@ -3349,6 +3413,12 @@ export async function verifyKdsPin(pin: string): Promise<KdsAuthResult> {
     }
 
     const result = data[0];
+    if (result.success) {
+      // Reset rate limiter on success
+      pinAttemptTracker.attempts = 0;
+      pinAttemptTracker.lockedUntil = 0;
+    }
+
     return {
       success: result.success,
       credentialId: result.credential_id,
@@ -3358,12 +3428,18 @@ export async function verifyKdsPin(pin: string): Promise<KdsAuthResult> {
       sessionId: result.session_id,
     };
   } catch (error) {
-    console.error('[verifyKdsPin] Error:', error);
+    console.error('[verifyKdsPin] Authentication check failed');
     return { success: false };
   }
 }
 
 export async function updateKdsPin(stationId: string, newPin: string, adminSessionId?: string): Promise<boolean> {
+  if (!stationId) return false;
+  if (!newPin || !/^\d{4,6}$/.test(newPin)) {
+    console.error('[updateKdsPin] PIN must be 4-6 digits');
+    return false;
+  }
+
   try {
     const { data, error } = await supabase.rpc('update_kds_pin', {
       p_station_id: stationId,
@@ -3372,13 +3448,13 @@ export async function updateKdsPin(stationId: string, newPin: string, adminSessi
     });
 
     if (error) {
-      console.error('[updateKdsPin] RPC error:', error);
+      console.error('[updateKdsPin] Failed to update PIN');
       return false;
     }
 
     return data === true;
   } catch (error) {
-    console.error('[updateKdsPin] Error:', error);
+    console.error('[updateKdsPin] Failed to update PIN');
     return false;
   }
 }
