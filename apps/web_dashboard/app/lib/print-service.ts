@@ -23,6 +23,8 @@ export interface ReceiptData {
   
   customerName?: string;
   paymentMethod?: string;
+  logoUrl?: string;
+  fssaiNumber?: string;
 }
 
 export const generateReceiptHtml = (data: ReceiptData): string => {
@@ -49,10 +51,12 @@ export const generateReceiptHtml = (data: ReceiptData): string => {
       </head>
       <body>
         <div class="header">
+          ${data.logoUrl ? `<img src="${data.logoUrl}" style="height:40px;margin:0 auto 5px auto;display:block;" alt="logo" />` : ''}
           <h1 class="title">${data.restaurantName}</h1>
-          <p class="info">${data.address}</p>
-          <p class="info">Tel: ${data.phone}</p>
-          <p class="info">GSTIN: ${data.gstIn}</p>
+          ${data.address ? `<p class="info">${data.address}</p>` : ''}
+          ${data.phone ? `<p class="info">Tel: ${data.phone}</p>` : ''}
+          ${data.gstIn ? `<p class="info">GSTIN: ${data.gstIn}</p>` : ''}
+          ${data.fssaiNumber ? `<p class="info">FSSAI: ${data.fssaiNumber}</p>` : ''}
         </div>
         
         <div class="meta">
@@ -92,8 +96,7 @@ export const generateReceiptHtml = (data: ReceiptData): string => {
         </div>
         
         <div class="footer">
-          <p>Thank you for dining with us!</p>
-          <p>Visit again soon</p>
+          <p>Thank you for visiting ${data.restaurantName}!</p>
         </div>
       </body>
     </html>
