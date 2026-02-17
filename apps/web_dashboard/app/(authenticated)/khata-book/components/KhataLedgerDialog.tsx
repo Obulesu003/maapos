@@ -5,10 +5,11 @@ import { useEffect, useState } from 'react';
 interface LedgerEntry {
   id: string;
   created_at: string;
-  entry_type: 'borrow' | 'payment' | 'waiver';
+  type: 'borrow' | 'payment' | 'waiver';
   amount: number;
   balance_after: number;
   notes?: string;
+  payment_method?: string;
 }
 
 interface KhataLedgerDialogProps {
@@ -135,8 +136,8 @@ export default function KhataLedgerDialog({
             </p>
           ) : (
             entries.map((entry) => {
-              const badge = typeBadge[entry.entry_type] || typeBadge.borrow;
-              const isCredit = entry.entry_type === 'borrow';
+              const badge = typeBadge[entry.type] || typeBadge.borrow;
+              const isCredit = entry.type === 'borrow';
               return (
                 <div
                   key={entry.id}

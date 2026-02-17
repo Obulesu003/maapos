@@ -255,11 +255,16 @@ export default function POSPage() {
       const token = localStorage.getItem('maa_token');
       const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=overdue&days=9999`,
+        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=overdue&days=0`,
         { headers: { Authorization: `Bearer ${token}`, apikey: anonKey } }
       );
       const json = await res.json();
-      setUdharCustomers(json.data || []);
+      // Map API field 'outstanding' to 'outstanding_balance' expected by UI
+      const mapped = (json.data || []).map((c: any) => ({
+        ...c,
+        outstanding_balance: c.outstanding_balance ?? c.outstanding ?? 0,
+      }));
+      setUdharCustomers(mapped);
     } catch (err) {
       console.error('[POS] Failed to fetch udhar customers:', err);
       showToast('error', 'Failed to load udhar customers');
@@ -298,9 +303,10 @@ export default function POSPage() {
         : discount.value;
     }
 
-    const taxableAmount = subtotal + nightSurge - discountAmount;
-    const tax = 0;
-    const total = taxableAmount + tax;
+    const total = subtotal + nightSurge - discountAmount;
+    // GST 5% is INCLUDED in menu prices — extract it from the total
+    // Formula: tax = total * 5/105 (reverse-calculate inclusive GST)
+    const tax = Math.round((total * 5 / 105) * 100) / 100;
     return { subtotal, nightSurge, discountAmount, tax, total };
   }
 
@@ -373,7 +379,7 @@ export default function POSPage() {
               });
               if (khataRes.ok) {
                 const khataData = await khataRes.json();
-                outstandingBalance = khataData.outstanding_balance;
+                outstandingBalance = khataData.data?.balance_after ?? khataData.outstanding_balance;
               }
             }
           } catch (err) {

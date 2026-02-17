@@ -103,12 +103,10 @@ export default function Cart({
             </div>
           )}
 
-          {tax > 0 && (
-            <div className="flex justify-between text-slate-400 text-xs font-medium">
-              <span>GST (5%)</span>
-              <span>₹{tax.toFixed(2)}</span>
-            </div>
-          )}
+          <div className="flex justify-between text-slate-400 text-xs font-medium">
+            <span>GST (5% incl.)</span>
+            <span>₹{tax.toFixed(2)}</span>
+          </div>
         </div>
 
         <div className="flex justify-between items-end pt-3 border-t border-dashed border-white/10">

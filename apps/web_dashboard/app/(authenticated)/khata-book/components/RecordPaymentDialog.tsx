@@ -74,7 +74,7 @@ export default function RecordPaymentDialog({
       );
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error || 'Failed to record payment');
+        setError(json.message || json.error || 'Failed to record payment');
         return;
       }
       onSuccess();

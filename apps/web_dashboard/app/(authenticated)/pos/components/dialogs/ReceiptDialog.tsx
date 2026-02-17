@@ -25,8 +25,10 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
     });
 
     const restaurantName = settings.name || 'Restaurant';
-    const taxRate = settings.taxRate ?? 5;
-    const taxLabel = taxRate > 0 ? `Tax (${taxRate}%)` : 'Tax';
+    // GST is 5% inclusive — extract CGST 2.5% + SGST 2.5%
+    const taxAmount = order.tax || 0;
+    const cgst = Math.round((taxAmount / 2) * 100) / 100;
+    const sgst = Math.round((taxAmount - cgst) * 100) / 100;
 
     return (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4">
@@ -40,7 +42,10 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                             <p className="text-xs text-gray-500 mt-1">{settings.address}</p>
                         )}
                         {settings.phone && (
-                            <p className="text-xs text-gray-500">{settings.phone}</p>
+                            <p className="text-xs text-gray-500">Ph: {settings.phone}</p>
+                        )}
+                        {settings.gstNumber && (
+                            <p className="text-xs text-gray-600 font-semibold mt-1">GSTIN: {settings.gstNumber}</p>
                         )}
                         <p className="text-sm text-gray-500 mt-1">Date: {new Date().toLocaleString()}</p>
                         <p className="text-sm text-gray-500 font-bold mt-2">Order #{order.orderNumber}</p>
@@ -83,22 +88,33 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                                 <span>+₹{order.nightSurge.toFixed(2)}</span>
                             </div>
                         )}
-                        {order.tax > 0 && (
-                            <div className="flex justify-between text-gray-500">
-                                <span>{taxLabel}</span>
-                                <span>₹{order.tax.toFixed(2)}</span>
-                            </div>
-                        )}
                         {order.discount > 0 && (
                             <div className="flex justify-between text-green-600">
                                 <span>Discount</span>
                                 <span>-₹{order.discount.toFixed(2)}</span>
                             </div>
                         )}
+                        {taxAmount > 0 && (
+                            <>
+                                <div className="flex justify-between text-gray-500">
+                                    <span>CGST (2.5%)</span>
+                                    <span>₹{cgst.toFixed(2)}</span>
+                                </div>
+                                <div className="flex justify-between text-gray-500">
+                                    <span>SGST (2.5%)</span>
+                                    <span>₹{sgst.toFixed(2)}</span>
+                                </div>
+                            </>
+                        )}
                         <div className="flex justify-between font-bold text-lg border-t-2 border-black pt-2 mt-2">
                             <span>TOTAL</span>
                             <span>₹{order.total.toFixed(2)}</span>
                         </div>
+                        {taxAmount > 0 && (
+                            <div className="text-xs text-gray-400 text-center mt-1">
+                                (Incl. GST ₹{taxAmount.toFixed(2)})
+                            </div>
+                        )}
                     </div>
 
                     {/* Payment Method */}
@@ -140,7 +156,7 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                         onClick={handlePrint}
                         className="flex-1 py-3 px-4 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-500 shadow-lg"
                     >
-                        🖨️ Print Receipt
+                        Print Receipt
                     </button>
                 </div>
 

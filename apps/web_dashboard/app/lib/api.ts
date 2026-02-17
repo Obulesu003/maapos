@@ -1814,6 +1814,7 @@ export async function getOutletSettings(outletId: string): Promise<OutletSetting
     address: data.address || '',
     phone: data.phone || '',
     email: s.email || '',
+    gstNumber: data.gst_number || '',
     taxRate: s.tax_rate ?? 5,
     serviceChargeRate: s.service_charge_rate ?? 0,
     currency: s.currency || 'INR',
@@ -2208,7 +2209,7 @@ export interface CreateStockCategoryRequest { name: string; type?: string; icon?
 export interface AggregatorOrder { id: string; platform: 'swiggy' | 'zomato' | 'other'; externalOrderId: string; customerName: string; items: { name: string; quantity: number; price: number }[]; total: number; status: 'pending' | 'accepted' | 'preparing' | 'ready' | 'picked_up'; createdAt: string; }
 export interface AnalyticsData { totalRevenue: number; grossSales?: number; netSales?: number; totalTax?: number; totalDiscount?: number; totalOrders: number; averageOrderValue: number; topProducts: { name: string; quantity: number; revenue: number }[]; }
 export interface RolePermissions { [role: string]: string[]; }
-export interface OutletSettings { id: string; name: string; address: string; phone: string; email: string; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; printerEnabled: boolean; kdsEnabled: boolean; aggregatorEnabled: boolean; }
+export interface OutletSettings { id: string; name: string; address: string; phone: string; email: string; gstNumber: string; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; printerEnabled: boolean; kdsEnabled: boolean; aggregatorEnabled: boolean; }
 
 export interface PaymentSettings {
   id?: string;

@@ -64,12 +64,18 @@ export default function KhataBookPage() {
 
   const fetchCustomers = useCallback(async () => {
     try {
+      // days=0 returns ALL customers with any outstanding balance (threshold=0 means any borrow age qualifies)
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=overdue&days=9999`,
+        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/khata?action=overdue&days=0`,
         { headers: khataHeaders() }
       );
       const json = await res.json();
-      setCustomers(json.data || []);
+      // Map API field 'outstanding' to frontend field 'outstanding_balance'
+      const mapped = (json.data || []).map((c: any) => ({
+        ...c,
+        outstanding_balance: c.outstanding_balance ?? c.outstanding ?? 0,
+      }));
+      setCustomers(mapped);
     } catch (err) {
       console.error('Failed to fetch customers:', err);
     }
@@ -82,7 +88,12 @@ export default function KhataBookPage() {
         { headers: khataHeaders() }
       );
       const json = await res.json();
-      setOverdueCustomers(json.data || []);
+      // Map API field 'outstanding' to frontend field 'outstanding_balance'
+      const mapped = (json.data || []).map((c: any) => ({
+        ...c,
+        outstanding_balance: c.outstanding_balance ?? c.outstanding ?? 0,
+      }));
+      setOverdueCustomers(mapped);
     } catch (err) {
       console.error('Failed to fetch overdue:', err);
     }
