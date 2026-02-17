@@ -15,6 +15,10 @@ import KhataCustomerList, {
 import KhataLedgerDialog from './components/KhataLedgerDialog';
 import RecordPaymentDialog from './components/RecordPaymentDialog';
 import DashboardTab from './components/DashboardTab';
+import CustomersTab from './components/CustomersTab';
+import LedgerTab from './components/LedgerTab';
+import RemindersTab from './components/RemindersTab';
+import SettingsTab from './components/SettingsTab';
 import {
   fetchDashboardStats,
   fetchOverdueCustomers,
@@ -179,32 +183,26 @@ export default function KhataBookPage() {
         );
       case 'customers':
         return (
-          <KhataCustomerList
+          <CustomersTab
             customers={customers}
-            loading={loading}
-            onSelectCustomer={setSelectedCustomer}
-            onRecordPayment={setPaymentCustomer}
-            onSetLimit={handleSetCreditLimit}
-            onSendReminder={handleSendReminder}
+            outletId={outletId}
+            onRefresh={loadAll}
           />
         );
       case 'ledger':
         return (
-          <div className="p-8 text-center text-slate-500">
-            Coming soon...
-          </div>
+          <LedgerTab
+            outletId={outletId}
+            customers={customers}
+          />
         );
       case 'reminders':
         return (
-          <div className="p-8 text-center text-slate-500">
-            Coming soon...
-          </div>
+          <RemindersTab outletId={outletId} />
         );
       case 'settings':
         return (
-          <div className="p-8 text-center text-slate-500">
-            Coming soon...
-          </div>
+          <SettingsTab outletId={outletId} />
         );
       default:
         return null;
