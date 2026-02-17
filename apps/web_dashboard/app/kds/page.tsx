@@ -1,32 +1,32 @@
 'use client';
 
 import { useState, useCallback, useMemo, useEffect, useRef, Suspense } from 'react';
-import { getStations, getKdsHistory, recallOrder } from '../../lib/api';
-import { useKdsSocket, KdsSocketProvider } from '../../lib/kds-socket-context';
+import { getStations, getKdsHistory, recallOrder } from '../lib/api';
+import { useKdsSocket, KdsSocketProvider } from '../lib/kds-socket-context';
 import {
   getKdsSession,
   clearKdsSession,
   getDefaultStation,
   getAccessibleStations,
   type KdsSession,
-} from '../../lib/kds-auth';
+} from '../lib/kds-auth';
 
 // Components
-import KdsPinLogin from '../../components/kds/KdsPinLogin';
-import KdsHeader from '../../components/kds/KdsHeader';
-import KdsStationBar from '../../components/kds/KdsStationBar';
-import KdsOrderCard from '../../components/kds/KdsOrderCard';
-import KdsModeSelector, { useKdsModeParams } from '../../components/kds/KdsModeSelector';
-import KdsRecallPanel from '../../components/kds/KdsRecallPanel';
-import { KdsErrorBoundary } from '../../components/kds/KdsErrorBoundary';
-import KdsTvLayout from '../../components/kds/KdsTvLayout';
-import KdsTabletLayout from '../../components/kds/KdsTabletLayout';
-import KdsExpoLayout from '../../components/kds/KdsExpoLayout';
-import { useKdsVoice } from '../../lib/useKdsVoice';
-import KdsPrintSlip from '../../components/kds/KdsPrintSlip';
-import KdsAllDaySidebar from '../../components/kds/KdsAllDaySidebar';
-import KdsSettingsPanel from '../../components/kds/KdsSettingsPanel';
-import { enqueueAction } from '../../lib/offline-queue';
+import KdsPinLogin from '../components/kds/KdsPinLogin';
+import KdsHeader from '../components/kds/KdsHeader';
+import KdsStationBar from '../components/kds/KdsStationBar';
+import KdsOrderCard from '../components/kds/KdsOrderCard';
+import KdsModeSelector, { useKdsModeParams } from '../components/kds/KdsModeSelector';
+import KdsRecallPanel from '../components/kds/KdsRecallPanel';
+import { KdsErrorBoundary } from '../components/kds/KdsErrorBoundary';
+import KdsTvLayout from '../components/kds/KdsTvLayout';
+import KdsTabletLayout from '../components/kds/KdsTabletLayout';
+import KdsExpoLayout from '../components/kds/KdsExpoLayout';
+import { useKdsVoice } from '../lib/useKdsVoice';
+import KdsPrintSlip from '../components/kds/KdsPrintSlip';
+import KdsAllDaySidebar from '../components/kds/KdsAllDaySidebar';
+import KdsSettingsPanel from '../components/kds/KdsSettingsPanel';
+import { enqueueAction } from '../lib/offline-queue';
 
 function KdsPageContent() {
   const { isConnected, state, dispatch, now, suppressNextPoll } = useKdsSocket();
