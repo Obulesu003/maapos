@@ -231,16 +231,18 @@ function KdsPageContent() {
 
   const handleRecall = useCallback(
     async (orderId: string) => {
+      suppressNextPoll();
       dispatch({ type: 'RECALL_ORDER', payload: { orderId } });
 
       try {
         await recallOrder(orderId);
         setIsRecallOpen(false);
       } catch (err) {
-        console.error('Recall failed', err);
+        console.error('Recall failed, rolling back', err);
+        dispatch({ type: 'UNDO_RECALL', payload: { orderId } });
       }
     },
-    [dispatch]
+    [dispatch, suppressNextPoll]
   );
 
   const handlePrint = useCallback(

@@ -1031,7 +1031,7 @@ export async function getKdsHistory(limit: number = 20, station?: string): Promi
 // Recall order (bring back from completed)
 export async function recallOrder(orderId: string) {
   try {
-    const { error } = await supabase.rpc('recall_kds_order', {
+    const { data, error } = await supabase.rpc('recall_kds_order', {
       p_order_id: orderId
     });
 
@@ -1052,6 +1052,13 @@ export async function recallOrder(orderId: string) {
         .eq('order_id', orderId);
 
       if (itemsError) throw itemsError;
+
+      return { success: true };
+    }
+
+    // Check the RPC's returned success flag
+    if (data && data.success === false) {
+      throw new Error(data.error || 'Recall failed: order may not be in completed status');
     }
 
     return { success: true };
