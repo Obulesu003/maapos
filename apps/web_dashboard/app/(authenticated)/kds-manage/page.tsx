@@ -288,6 +288,8 @@ function StationsTab({
 
   const handleAddStation = async () => {
     if (!newStation.name.trim()) return;
+    if (newStation.name.trim().length > 50) { alert('Station name must be under 50 characters'); return; }
+    if (saving) return; // prevent double-click
     setSaving(true);
     try {
       await addKitchenStation(OUTLET_ID, newStation.name.trim());
@@ -302,6 +304,8 @@ function StationsTab({
   };
 
   const handleDeleteStation = async (stationId: string) => {
+    if (!confirm('Are you sure you want to delete this station? This action cannot be undone.')) return;
+    if (deleting) return; // prevent double-click
     setDeleting(stationId);
     try {
       await deleteKitchenStation(stationId);
@@ -848,7 +852,16 @@ function loadSettings(): KdsSettings {
   if (typeof window === 'undefined') return defaultSettings;
   try {
     const raw = localStorage.getItem(KDS_SETTINGS_KEY);
-    if (raw) return { ...defaultSettings, ...JSON.parse(raw) };
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        tatTarget: typeof parsed.tatTarget === 'number' ? parsed.tatTarget : defaultSettings.tatTarget,
+        autoScrollSpeed: typeof parsed.autoScrollSpeed === 'number' ? parsed.autoScrollSpeed : defaultSettings.autoScrollSpeed,
+        voiceEnabled: typeof parsed.voiceEnabled === 'boolean' ? parsed.voiceEnabled : defaultSettings.voiceEnabled,
+        overdueAlerts: typeof parsed.overdueAlerts === 'boolean' ? parsed.overdueAlerts : defaultSettings.overdueAlerts,
+        rushAlerts: typeof parsed.rushAlerts === 'boolean' ? parsed.rushAlerts : defaultSettings.rushAlerts,
+      };
+    }
   } catch {}
   return defaultSettings;
 }
@@ -1171,6 +1184,10 @@ function ShiftsTab({ shifts, refreshShifts }: { shifts: any[]; refreshShifts: ()
 
   const handleAdd = async () => {
     if (!form.name.trim()) return;
+    if (form.name.trim().length > 50) { alert('Shift name must be under 50 characters'); return; }
+    if (form.startTime === form.endTime) { alert('Start and end time cannot be the same'); return; }
+    if (form.days.length === 0) { alert('Select at least one day'); return; }
+    if (saving) return; // prevent double-click
     setSaving(true);
     try {
       await addKitchenShift(OUTLET_ID, form.name.trim(), form.startTime, form.endTime, form.days);
@@ -1208,6 +1225,8 @@ function ShiftsTab({ shifts, refreshShifts }: { shifts: any[]; refreshShifts: ()
   };
 
   const handleDelete = async (shiftId: string) => {
+    if (!confirm('Are you sure you want to delete this shift? This action cannot be undone.')) return;
+    if (deleting) return; // prevent double-click
     setDeleting(shiftId);
     try {
       await deleteKitchenShift(shiftId);

@@ -254,6 +254,9 @@ function KdsPageContent() {
     if (!session) return;
 
     function handleKey(e: KeyboardEvent) {
+      // Don't handle shortcuts when typing in input fields
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+
       if (e.key === 'r' || e.key === 'R') {
         setIsRecallOpen((prev) => !prev);
         return;
