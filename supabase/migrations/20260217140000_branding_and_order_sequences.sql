@@ -92,5 +92,13 @@ BEGIN
   END IF;
 END $$;
 
--- Add to realtime publication
-ALTER PUBLICATION supabase_realtime ADD TABLE khata_entries;
+-- Add to realtime publication (idempotent)
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND tablename = 'khata_entries'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE khata_entries;
+  END IF;
+END $$;
