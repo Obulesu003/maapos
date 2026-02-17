@@ -23,6 +23,9 @@ import {
   Shield,
   User as UserIcon,
   GitBranch,
+  Package,
+  History,
+  Calendar,
 } from 'lucide-react';
 import {
   getStations,
@@ -34,6 +37,14 @@ import {
   addKitchenStation,
   deleteKitchenStation,
   updateKdsPin,
+  updateKitchenStation,
+  getProductStationMappings,
+  updateProductStation,
+  getKdsLoginSessions,
+  getKitchenShifts,
+  addKitchenShift,
+  updateKitchenShift,
+  deleteKitchenShift,
 } from '../../lib/api';
 
 const OUTLET_ID = '11111111-1111-1111-1111-111111111111';
@@ -55,13 +66,16 @@ function formatTat(seconds: number): string {
 }
 
 export default function KdsManagePage() {
-  const [activeTab, setActiveTab] = useState<'overview' | 'stations' | 'credentials' | 'analytics' | 'settings' | 'routing'>(
+  const [activeTab, setActiveTab] = useState<'overview' | 'stations' | 'credentials' | 'analytics' | 'settings' | 'routing' | 'products' | 'sessions' | 'shifts'>(
     'overview'
   );
   const [stations, setStations] = useState<any[]>([]);
   const [credentials, setCredentials] = useState<any[]>([]);
   const [editingCredential, setEditingCredential] = useState<string | null>(null);
   const [categoryMappings, setCategoryMappings] = useState<any[]>([]);
+  const [productMappings, setProductMappings] = useState<any[]>([]);
+  const [loginSessions, setLoginSessions] = useState<any[]>([]);
+  const [shifts, setShifts] = useState<any[]>([]);
   const [analytics, setAnalytics] = useState<KdsAnalyticsData>({
     ordersToday: 0,
     completedToday: 0,
@@ -78,7 +92,20 @@ export default function KdsManagePage() {
     getKdsCredentials().then(setCredentials).catch(console.error);
     getCategoryStationMappings().then(setCategoryMappings).catch(console.error);
     getKdsAnalytics(OUTLET_ID).then(setAnalytics).catch(console.error);
+    getProductStationMappings(OUTLET_ID).then(setProductMappings).catch(console.error);
+    getKdsLoginSessions().then(setLoginSessions).catch(console.error);
+    getKitchenShifts(OUTLET_ID).then(setShifts).catch(console.error);
   }, []);
+
+  useEffect(() => {
+    // Auto-refresh sessions every 30 seconds
+    const interval = setInterval(() => {
+      if (activeTab === 'sessions') {
+        getKdsLoginSessions().then(setLoginSessions).catch(console.error);
+      }
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [activeTab]);
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: Monitor },
@@ -87,6 +114,9 @@ export default function KdsManagePage() {
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
     { id: 'settings', label: 'Settings', icon: Settings },
     { id: 'routing', label: 'Category Routing', icon: GitBranch },
+    { id: 'products', label: 'Product Routing', icon: Package },
+    { id: 'sessions', label: 'Sessions', icon: History },
+    { id: 'shifts', label: 'Shifts', icon: Calendar },
   ];
 
   return (
@@ -138,6 +168,15 @@ export default function KdsManagePage() {
             stations={stations}
           />
         )}
+        {activeTab === 'products' && (
+          <ProductRoutingTab
+            productMappings={productMappings}
+            setProductMappings={setProductMappings}
+            stations={stations}
+          />
+        )}
+        {activeTab === 'sessions' && <SessionsTab loginSessions={loginSessions} />}
+        {activeTab === 'shifts' && <ShiftsTab shifts={shifts} refreshShifts={() => getKitchenShifts(OUTLET_ID).then(setShifts)} />}
       </div>
     </div>
   );
@@ -239,6 +278,13 @@ function StationsTab({
   const [newStation, setNewStation] = useState({ name: '', description: '' });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [editingStation, setEditingStation] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<{ name: string; emoji: string; targetTat: number; isActive: boolean }>({
+    name: '',
+    emoji: '',
+    targetTat: 10,
+    isActive: true,
+  });
 
   const handleAddStation = async () => {
     if (!newStation.name.trim()) return;
@@ -265,6 +311,39 @@ function StationsTab({
     } finally {
       setDeleting(null);
     }
+  };
+
+  const handleEditStation = (station: any) => {
+    setEditingStation(station.id);
+    setEditForm({
+      name: station.name || '',
+      emoji: station.emoji || '',
+      targetTat: station.targetTatMinutes || 10,
+      isActive: station.isActive ?? true,
+    });
+  };
+
+  const handleSaveEdit = async (stationId: string) => {
+    setSaving(true);
+    try {
+      await updateKitchenStation(stationId, {
+        name: editForm.name,
+        emoji: editForm.emoji,
+        targetTat: editForm.targetTat,
+        isActive: editForm.isActive,
+      });
+      setEditingStation(null);
+      refreshStations();
+    } catch (err) {
+      console.error('Failed to update station:', err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setEditingStation(null);
+    setEditForm({ name: '', emoji: '', targetTat: 10, isActive: true });
   };
 
   return (
@@ -323,26 +402,50 @@ function StationsTab({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {stations.map((station) => (
           <div key={station.id} className="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
-            <div className="flex items-start justify-between mb-4">
-              <div>
-                <h3 className="font-semibold text-slate-900 mb-1">{station.name}</h3>
-                <p className="text-sm text-slate-600">{station.description || 'No description'}</p>
-              </div>
-              <div className="flex gap-1">
-                <button
-                  onClick={() => handleDeleteStation(station.id)}
-                  disabled={deleting === station.id}
-                  className="p-2 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
-                >
-                  <Trash2 className="w-4 h-4 text-red-600" />
-                </button>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <div className="w-2 h-2 rounded-full bg-green-500"></div>
-              <span className="text-slate-600">Active</span>
-              {deleting === station.id && <span className="text-slate-400 ml-2">Deleting...</span>}
-            </div>
+            {editingStation === station.id ? (
+              <>
+                <h3 className="font-semibold text-slate-900 mb-3">Edit Station</h3>
+                <div className="space-y-3">
+                  <input type="text" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} placeholder="Station Name" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+                  <div className="grid grid-cols-2 gap-3">
+                    <input type="text" value={editForm.emoji} onChange={(e) => setEditForm({ ...editForm, emoji: e.target.value })} placeholder="Emoji" className="px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+                    <input type="number" value={editForm.targetTat} onChange={(e) => setEditForm({ ...editForm, targetTat: parseInt(e.target.value) || 10 })} className="px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={editForm.isActive} onChange={(e) => setEditForm({ ...editForm, isActive: e.target.checked })} />
+                    Active
+                  </label>
+                  <div className="flex gap-2">
+                    <button onClick={() => handleSaveEdit(station.id)} disabled={saving} className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-sm disabled:opacity-50">
+                      {saving ? 'Saving...' : 'Save'}
+                    </button>
+                    <button onClick={handleCancelEdit} className="px-3 py-1.5 bg-slate-200 text-slate-700 rounded-lg text-sm">Cancel</button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-start justify-between mb-4">
+                  <div>
+                    <h3 className="font-semibold text-slate-900 mb-1">{station.emoji} {station.name}</h3>
+                    <p className="text-sm text-slate-600">TAT: {station.targetTatMinutes || 10}m</p>
+                  </div>
+                  <div className="flex gap-1">
+                    <button onClick={() => handleEditStation(station)} className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
+                      <Edit className="w-4 h-4 text-slate-600" />
+                    </button>
+                    <button onClick={() => handleDeleteStation(station.id)} disabled={deleting === station.id} className="p-2 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50">
+                      <Trash2 className="w-4 h-4 text-red-600" />
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  <div className={`w-2 h-2 rounded-full ${station.isActive !== false ? 'bg-green-500' : 'bg-slate-400'}`}></div>
+                  <span className="text-slate-600">{station.isActive !== false ? 'Active' : 'Inactive'}</span>
+                  {deleting === station.id && <span className="text-slate-400 ml-2">Deleting...</span>}
+                </div>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -866,6 +969,327 @@ function SettingsTab() {
             Settings saved
           </span>
         )}
+      </div>
+    </div>
+  );
+}
+
+function ProductRoutingTab({
+  productMappings,
+  setProductMappings,
+  stations,
+}: {
+  productMappings: any[];
+  setProductMappings: (m: any[]) => void;
+  stations: any[];
+}) {
+  const [search, setSearch] = useState('');
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ id: string; type: 'success' | 'error'; msg: string } | null>(null);
+
+  const stationOptions = [
+    { value: 'general', label: 'General' },
+    ...stations.map((s) => ({ value: s.name?.toLowerCase() || s.id, label: s.name })),
+    { value: 'none', label: 'Excluded (none)' },
+  ].filter((s, i, arr) => arr.findIndex((x) => x.value === s.value) === i);
+
+  const filtered = productMappings.filter((p) => {
+    if (!search) return true;
+    const q = search.toLowerCase();
+    return p.name.toLowerCase().includes(q) || p.categoryName.toLowerCase().includes(q);
+  });
+
+  const handleChange = async (productId: string, newStation: string) => {
+    setSavingId(productId);
+    setFeedback(null);
+    try {
+      await updateProductStation(productId, newStation);
+      setProductMappings(productMappings.map((p) => p.id === productId ? { ...p, station: newStation } : p));
+      setFeedback({ id: productId, type: 'success', msg: 'Updated' });
+    } catch (err: any) {
+      setFeedback({ id: productId, type: 'error', msg: err.message || 'Failed' });
+    } finally {
+      setSavingId(null);
+      setTimeout(() => setFeedback(null), 2000);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-slate-900">Product Station Routing</h2>
+        <input
+          type="text"
+          placeholder="Search products..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="px-4 py-2 border border-slate-300 rounded-lg text-sm w-64"
+        />
+      </div>
+
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+        <p className="text-sm text-blue-800">Override category-level routing for individual products. Products with a custom station show a blue indicator.</p>
+      </div>
+
+      {filtered.length === 0 ? (
+        <p className="text-slate-500 text-sm py-8 text-center">No products found.</p>
+      ) : (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <table className="w-full">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200">
+                <th className="text-left px-6 py-3 text-sm font-semibold text-slate-700">Product</th>
+                <th className="text-left px-6 py-3 text-sm font-semibold text-slate-700">Category</th>
+                <th className="text-left px-6 py-3 text-sm font-semibold text-slate-700">Station</th>
+                <th className="text-center px-6 py-3 text-sm font-semibold text-slate-700">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((product) => (
+                <tr key={product.id} className="border-b border-slate-100 last:border-0">
+                  <td className="px-6 py-3 text-sm font-medium text-slate-900">{product.name}</td>
+                  <td className="px-6 py-3 text-sm text-slate-600">{product.categoryName}</td>
+                  <td className="px-6 py-3">
+                    <select
+                      value={product.station}
+                      onChange={(e) => handleChange(product.id, e.target.value)}
+                      disabled={savingId === product.id}
+                      className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm bg-white"
+                    >
+                      {stationOptions.map((s) => (
+                        <option key={s.value} value={s.value}>{s.label}</option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-6 py-3 text-center">
+                    {savingId === product.id && <span className="text-xs text-slate-500">Saving...</span>}
+                    {feedback?.id === product.id && feedback.type === 'success' && (
+                      <span className="text-xs text-green-600">Updated</span>
+                    )}
+                    {feedback?.id === product.id && feedback.type === 'error' && (
+                      <span className="text-xs text-red-600">{feedback.msg}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SessionsTab({ loginSessions }: { loginSessions: any[] }) {
+  const activeSessions = loginSessions.filter((s: any) => s.is_active);
+  const todaySessions = loginSessions.filter((s: any) => {
+    const loginDate = new Date(s.login_at).toDateString();
+    return loginDate === new Date().toDateString();
+  });
+
+  function formatDuration(seconds: number): string {
+    if (!seconds || seconds <= 0) return '-';
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    if (h > 0) return `${h}h ${m}m`;
+    return `${m}m`;
+  }
+
+  return (
+    <div className="space-y-6">
+      <h2 className="text-lg font-semibold text-slate-900">Login Sessions</h2>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+          <h3 className="text-sm text-slate-600 mb-2">Active Sessions</h3>
+          <div className="text-3xl font-bold text-green-600">{activeSessions.length}</div>
+        </div>
+        <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+          <h3 className="text-sm text-slate-600 mb-2">Sessions Today</h3>
+          <div className="text-3xl font-bold text-slate-900">{todaySessions.length}</div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-slate-50 border-b border-slate-200">
+              <th className="text-left px-6 py-3 text-sm font-semibold text-slate-700">Station</th>
+              <th className="text-left px-6 py-3 text-sm font-semibold text-slate-700">Role</th>
+              <th className="text-left px-6 py-3 text-sm font-semibold text-slate-700">Login Time</th>
+              <th className="text-left px-6 py-3 text-sm font-semibold text-slate-700">Duration</th>
+              <th className="text-center px-6 py-3 text-sm font-semibold text-slate-700">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loginSessions.length === 0 ? (
+              <tr><td colSpan={5} className="px-6 py-8 text-center text-slate-500 text-sm">No login sessions recorded yet.</td></tr>
+            ) : (
+              loginSessions.map((session: any) => (
+                <tr key={session.id} className={`border-b border-slate-100 last:border-0 ${session.is_active ? 'border-l-4 border-l-green-500' : ''}`}>
+                  <td className="px-6 py-3 text-sm font-medium text-slate-900">{session.station_name}</td>
+                  <td className="px-6 py-3 text-sm text-slate-600 capitalize">{session.role}</td>
+                  <td className="px-6 py-3 text-sm text-slate-600">{new Date(session.login_at).toLocaleString()}</td>
+                  <td className="px-6 py-3 text-sm text-slate-600">{formatDuration(session.duration_seconds)}</td>
+                  <td className="px-6 py-3 text-center">
+                    {session.is_active ? (
+                      <span className="inline-flex items-center gap-1 text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full">
+                        <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></div>Active
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-400">Ended</span>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function ShiftsTab({ shifts, refreshShifts }: { shifts: any[]; refreshShifts: () => void }) {
+  const [isAdding, setIsAdding] = useState(false);
+  const [editingShift, setEditingShift] = useState<string | null>(null);
+  const [form, setForm] = useState({ name: '', startTime: '09:00', endTime: '17:00', days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] });
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  const dayLabels = [
+    { key: 'mon', label: 'Mon' }, { key: 'tue', label: 'Tue' }, { key: 'wed', label: 'Wed' },
+    { key: 'thu', label: 'Thu' }, { key: 'fri', label: 'Fri' }, { key: 'sat', label: 'Sat' }, { key: 'sun', label: 'Sun' },
+  ];
+
+  const toggleDay = (day: string) => {
+    setForm((f) => ({
+      ...f,
+      days: f.days.includes(day) ? f.days.filter((d) => d !== day) : [...f.days, day],
+    }));
+  };
+
+  const handleAdd = async () => {
+    if (!form.name.trim()) return;
+    setSaving(true);
+    try {
+      await addKitchenShift(OUTLET_ID, form.name.trim(), form.startTime, form.endTime, form.days);
+      setForm({ name: '', startTime: '09:00', endTime: '17:00', days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] });
+      setIsAdding(false);
+      refreshShifts();
+    } catch (err) {
+      console.error('Failed to add shift:', err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleEdit = (shift: any) => {
+    setEditingShift(shift.id);
+    setForm({
+      name: shift.name || '',
+      startTime: shift.startTime || '09:00',
+      endTime: shift.endTime || '17:00',
+      days: shift.daysOfWeek || ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+    });
+  };
+
+  const handleSaveEdit = async (shiftId: string) => {
+    setSaving(true);
+    try {
+      await updateKitchenShift(shiftId, { name: form.name, startTime: form.startTime, endTime: form.endTime, days: form.days });
+      setEditingShift(null);
+      refreshShifts();
+    } catch (err) {
+      console.error('Failed to update shift:', err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (shiftId: string) => {
+    setDeleting(shiftId);
+    try {
+      await deleteKitchenShift(shiftId);
+      refreshShifts();
+    } catch (err) {
+      console.error('Failed to delete shift:', err);
+    } finally {
+      setDeleting(null);
+    }
+  };
+
+  const ShiftForm = ({ onSave, onCancel }: { onSave: () => void; onCancel: () => void }) => (
+    <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 space-y-4">
+      <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Shift Name" className="w-full px-4 py-2 border border-slate-300 rounded-lg" />
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <label className="text-xs text-slate-600 mb-1 block">Start Time</label>
+          <input type="time" value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-lg" />
+        </div>
+        <div>
+          <label className="text-xs text-slate-600 mb-1 block">End Time</label>
+          <input type="time" value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} className="w-full px-4 py-2 border border-slate-300 rounded-lg" />
+        </div>
+      </div>
+      <div>
+        <label className="text-xs text-slate-600 mb-2 block">Active Days</label>
+        <div className="flex gap-2">
+          {dayLabels.map((d) => (
+            <button key={d.key} type="button" onClick={() => toggleDay(d.key)} className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${form.days.includes(d.key) ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+              {d.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button onClick={onSave} disabled={saving} className="px-4 py-2 bg-indigo-600 text-white rounded-lg disabled:opacity-50">{saving ? 'Saving...' : 'Save'}</button>
+        <button onClick={onCancel} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg">Cancel</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h2 className="text-lg font-semibold text-slate-900">Kitchen Shifts</h2>
+        <button onClick={() => { setIsAdding(true); setForm({ name: '', startTime: '09:00', endTime: '17:00', days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] }); }} className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg">
+          <Plus className="w-4 h-4" /> Add Shift
+        </button>
+      </div>
+
+      {isAdding && <ShiftForm onSave={handleAdd} onCancel={() => setIsAdding(false)} />}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {shifts.map((shift: any) => (
+          <div key={shift.id} className="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+            {editingShift === shift.id ? (
+              <ShiftForm onSave={() => handleSaveEdit(shift.id)} onCancel={() => setEditingShift(null)} />
+            ) : (
+              <>
+                <div className="flex items-start justify-between mb-3">
+                  <div>
+                    <h3 className="font-semibold text-slate-900">{shift.name}</h3>
+                    <p className="text-sm text-slate-600 mt-1">{shift.startTime} - {shift.endTime}</p>
+                  </div>
+                  <div className="flex gap-1">
+                    <button onClick={() => handleEdit(shift)} className="p-2 hover:bg-slate-100 rounded-lg"><Edit className="w-4 h-4 text-slate-600" /></button>
+                    <button onClick={() => handleDelete(shift.id)} disabled={deleting === shift.id} className="p-2 hover:bg-red-50 rounded-lg disabled:opacity-50"><Trash2 className="w-4 h-4 text-red-600" /></button>
+                  </div>
+                </div>
+                <div className="flex gap-1 flex-wrap">
+                  {dayLabels.map((d) => (
+                    <span key={d.key} className={`text-xs px-2 py-0.5 rounded ${(shift.daysOfWeek || []).includes(d.key) ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-400'}`}>{d.label}</span>
+                  ))}
+                </div>
+                <div className="mt-3 flex items-center gap-2 text-sm">
+                  <div className={`w-2 h-2 rounded-full ${shift.isActive !== false ? 'bg-green-500' : 'bg-slate-400'}`}></div>
+                  <span className="text-slate-600">{shift.isActive !== false ? 'Active' : 'Inactive'}</span>
+                </div>
+              </>
+            )}
+          </div>
+        ))}
       </div>
     </div>
   );
