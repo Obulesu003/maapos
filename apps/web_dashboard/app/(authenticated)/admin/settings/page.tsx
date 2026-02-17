@@ -794,31 +794,61 @@ export default function SettingsPage() {
             {/* Section 4: Operating Hours */}
             <div className="border-t border-slate-800 pt-6">
               <h2 className="text-lg font-bold text-white mb-4">Operating Hours</h2>
+
+              {/* 24/7 Toggle */}
+              <div className="flex items-center justify-between bg-slate-800 rounded-lg p-3 mb-3">
+                <div>
+                  <span className="text-white font-medium text-sm">Open 24/7</span>
+                  <p className="text-slate-500 text-xs mt-0.5">Override individual day schedules</p>
+                </div>
+                <button
+                  onClick={() => setSettings({
+                    ...settings,
+                    operatingHours: { ...settings.operatingHours, alwaysOpen: !(settings.operatingHours as any)?.alwaysOpen },
+                  })}
+                  className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 ${
+                    (settings.operatingHours as any)?.alwaysOpen ? 'bg-emerald-600' : 'bg-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform shadow ${
+                      (settings.operatingHours as any)?.alwaysOpen ? 'left-[22px]' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+
               <div className="space-y-2">
                 {getOperatingHours().map(({ day, open, close, closed }) => (
-                  <div key={day} className="flex items-center gap-4 bg-slate-800 rounded-lg p-3">
+                  <div key={day} className={`flex items-center gap-4 bg-slate-800 rounded-lg p-3 ${(settings.operatingHours as any)?.alwaysOpen ? 'opacity-50' : ''}`}>
                     <span className="text-white font-medium w-28 text-sm">{day}</span>
-                    <button
-                      onClick={() => setDayHours(day, 'closed', !closed)}
-                      className={`px-3 py-1 rounded text-xs font-medium transition-all ${closed ? 'bg-red-600/20 text-red-400 border border-red-600/40' : 'bg-emerald-600/20 text-emerald-400 border border-emerald-600/40'}`}
-                    >
-                      {closed ? 'Closed' : 'Open'}
-                    </button>
-                    {!closed && (
+                    {(settings.operatingHours as any)?.alwaysOpen ? (
+                      <span className="text-emerald-400 text-xs font-medium">Open 24 Hours</span>
+                    ) : (
                       <>
-                        <input
-                          type="time"
-                          value={open}
-                          onChange={(e) => setDayHours(day, 'open', e.target.value)}
-                          className="bg-slate-900 border border-slate-700 rounded px-3 py-1 text-white text-sm"
-                        />
-                        <span className="text-slate-500 text-sm">to</span>
-                        <input
-                          type="time"
-                          value={close}
-                          onChange={(e) => setDayHours(day, 'close', e.target.value)}
-                          className="bg-slate-900 border border-slate-700 rounded px-3 py-1 text-white text-sm"
-                        />
+                        <button
+                          onClick={() => setDayHours(day, 'closed', !closed)}
+                          className={`px-3 py-1 rounded text-xs font-medium transition-all ${closed ? 'bg-red-600/20 text-red-400 border border-red-600/40' : 'bg-emerald-600/20 text-emerald-400 border border-emerald-600/40'}`}
+                        >
+                          {closed ? 'Closed' : 'Open'}
+                        </button>
+                        {!closed && (
+                          <>
+                            <input
+                              type="time"
+                              value={open}
+                              onChange={(e) => setDayHours(day, 'open', e.target.value)}
+                              className="bg-slate-900 border border-slate-700 rounded px-3 py-1 text-white text-sm"
+                            />
+                            <span className="text-slate-500 text-sm">to</span>
+                            <input
+                              type="time"
+                              value={close}
+                              onChange={(e) => setDayHours(day, 'close', e.target.value)}
+                              className="bg-slate-900 border border-slate-700 rounded px-3 py-1 text-white text-sm"
+                            />
+                          </>
+                        )}
                       </>
                     )}
                   </div>

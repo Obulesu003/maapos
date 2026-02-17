@@ -1,13 +1,40 @@
 'use client';
 
-import { Order, OrderItem, Modifier } from '../../../../lib/api';
 import { useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
 import { useOutletSettings } from '../../../../lib/useOutletSettings';
 import QRCode from 'react-qr-code';
 
+/* ── Helpers ───────────────────────────────────────────────── */
+
+const SOCIAL_LABELS: Record<string, string> = {
+    instagram: 'IG',
+    facebook: 'FB',
+    google: 'G',
+    zomato: 'Z',
+    swiggy: 'S',
+};
+
+function extractHandle(url: string): string {
+    try {
+        const path = new URL(url).pathname.replace(/\/$/, '');
+        const handle = path.split('/').pop() || '';
+        return handle ? `@${handle}` : url;
+    } catch {
+        return url;
+    }
+}
+
+function formatOrderNumber(format: string | undefined, orderNumber: string | number): string {
+    if (!format) return String(orderNumber);
+    const seq = String(orderNumber).replace(/\D/g, '');
+    return format.replace('{SEQ}', seq.padStart(3, '0'));
+}
+
+/* ── Component ─────────────────────────────────────────────── */
+
 interface ReceiptDialogProps {
-    order: Order | any;
+    order: any;
     onClose: () => void;
 }
 
@@ -19,147 +46,251 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
         contentRef: componentRef,
         pageStyle: `
             @page { margin: 0; size: 80mm auto; }
-            body { font-family: 'Courier New', monospace; padding: 20px; text-align: center; margin: 0.5cm; }
-            table { width: 100%; text-align: left; border-collapse: collapse; margin: 10px 0; }
-            th, td { padding: 5px 0; border-bottom: 1px dashed #000; font-size: 14px; }
+            body {
+                font-family: 'Courier New', 'Lucida Console', monospace;
+                margin: 0;
+                padding: 8px 12px;
+                font-size: 12px;
+                color: #000;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            table { width: 100%; border-collapse: collapse; }
+            th, td { padding: 3px 0; font-size: 12px; }
         `,
     });
 
     const restaurantName = settings.name || 'Restaurant';
-    // GST is 5% inclusive — extract CGST 2.5% + SGST 2.5%
     const taxAmount = order.tax || 0;
     const cgst = Math.round((taxAmount / 2) * 100) / 100;
     const sgst = Math.round((taxAmount - cgst) * 100) / 100;
+    const displayOrderNumber = formatOrderNumber(settings.orderFormat, order.orderNumber);
+
+    // Social media handles
+    const socialEntries = Object.entries(settings.socialLinks || {})
+        .filter(([, url]) => url && String(url).trim() !== '')
+        .map(([platform, url]) => ({
+            label: SOCIAL_LABELS[platform] || platform.slice(0, 2).toUpperCase(),
+            handle: extractHandle(String(url)),
+        }));
 
     return (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4">
-            <div className="bg-white rounded-lg shadow-2xl max-w-lg w-full overflow-hidden text-slate-900 flex flex-col max-h-[90vh]">
+            <div className="bg-white rounded-lg shadow-2xl max-w-md w-full overflow-hidden text-slate-900 flex flex-col max-h-[90vh]">
 
-                {/* Receipt Preview (Scrollable) */}
-                <div className="flex-1 overflow-auto p-4 md:p-8 bg-white" ref={componentRef}>
-                    <div className="text-center mb-6">
+                {/* ── Receipt Preview (Scrollable) ──────────────── */}
+                <div
+                    className="flex-1 overflow-auto bg-white"
+                    ref={componentRef}
+                    style={{ padding: '16px 20px', fontFamily: "'Courier New', monospace", color: '#000' }}
+                >
+
+                    {/* ─── 1. HEADER ─────────────────────────── */}
+                    <div style={{ textAlign: 'center', marginBottom: 8 }}>
                         {settings.logoUrl && /^https?:\/\//.test(settings.logoUrl) && (
-                            <img src={settings.logoUrl} className="h-12 mx-auto mb-2" alt="logo" />
+                            <img
+                                src={settings.logoUrl}
+                                alt="logo"
+                                style={{ height: 48, maxWidth: '60%', objectFit: 'contain', margin: '0 auto 6px' }}
+                            />
                         )}
-                        <h1 className="text-2xl font-bold uppercase tracking-wider">{restaurantName}</h1>
+                        <div style={{ fontSize: 18, fontWeight: 'bold', letterSpacing: 2, textTransform: 'uppercase' }}>
+                            {restaurantName}
+                        </div>
                         {settings.address && (
-                            <p className="text-xs text-gray-500 mt-1">{settings.address}</p>
+                            <div style={{ fontSize: 10, color: '#555', marginTop: 2 }}>{settings.address}</div>
                         )}
                         {settings.phone && (
-                            <p className="text-xs text-gray-500">Ph: {settings.phone}</p>
+                            <div style={{ fontSize: 10, color: '#555' }}>Ph: {settings.phone}</div>
                         )}
                         {settings.gstNumber && (
-                            <p className="text-xs text-gray-600 font-semibold mt-1">GSTIN: {settings.gstNumber}</p>
+                            <div style={{ fontSize: 10, color: '#333', fontWeight: 600, marginTop: 2 }}>
+                                GSTIN: {settings.gstNumber}
+                            </div>
                         )}
                         {settings.fssaiNumber && (
-                            <p className="text-xs text-slate-500">FSSAI: {settings.fssaiNumber}</p>
+                            <div style={{ fontSize: 10, color: '#666' }}>FSSAI: {settings.fssaiNumber}</div>
                         )}
-                        <p className="text-sm text-gray-500 mt-1">Date: {new Date().toLocaleString()}</p>
-                        <p className="text-sm text-gray-500 font-bold mt-2">Order {order.orderNumber}</p>
                     </div>
 
-                    <table className="w-full text-sm">
+                    {/* ─── Separator ──────────────────────────── */}
+                    <div style={{ borderBottom: '1px dashed #999', margin: '6px 0' }} />
+
+                    {/* ─── 2. ORDER INFO ──────────────────────── */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, margin: '6px 0' }}>
+                        <span style={{ fontWeight: 'bold' }}>{displayOrderNumber}</span>
+                        <span style={{ color: '#555' }}>{new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                    </div>
+                    {order.table && (
+                        <div style={{ fontSize: 11, color: '#555', marginBottom: 4 }}>
+                            Table: <strong>{order.table}</strong>
+                        </div>
+                    )}
+
+                    {/* ─── Separator ──────────────────────────── */}
+                    <div style={{ borderBottom: '2px dashed #333', margin: '6px 0' }} />
+
+                    {/* ─── 3. ITEMS TABLE ─────────────────────── */}
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                         <thead>
-                            <tr className="border-b-2 border-dashed border-gray-300">
-                                <th className="pb-2 text-left">Item</th>
-                                <th className="pb-2 text-center">Qty</th>
-                                <th className="pb-2 text-right">Price</th>
+                            <tr>
+                                <th style={{ textAlign: 'left', paddingBottom: 4, fontSize: 11, fontWeight: 'bold' }}>ITEM</th>
+                                <th style={{ textAlign: 'center', paddingBottom: 4, fontSize: 11, fontWeight: 'bold', width: 32 }}>QTY</th>
+                                <th style={{ textAlign: 'right', paddingBottom: 4, fontSize: 11, fontWeight: 'bold', width: 64 }}>AMT</th>
                             </tr>
                         </thead>
                         <tbody>
                             {order.items.map((item: any, i: number) => (
-                                <tr key={i} className="border-b border-dashed border-gray-200">
-                                    <td className="py-2">
-                                        <div className="font-bold">{item.productName}</div>
+                                <tr key={i} style={{ borderBottom: '1px dashed #ddd' }}>
+                                    <td style={{ padding: '4px 0' }}>
+                                        <div style={{ fontWeight: 600, fontSize: 12 }}>{item.productName}</div>
                                         {item.modifiers && item.modifiers.length > 0 && (
-                                            <div className="text-xs text-slate-500">
-                                                {item.modifiers.map((m: any) => m.name).join(', ')}
+                                            <div style={{ fontSize: 9, color: '#777', paddingLeft: 8 }}>
+                                                + {item.modifiers.map((m: any) => m.name).join(', ')}
                                             </div>
                                         )}
                                     </td>
-                                    <td className="py-2 text-center">{item.quantity}</td>
-                                    <td className="py-2 text-right">₹{(item.unitPrice * item.quantity).toFixed(2)}</td>
+                                    <td style={{ textAlign: 'center', padding: '4px 0', fontSize: 12 }}>{item.quantity}</td>
+                                    <td style={{ textAlign: 'right', padding: '4px 0', fontSize: 12 }}>
+                                        {(item.unitPrice * item.quantity).toFixed(2)}
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
 
-                    <div className="mt-4 space-y-1 text-sm border-t-2 border-dashed border-gray-300 pt-4">
-                        <div className="flex justify-between">
+                    {/* ─── 4. TOTALS ──────────────────────────── */}
+                    <div style={{ borderTop: '2px dashed #333', marginTop: 8, paddingTop: 8 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 3 }}>
                             <span>Subtotal</span>
-                            <span>₹{(order.subtotal ?? (order.total - (order.tax || 0) + (order.discount || 0))).toFixed(2)}</span>
+                            <span>{(order.subtotal ?? (order.total - (order.tax || 0) + (order.discount || 0))).toFixed(2)}</span>
                         </div>
+
                         {order.nightSurge > 0 && (
-                            <div className="flex justify-between text-amber-600">
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#b45309', marginBottom: 2 }}>
                                 <span>Night Surcharge</span>
-                                <span>+₹{order.nightSurge.toFixed(2)}</span>
+                                <span>+{order.nightSurge.toFixed(2)}</span>
                             </div>
                         )}
+
                         {order.discount > 0 && (
-                            <div className="flex justify-between text-green-600">
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#16a34a', marginBottom: 2 }}>
                                 <span>Discount</span>
-                                <span>-₹{order.discount.toFixed(2)}</span>
+                                <span>-{order.discount.toFixed(2)}</span>
                             </div>
                         )}
+
                         {taxAmount > 0 && (
                             <>
-                                <div className="flex justify-between text-gray-500">
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#777', marginBottom: 1 }}>
                                     <span>CGST (2.5%)</span>
-                                    <span>₹{cgst.toFixed(2)}</span>
+                                    <span>{cgst.toFixed(2)}</span>
                                 </div>
-                                <div className="flex justify-between text-gray-500">
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#777', marginBottom: 4 }}>
                                     <span>SGST (2.5%)</span>
-                                    <span>₹{sgst.toFixed(2)}</span>
+                                    <span>{sgst.toFixed(2)}</span>
                                 </div>
                             </>
                         )}
-                        <div className="flex justify-between font-bold text-lg border-t-2 border-black pt-2 mt-2">
+
+                        {/* Grand Total */}
+                        <div style={{
+                            borderTop: '2px solid #000',
+                            marginTop: 4,
+                            paddingTop: 6,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            fontSize: 18,
+                            fontWeight: 'bold',
+                        }}>
                             <span>TOTAL</span>
                             <span>₹{order.total.toFixed(2)}</span>
                         </div>
+
                         {taxAmount > 0 && (
-                            <div className="text-xs text-gray-400 text-center mt-1">
+                            <div style={{ textAlign: 'center', fontSize: 9, color: '#999', marginTop: 2 }}>
                                 (Incl. GST ₹{taxAmount.toFixed(2)})
                             </div>
                         )}
                     </div>
 
-                    {/* Payment Method */}
+                    {/* ─── 5. PAYMENT ─────────────────────────── */}
                     {order.paymentMethod && (
-                        <div className="mt-4 text-center text-sm">
-                            <p className="text-gray-500">
-                                Payment: <span className="font-bold">
-                                    {order.paymentMethod === 'borrow' ? 'CREDIT / UDHAR' : order.paymentMethod.toUpperCase()}
-                                </span>
-                            </p>
+                        <div style={{ textAlign: 'center', marginTop: 10, fontSize: 12 }}>
+                            <span style={{ color: '#555' }}>Paid via </span>
+                            <span style={{
+                                fontWeight: 'bold',
+                                padding: '2px 8px',
+                                border: '1px solid #333',
+                                borderRadius: 3,
+                                fontSize: 11,
+                                letterSpacing: 1,
+                            }}>
+                                {order.paymentMethod === 'borrow' ? 'CREDIT / UDHAR' : order.paymentMethod.toUpperCase()}
+                            </span>
                         </div>
                     )}
 
-                    {/* Credit/Borrow Note */}
                     {order.paymentMethod === 'borrow' && (
-                        <div className="mt-2 border border-dashed border-gray-400 rounded p-2 text-center">
-                            <p className="text-sm font-semibold text-gray-700">This order is on credit.</p>
+                        <div style={{
+                            margin: '8px 0',
+                            border: '1px dashed #999',
+                            borderRadius: 4,
+                            padding: '6px 8px',
+                            textAlign: 'center',
+                            fontSize: 11,
+                        }}>
+                            <div style={{ fontWeight: 600, color: '#333' }}>This order is on credit</div>
                             {order.outstandingBalance !== undefined && (
-                                <p className="text-xs text-gray-500">Outstanding balance: ₹{Number(order.outstandingBalance).toFixed(2)}</p>
+                                <div style={{ color: '#777', fontSize: 10, marginTop: 2 }}>
+                                    Outstanding: ₹{Number(order.outstandingBalance).toFixed(2)}
+                                </div>
                             )}
                         </div>
                     )}
 
-                    <div className="mt-8 text-center text-xs text-gray-400">
-                        <p>Thank you for visiting {restaurantName}!</p>
-                    </div>
+                    {/* ─── Separator ──────────────────────────── */}
+                    <div style={{ borderBottom: '1px dashed #999', margin: '10px 0 8px' }} />
 
-                    {settings.menuLinkUrl && (
-                        <div className="mt-4 text-center">
-                            <p className="text-xs text-gray-500 mb-1">Scan for Menu</p>
-                            <div className="inline-block">
-                                <QRCode value={settings.menuLinkUrl} size={80} />
-                            </div>
+                    {/* ─── 6. FOOTER ──────────────────────────── */}
+                    <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
+                            Thank you for visiting!
                         </div>
-                    )}
+
+                        {/* Menu QR Code */}
+                        {settings.menuLinkUrl && (
+                            <div style={{ margin: '8px auto', display: 'inline-block' }}>
+                                <QRCode
+                                    value={settings.menuLinkUrl}
+                                    size={80}
+                                    bgColor="#FFFFFF"
+                                    fgColor="#000000"
+                                    level="M"
+                                />
+                                <div style={{ fontSize: 9, color: '#777', marginTop: 3 }}>Scan for Menu</div>
+                            </div>
+                        )}
+
+                        {/* Social Media Handles */}
+                        {socialEntries.length > 0 && (
+                            <div style={{ fontSize: 9, color: '#666', marginTop: 6, lineHeight: 1.6 }}>
+                                {socialEntries.map((s, i) => (
+                                    <span key={s.label}>
+                                        {i > 0 && <span style={{ margin: '0 4px', color: '#bbb' }}>|</span>}
+                                        <strong>{s.label}</strong>: {s.handle}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+
+                        <div style={{ fontSize: 8, color: '#bbb', marginTop: 8 }}>
+                            *** {restaurantName} ***
+                        </div>
+                    </div>
                 </div>
 
-                {/* Actions */}
+                {/* ── Actions ──────────────────────────────────── */}
                 <div className="p-4 bg-slate-50 border-t flex gap-3">
                     <button
                         onClick={onClose}
