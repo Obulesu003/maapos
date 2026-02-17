@@ -6,10 +6,14 @@ const config: CapacitorConfig = {
   webDir: 'out',
   plugins: {
     SplashScreen: {
+      launchShowDuration: 2000,
       launchAutoHide: true,
+      launchFadeOutDuration: 500,
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,
       backgroundColor: '#ffffff',
+      splashFullScreen: true,
+      splashImmersive: true,
     },
   },
 };

@@ -1,0 +1,45 @@
+// signing.gradle
+// Release signing configuration for Android builds.
+//
+// Setup:
+//   1. Generate a keystore (run from project root):
+//      keytool -genkey -v -keystore maa-pos-release.keystore \
+//        -alias maa-pos -keyalg RSA -keysize 2048 -validity 10000
+//
+//   2. Create a file at android/app/signing.properties with:
+//      storeFile=../../maa-pos-release.keystore
+//      storePassword=<your-store-password>
+//      keyAlias=maa-pos
+//      keyPassword=<your-key-password>
+//
+//   3. NEVER commit signing.properties or .keystore files to version control.
+//
+// Usage:
+//   Add this line to android/app/build.gradle inside the android {} block:
+//     apply from: 'signing.gradle'
+
+def signingPropsFile = file('signing.properties')
+
+if (signingPropsFile.exists()) {
+    def signingProps = new Properties()
+    signingProps.load(new FileInputStream(signingPropsFile))
+
+    android {
+        signingConfigs {
+            release {
+                storeFile file(signingProps['storeFile'])
+                storePassword signingProps['storePassword']
+                keyAlias signingProps['keyAlias']
+                keyPassword signingProps['keyPassword']
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+} else {
+    logger.warn('signing.properties not found. Release builds will not be signed.')
+    logger.warn('See android/app/signing.gradle for setup instructions.')
+}

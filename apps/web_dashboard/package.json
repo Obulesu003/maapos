@@ -9,7 +9,10 @@
     "lint": "next lint",
     "cap:build": "bash scripts/cap-build.sh",
     "cap:open:android": "npx cap open android",
-    "cap:open:ios": "npx cap open ios"
+    "cap:open:ios": "npx cap open ios",
+    "icons": "bash scripts/generate-icons.sh",
+    "build:android": "bash scripts/cap-build.sh && cd android && ./gradlew bundleRelease",
+    "build:ios": "bash scripts/cap-build.sh && cd ios/App && xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -archivePath build/MaaPOS.xcarchive archive"
   },
   "dependencies": {
     "@capacitor/core": "^8.1.0",
