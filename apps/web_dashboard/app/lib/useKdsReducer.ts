@@ -39,8 +39,39 @@ export type KdsDispatch = (action: KdsAction) => void;
 
 function kdsReducer(state: KdsState, action: KdsAction): KdsState {
   switch (action.type) {
-    case 'SET_ORDERS':
-      return { ...state, orders: action.payload, loading: false };
+    case 'SET_ORDERS': {
+      // Preserve optimistic item statuses: if a local item was bumped/served
+      // but the server still returns an older status, keep the local status.
+      const prevMap = new Map<string, Map<string, string>>();
+      for (const order of state.orders) {
+        const itemMap = new Map<string, string>();
+        for (const item of order.items) {
+          itemMap.set(item.id, item.status);
+        }
+        prevMap.set(order.id, itemMap);
+      }
+
+      const merged = action.payload.map(order => {
+        const prevItems = prevMap.get(order.id);
+        if (!prevItems) return order;
+
+        return {
+          ...order,
+          items: order.items.map(item => {
+            const prevStatus = prevItems.get(item.id);
+            if (!prevStatus) return item;
+            // If local status is further along the pipeline, keep it
+            const rank: Record<string, number> = { pending: 0, preparing: 1, ready: 2, served: 3, bumped: 4 };
+            if ((rank[prevStatus] ?? -1) > (rank[item.status] ?? -1)) {
+              return { ...item, status: prevStatus as any };
+            }
+            return item;
+          }),
+        };
+      });
+
+      return { ...state, orders: merged, loading: false };
+    }
 
     case 'SET_LOADING':
       return { ...state, loading: action.payload };

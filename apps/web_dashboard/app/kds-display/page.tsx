@@ -196,9 +196,14 @@ function KdsPageContent() {
       });
 
       if (targetStatus === 'archived') {
-        dispatch({ type: 'REMOVE_ORDER', payload: { orderId } });
-
+        // Optimistic: mark all items as bumped locally (instead of REMOVE_ORDER)
+        // so that sortedOrders filter hides the order, but if poll/realtime
+        // returns the order before server finishes, local state still shows bumped.
         order.items.forEach((item) => {
+          dispatch({
+            type: 'UPDATE_ITEM_STATUS',
+            payload: { orderId, itemId: item.id, status: 'bumped' },
+          });
           enqueueAction({
             type: 'BUMP_ITEM',
             payload: { orderId, itemId: item.id, status: 'bumped' },
@@ -338,7 +343,6 @@ function KdsPageContent() {
         />
 
         <KdsAllDaySidebar
-          orders={sortedOrders}
           isOpen={isAllDayOpen}
           onClose={() => setIsAllDayOpen(false)}
         />

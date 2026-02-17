@@ -211,9 +211,13 @@ function KdsPageContent() {
           handleBumpItem(orderId, item.id, 'served');
         });
       } else {
-        // All items are served/bumped — archive the order
-        dispatch({ type: 'REMOVE_ORDER', payload: { orderId } });
+        // All items are served/bumped — mark all as bumped optimistically
+        // (instead of REMOVE_ORDER which causes reappear on poll/realtime)
         allItems.forEach((item) => {
+          dispatch({
+            type: 'UPDATE_ITEM_STATUS',
+            payload: { orderId, itemId: item.id, status: 'bumped' },
+          });
           enqueueAction({
             type: 'BUMP_ITEM',
             payload: { orderId, itemId: item.id, status: 'bumped' },
@@ -352,7 +356,6 @@ function KdsPageContent() {
         />
 
         <KdsAllDaySidebar
-          orders={sortedOrders}
           isOpen={isAllDayOpen}
           onClose={() => setIsAllDayOpen(false)}
         />
