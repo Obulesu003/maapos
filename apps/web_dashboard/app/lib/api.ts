@@ -1962,6 +1962,7 @@ export async function getOutletSettings(outletId: string): Promise<OutletSetting
     printerEnabled: s.printer_enabled ?? false,
     kdsEnabled: s.kds_enabled ?? false,
     aggregatorEnabled: s.aggregator_enabled ?? false,
+    menuLinkUrl: s.menu_link_url || '',
   };
 }
 export async function updateOutletSettings(outletId: string, settings: Partial<OutletSettings>): Promise<OutletSettings | null> {
@@ -1992,6 +1993,7 @@ export async function updateOutletSettings(outletId: string, settings: Partial<O
     printer_enabled: settings.printerEnabled ?? currentSettings.printer_enabled,
     kds_enabled: settings.kdsEnabled ?? currentSettings.kds_enabled,
     aggregator_enabled: settings.aggregatorEnabled ?? currentSettings.aggregator_enabled,
+    menu_link_url: settings.menuLinkUrl ?? currentSettings.menu_link_url,
   };
 
   const updateFields: Record<string, any> = { settings: updatedSettings };
@@ -2426,7 +2428,7 @@ export interface OperatingHours {
   [day: string]: { open: string; close: string; closed?: boolean };
 }
 
-export interface OutletSettings { id: string; name: string; address: string; phone: string; email: string; gstNumber: string; fssaiNumber: string; logoUrl: string; orderFormat: string; socialLinks: SocialLinks; operatingHours: OperatingHours; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; printerEnabled: boolean; kdsEnabled: boolean; aggregatorEnabled: boolean; }
+export interface OutletSettings { id: string; name: string; address: string; phone: string; email: string; gstNumber: string; fssaiNumber: string; logoUrl: string; orderFormat: string; socialLinks: SocialLinks; operatingHours: OperatingHours; taxRate: number; serviceChargeRate: number; currency: string; timezone: string; printerEnabled: boolean; kdsEnabled: boolean; aggregatorEnabled: boolean; menuLinkUrl: string; }
 
 export interface PaymentSettings {
   id?: string;

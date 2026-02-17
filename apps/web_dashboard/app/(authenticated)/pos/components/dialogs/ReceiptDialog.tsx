@@ -4,6 +4,7 @@ import { Order, OrderItem, Modifier } from '../../../../lib/api';
 import { useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
 import { useOutletSettings } from '../../../../lib/useOutletSettings';
+import QRCode from 'react-qr-code';
 
 interface ReceiptDialogProps {
     order: Order | any;
@@ -147,6 +148,15 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                     <div className="mt-8 text-center text-xs text-gray-400">
                         <p>Thank you for visiting {restaurantName}!</p>
                     </div>
+
+                    {settings.menuLinkUrl && (
+                        <div className="mt-4 text-center">
+                            <p className="text-xs text-gray-500 mb-1">Scan for Menu</p>
+                            <div className="inline-block">
+                                <QRCode value={settings.menuLinkUrl} size={80} />
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 {/* Actions */}

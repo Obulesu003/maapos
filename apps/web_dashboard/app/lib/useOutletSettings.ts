@@ -16,10 +16,20 @@ const DEFAULT_SETTINGS: OutletSettings = {
   printerEnabled: false,
   kdsEnabled: false,
   aggregatorEnabled: false,
+  menuLinkUrl: '',
 };
 
 /** Per-outlet cache to prevent cross-outlet cache poisoning. */
 const settingsCache = new Map<string, OutletSettings>();
+
+/** Clear cached settings so next useOutletSettings() call fetches fresh data. */
+export function invalidateOutletSettings(outletId?: string) {
+  if (outletId) {
+    settingsCache.delete(outletId);
+  } else {
+    settingsCache.clear();
+  }
+}
 
 export function useOutletSettings() {
   const [settings, setSettings] = useState<OutletSettings>(DEFAULT_SETTINGS);

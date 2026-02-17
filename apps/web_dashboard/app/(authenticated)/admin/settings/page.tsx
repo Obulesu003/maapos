@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { getOutletSettings, updateOutletSettings, OutletSettings, getPaymentSettings, updatePaymentSettings, PaymentSettings } from '../../../lib/api';
+import { invalidateOutletSettings } from '../../../lib/useOutletSettings';
 import { supabase } from '../../../lib/supabaseClient';
 import QRCode from 'react-qr-code';
 
@@ -62,7 +63,10 @@ export default function SettingsPage() {
 
     try {
       const data = await getOutletSettings(outletId);
-      if (data) setSettings(data);
+      if (data) {
+        setSettings(data);
+        setMenuLinkUrl(data.menuLinkUrl || '');
+      }
     } catch (e) {
       console.error('Failed to load settings', e);
     }
@@ -84,6 +88,7 @@ export default function SettingsPage() {
 
     try {
       await updateOutletSettings(outletId, settings);
+      invalidateOutletSettings(outletId);
       alert('Settings saved successfully!');
     } catch (e) {
       console.error(e);
@@ -301,7 +306,8 @@ export default function SettingsPage() {
     const outletId = user.outletId || 'default-outlet-id';
 
     try {
-      await updateOutletSettings(outletId, settings);
+      await updateOutletSettings(outletId, { ...settings, menuLinkUrl });
+      invalidateOutletSettings(outletId);
       alert('Branding settings saved successfully!');
     } catch (e) {
       console.error(e);

@@ -31,7 +31,7 @@ const PRINT_STYLES = `
 }
 `;
 
-export default function KdsPrintSlip({ order }: { order: any }) {
+export default function KdsPrintSlip({ order, restaurantName }: { order: any; restaurantName?: string }) {
   // Inject print styles into <head> on mount, remove on unmount
   useEffect(() => {
     const style = document.createElement('style');
@@ -53,6 +53,7 @@ export default function KdsPrintSlip({ order }: { order: any }) {
       <div style={{ width: '80mm', padding: '4mm', fontFamily: "'Courier New', monospace", fontSize: '12px', color: '#000', background: '#fff' }}>
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: '8px' }}>
+          {restaurantName && <div style={{ fontSize: '14px', fontWeight: 'bold' }}>{restaurantName}</div>}
           <div style={{ fontSize: '20px', fontWeight: 'bold', letterSpacing: '2px' }}>KOT</div>
           <div style={{ fontSize: '10px', marginTop: '2px' }}>Kitchen Order Ticket</div>
         </div>

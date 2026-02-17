@@ -24,6 +24,7 @@ import KdsTabletLayout from '../components/kds/KdsTabletLayout';
 import KdsExpoLayout from '../components/kds/KdsExpoLayout';
 import { useKdsVoice } from '../lib/useKdsVoice';
 import KdsPrintSlip from '../components/kds/KdsPrintSlip';
+import { useOutletSettings } from '../lib/useOutletSettings';
 import KdsAllDaySidebar from '../components/kds/KdsAllDaySidebar';
 import KdsSettingsPanel from '../components/kds/KdsSettingsPanel';
 import { enqueueAction } from '../lib/offline-queue';
@@ -31,6 +32,7 @@ import { enqueueAction } from '../lib/offline-queue';
 function KdsPageContent() {
   const { isConnected, state, dispatch, now, suppressNextPoll } = useKdsSocket();
   const { mode, station: stationParam, columns } = useKdsModeParams();
+  const { settings: outletSettings } = useOutletSettings();
 
   // Local UI State
   const [session, setSession] = useState<KdsSession | null>(null);
@@ -467,7 +469,7 @@ function KdsPageContent() {
       </div>
 
       {/* Print Slip — rendered at root level, hidden on screen, shown only in print */}
-      <KdsPrintSlip order={printingOrder} />
+      <KdsPrintSlip order={printingOrder} restaurantName={outletSettings.name} />
     </div>
   );
 }
