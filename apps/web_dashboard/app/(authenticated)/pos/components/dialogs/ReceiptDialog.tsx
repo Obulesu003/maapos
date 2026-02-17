@@ -37,6 +37,9 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                 {/* Receipt Preview (Scrollable) */}
                 <div className="flex-1 overflow-auto p-4 md:p-8 bg-white" ref={componentRef}>
                     <div className="text-center mb-6">
+                        {settings.logoUrl && (
+                            <img src={settings.logoUrl} className="h-12 mx-auto mb-2" alt="logo" />
+                        )}
                         <h1 className="text-2xl font-bold uppercase tracking-wider">{restaurantName}</h1>
                         {settings.address && (
                             <p className="text-xs text-gray-500 mt-1">{settings.address}</p>
@@ -47,8 +50,11 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                         {settings.gstNumber && (
                             <p className="text-xs text-gray-600 font-semibold mt-1">GSTIN: {settings.gstNumber}</p>
                         )}
+                        {settings.fssaiNumber && (
+                            <p className="text-xs text-slate-500">FSSAI: {settings.fssaiNumber}</p>
+                        )}
                         <p className="text-sm text-gray-500 mt-1">Date: {new Date().toLocaleString()}</p>
-                        <p className="text-sm text-gray-500 font-bold mt-2">Order #{order.orderNumber}</p>
+                        <p className="text-sm text-gray-500 font-bold mt-2">Order {order.orderNumber}</p>
                     </div>
 
                     <table className="w-full text-sm">
@@ -139,8 +145,7 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                     )}
 
                     <div className="mt-8 text-center text-xs text-gray-400">
-                        <p>Thank you for dining with us!</p>
-                        <p className="mt-1">Powered by {restaurantName}</p>
+                        <p>Thank you for visiting {restaurantName}!</p>
                     </div>
                 </div>
 
