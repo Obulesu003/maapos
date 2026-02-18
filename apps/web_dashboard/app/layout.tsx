@@ -12,6 +12,12 @@ import { I18nProvider } from './lib/i18n-provider';
 export const metadata: Metadata = {
   title: 'Urban Feast Enterprise Dashboard',
   description: 'Premium Restaurant Management System',
+  viewport: {
+    width: 'device-width',
+    initialScale: 1,
+    maximumScale: 5,
+    viewportFit: 'cover',
+  },
 };
 
 export default function RootLayout({
@@ -21,7 +27,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="font-sans antialiased bg-slate-950 text-white min-h-screen">
+      <body className="font-sans antialiased bg-slate-950 text-white min-h-[100dvh]">
         <NotificationProvider>
           <WebSocketProvider>
             <ToastProvider>

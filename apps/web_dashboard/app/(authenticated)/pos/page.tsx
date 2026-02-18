@@ -451,7 +451,7 @@ export default function POSPage() {
   }
 
   return (
-    <div className="flex flex-col h-screen w-full bg-slate-950 relative overflow-hidden">
+    <div className="flex flex-col h-[100dvh] w-full bg-slate-950 relative overflow-hidden">
       <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-indigo-600/10 rounded-full blur-[100px] -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
       <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-emerald-600/10 rounded-full blur-[100px] translate-x-1/2 translate-y-1/2 pointer-events-none" />
 
@@ -516,7 +516,7 @@ export default function POSPage() {
       </div>
 
       {cart.length > 0 && (
-        <div className="md:hidden fixed bottom-4 left-4 right-4 z-40">
+        <div className="md:hidden fixed bottom-4 left-4 right-4 z-40 safe-bottom">
           <button
             onClick={() => setShowMobileCart(true)}
             className="w-full bg-indigo-600 text-white p-4 rounded-2xl shadow-xl shadow-indigo-600/30 flex items-center justify-between font-bold backdrop-blur-md border border-white/10 active:scale-95 transition-transform"
@@ -536,7 +536,7 @@ export default function POSPage() {
       )}
 
       {showMobileCart && (
-        <div className="md:hidden fixed inset-0 z-50 bg-slate-950 flex flex-col animate-in slide-in-from-bottom duration-200">
+        <div className="md:hidden fixed inset-0 z-50 bg-slate-950 flex flex-col animate-in slide-in-from-bottom duration-200 safe-top safe-bottom">
           <div className="flex-1 overflow-hidden flex flex-col">
             <Cart
               items={cart}

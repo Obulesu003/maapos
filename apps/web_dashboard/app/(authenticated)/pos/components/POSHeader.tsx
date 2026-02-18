@@ -57,7 +57,7 @@ export default function POSHeader({
   onLogout,
 }: POSHeaderProps) {
   return (
-    <header className="mx-2 mt-1 mb-1 md:mx-3 md:mt-2 bg-white/5 backdrop-blur-xl border border-white/10 rounded-xl h-12 md:h-14 flex items-center justify-between px-3 md:px-4 shrink-0 shadow-lg relative z-20 gap-3 overflow-x-auto scrollbar-hide">
+    <header className="mx-2 mt-1 mb-1 md:mx-3 md:mt-2 bg-white/5 backdrop-blur-xl border border-white/10 rounded-xl h-14 md:h-14 flex items-center justify-between px-3 md:px-4 shrink-0 shadow-lg relative z-20 gap-3 overflow-x-auto scrollbar-hide">
       <div className="flex items-center gap-2 md:gap-4 shrink-0">
         <h1 className="text-base md:text-lg font-bold text-white flex items-center gap-2 font-display shrink-0">
           <div className="p-1.5 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg shadow-lg shadow-indigo-500/20">
@@ -69,18 +69,18 @@ export default function POSHeader({
         <div className="flex bg-slate-900/50 p-1 rounded-lg border border-white/5 shrink-0">
           <button
             onClick={() => onSetOrderType('dine_in')}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all duration-300 ${orderType === 'dine_in' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-300 min-h-[36px] ${orderType === 'dine_in' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
             title="Dine In"
           >
-            <Utensils className="w-3.5 h-3.5" />
+            <Utensils className="w-4 h-4" />
             <span className="hidden sm:inline">Dine In</span>
           </button>
           <button
             onClick={() => onSetOrderType('takeaway')}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all duration-300 ${orderType === 'takeaway' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-300 min-h-[36px] ${orderType === 'takeaway' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
             title="Takeaway"
           >
-            <ShoppingBag className="w-3.5 h-3.5" />
+            <ShoppingBag className="w-4 h-4" />
             <span className="hidden sm:inline">Takeaway</span>
           </button>
         </div>

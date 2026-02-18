@@ -336,7 +336,7 @@ function KdsPageContent() {
   }
 
   return (
-    <div className={`min-h-screen bg-slate-950 flex flex-col ${mode === 'tv' ? 'overflow-hidden' : ''}`}>
+    <div className={`min-h-[100dvh] bg-slate-950 flex flex-col ${mode === 'tv' ? 'overflow-hidden' : ''}`}>
       {/* Top Bar */}
       <div className="bg-slate-900 border-b border-slate-800 p-4 shadow-lg z-10">
         <KdsHeader
