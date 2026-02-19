@@ -156,7 +156,8 @@ export async function createProduct(data: Partial<Product> | FormData) {
       image_url: imageUrl,
       price_per_piece: data.get('pricePerPiece') ? parseFloat(data.get('pricePerPiece') as string) : null,
       pieces_per_pack: data.get('piecesPerPack') ? parseInt(data.get('piecesPerPack') as string) : 1,
-      night_surcharge_rs: data.get('nightSurcharge') ? parseFloat(data.get('nightSurcharge') as string) : 0
+      night_surcharge_rs: data.get('nightSurcharge') ? parseFloat(data.get('nightSurcharge') as string) : 0,
+      pack_variations: data.has('packVariations') ? JSON.parse(data.get('packVariations') as string) : undefined
     };
   } else {
     const p = data as Partial<Product>;
@@ -237,6 +238,7 @@ export async function updateProduct(id: string, data: Partial<Product> | FormDat
     if (data.has('pricePerPiece')) updates.price_per_piece = parseFloat(data.get('pricePerPiece') as string);
     if (data.has('piecesPerPack')) updates.pieces_per_pack = parseInt(data.get('piecesPerPack') as string);
     if (data.has('nightSurcharge')) updates.night_surcharge_rs = parseFloat(data.get('nightSurcharge') as string);
+    if (data.has('packVariations')) updates.pack_variations = JSON.parse(data.get('packVariations') as string);
 
     // Handle image: file upload takes priority over URL
     const imageFile = data.get('image') as File | null;

@@ -593,7 +593,7 @@ export default function POSPage() {
       {showModifierDialog && selectedProductForModifiers && (
         <ModifierDialog
           product={selectedProductForModifiers}
-          onConfirm={(product, quantity, modifiers, notes) => { addItemToCartState(product, quantity, modifiers, notes, (product as any)._tempUnit); }}
+          onConfirm={(product, quantity, modifiers, notes) => { addItemToCartState(product, quantity, modifiers, notes, (product as any)._tempUnit || (product as any)._variantUnit, (product as any)._variantPrice, (product as any)._variantName, (product as any)._variantPieces); }}
           onClose={() => { setShowModifierDialog(false); setSelectedProductForModifiers(null); }}
         />
       )}
@@ -601,10 +601,30 @@ export default function POSPage() {
       {showUnitDialog && selectedProductForUnit && (
         <UnitSelectionDialog
           product={selectedProductForUnit}
-          onSelect={(opt) => {
+          onSelect={async (opt) => {
             setShowUnitDialog(false);
             const product = selectedProductForUnit;
             setSelectedProductForUnit(null);
+            // Store variant info on product so modifier flow can use it
+            const productWithVariant = { ...product, _variantUnit: opt.unit, _variantPrice: opt.price, _variantName: opt.name, _variantPieces: opt.pieces } as any;
+            try {
+              const { getProductModifiers } = await import('../../lib/api');
+              const modifiers = await getProductModifiers(product.id);
+              if (modifiers && modifiers.length > 0) {
+                const flatModifiers: any[] = [];
+                modifiers.forEach((g: any) => {
+                  g.options?.forEach((o: any) => {
+                    flatModifiers.push({ ...o, isRequired: g.minSelect > 0, groupName: g.name });
+                  });
+                });
+                setSelectedProductForModifiers({ ...productWithVariant, modifiers: flatModifiers });
+                (productWithVariant as any)._tempUnit = opt.unit;
+                setShowModifierDialog(true);
+                return;
+              }
+            } catch (e) {
+              console.error("Failed to check modifiers after variant", e);
+            }
             addItemToCartState(product, 1, [], '', opt.unit, opt.price, opt.name, opt.pieces);
           }}
           onClose={() => { setShowUnitDialog(false); setSelectedProductForUnit(null); }}

@@ -28,6 +28,20 @@ export function AddProductModal({ product, categories, onClose, onSave }: AddPro
     });
     const [imageFile, setImageFile] = useState<File | null>(null);
 
+    // Variants State
+    const [showVariants, setShowVariants] = useState(() => (product?.packVariations?.length ?? 0) > 0);
+    const [variants, setVariants] = useState<{ name: string; price: number | string }[]>(() =>
+        product?.packVariations?.map(v => ({ name: v.name, price: v.price })) || []
+    );
+
+    const addVariant = () => setVariants([...variants, { name: '', price: '' }]);
+    const removeVariant = (idx: number) => setVariants(variants.filter((_, i) => i !== idx));
+    const updateVariant = (idx: number, field: 'name' | 'price', value: string) => {
+        const updated = [...variants];
+        updated[idx] = { ...updated[idx], [field]: field === 'price' ? value : value };
+        setVariants(updated);
+    };
+
     // Modifiers State
     const [productModifiers, setProductModifiers] = useState<ModifierGroup[]>([]);
     const [allModifierGroups, setAllModifierGroups] = useState<ModifierGroup[]>([]);
@@ -93,6 +107,16 @@ export function AddProductModal({ product, categories, onClose, onSave }: AddPro
         form.append('isAvailable', String(formData.isAvailable));
         if (imageFile) form.append('image', imageFile);
         else if (formData.imageUrl) form.append('imageUrl', formData.imageUrl);
+
+        // Append variants (packVariations)
+        if (showVariants && variants.length > 0) {
+            const validVariants = variants
+                .filter(v => v.name.trim() && Number(v.price) > 0)
+                .map(v => ({ name: v.name.trim(), price: Number(v.price), piecesPerPack: 1 }));
+            form.append('packVariations', JSON.stringify(validVariants));
+        } else {
+            form.append('packVariations', JSON.stringify([]));
+        }
 
         onSave(form);
     };
@@ -212,6 +236,49 @@ export function AddProductModal({ product, categories, onClose, onSave }: AddPro
                                     <option value="prep">Prep Station 🔪</option>
                                 </select>
                             </div>
+                            {/* Variants Section */}
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <label className="block text-sm text-slate-400">Variants (e.g. Regular / Combo)</label>
+                                    <label className="flex items-center gap-2 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={showVariants}
+                                            onChange={e => {
+                                                setShowVariants(e.target.checked);
+                                                if (e.target.checked && variants.length === 0) addVariant();
+                                            }}
+                                            className="rounded bg-slate-800 border-slate-700 text-indigo-500 focus:ring-indigo-500"
+                                        />
+                                        <span className="text-xs text-slate-400">Enable</span>
+                                    </label>
+                                </div>
+                                {showVariants && (
+                                    <div className="space-y-2 p-3 border border-slate-700 rounded-lg bg-slate-800/50">
+                                        {variants.map((v, idx) => (
+                                            <div key={idx} className="flex gap-2 items-center">
+                                                <input
+                                                    type="text"
+                                                    placeholder="Name (e.g. Regular)"
+                                                    value={v.name}
+                                                    onChange={e => updateVariant(idx, 'name', e.target.value)}
+                                                    className="flex-1 bg-slate-800 text-white rounded-lg px-3 py-2 border border-slate-700 focus:border-indigo-500 text-sm"
+                                                />
+                                                <input
+                                                    type="number"
+                                                    placeholder="Price"
+                                                    value={v.price}
+                                                    onChange={e => updateVariant(idx, 'price', e.target.value)}
+                                                    className="w-28 bg-slate-800 text-white rounded-lg px-3 py-2 border border-slate-700 focus:border-indigo-500 text-sm"
+                                                />
+                                                <button type="button" onClick={() => removeVariant(idx)} className="text-red-400 hover:text-red-300 text-lg px-1">&times;</button>
+                                            </div>
+                                        ))}
+                                        <button type="button" onClick={addVariant} className="text-indigo-400 hover:text-indigo-300 text-sm font-medium">+ Add Variant</button>
+                                    </div>
+                                )}
+                            </div>
+
                             <div className="space-y-3">
                                 <label className="block text-sm text-slate-400">Product Image</label>
                                 <div className="p-4 border border-slate-700 border-dashed rounded-lg bg-slate-800/50">
