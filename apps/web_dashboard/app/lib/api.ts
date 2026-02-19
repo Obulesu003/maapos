@@ -498,7 +498,7 @@ export async function getLinkedProductIds(groupId: string): Promise<string[]> {
 // Categories
 // ==========================================
 export async function getCategories() {
-  const { data, error } = await supabase.from('categories').select('*').order('sort_order', { ascending: true });
+  const { data, error } = await supabase.from('categories').select('*').eq('is_active', true).order('sort_order', { ascending: true });
   if (error) throw error;
   return data.map((c: any) => ({
     id: c.id,
@@ -673,6 +673,11 @@ export async function createOrder(order: CreateOrderRequest) {
       await supabase.from('orders').update({ guest_phone: order.guestPhone }).eq('id', rpcData);
     }
 
+    // Update customer loyalty points & stats
+    if (order.customerId) {
+      await updateCustomerLoyalty(order.customerId, total);
+    }
+
     return {
       success: true,
       orderId: rpcData,
@@ -740,12 +745,56 @@ export async function createOrder(order: CreateOrderRequest) {
     await supabase.from('orders').update({ guest_phone: order.guestPhone }).eq('id', newOrder.id);
   }
 
+  // Update customer loyalty points & stats
+  if (order.customerId) {
+    await updateCustomerLoyalty(order.customerId, total);
+  }
+
   return {
     success: true,
     orderId: newOrder.id,
     orderNumber: newOrder.order_number || 0,
     total,
   };
+}
+
+// Update customer loyalty points and visit stats after an order
+async function updateCustomerLoyalty(customerId: string, orderTotal: number) {
+  try {
+    // 1 point per ₹100 spent (configurable)
+    const pointsEarned = Math.floor(orderTotal / 100);
+
+    const { data: customer, error: fetchError } = await supabase
+      .from('customers')
+      .select('loyalty_points, total_visits, total_spent')
+      .eq('id', customerId)
+      .single();
+
+    if (fetchError || !customer) {
+      console.warn('[updateCustomerLoyalty] Could not fetch customer:', fetchError?.message);
+      return;
+    }
+
+    const newPoints = (customer.loyalty_points || 0) + pointsEarned;
+    const newVisits = (customer.total_visits || 0) + 1;
+    const newSpent = parseFloat(customer.total_spent || '0') + orderTotal;
+
+    const { error: updateError } = await supabase
+      .from('customers')
+      .update({
+        loyalty_points: newPoints,
+        total_visits: newVisits,
+        total_spent: newSpent,
+        last_visit: new Date().toISOString(),
+      })
+      .eq('id', customerId);
+
+    if (updateError) {
+      console.warn('[updateCustomerLoyalty] Failed to update:', updateError.message);
+    }
+  } catch (err) {
+    console.warn('[updateCustomerLoyalty] Error:', err);
+  }
 }
 
 export async function getOrders(filters?: { status?: string; date?: string }) {

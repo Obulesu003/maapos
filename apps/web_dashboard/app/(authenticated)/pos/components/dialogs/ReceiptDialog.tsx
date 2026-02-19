@@ -33,9 +33,25 @@ function extractHandle(url: string): string {
 }
 
 function formatOrderNumber(format: string | undefined, orderNumber: string | number): string {
-    if (!format) return String(orderNumber);
-    const seq = String(orderNumber).replace(/\D/g, '');
-    return format.replace('{SEQ}', seq.padStart(3, '0'));
+    const num = String(orderNumber);
+    // If the order number already contains non-digit characters (i.e. already formatted
+    // by the backend RPC), return it as-is to avoid double-formatting.
+    if (/\D/.test(num)) return num;
+    // Plain numeric sequence — apply the client-side format template
+    if (!format) return num;
+    const prefix = 'OUT'; // fallback; real prefix comes from backend
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, '0');
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const yyyy = String(now.getFullYear());
+    return format
+        .replace(/\{PREFIX\}/g, prefix)
+        .replace(/\{DATE\}/g, `${dd}${mm}${yyyy.slice(2)}`)
+        .replace(/\{YYYY\}/g, yyyy)
+        .replace(/\{MM\}/g, mm)
+        .replace(/\{DD\}/g, dd)
+        .replace(/\{SEQ\}/g, num.padStart(4, '0'))
+        .replace(/\{DAILY_SEQ\}/g, num.padStart(3, '0'));
 }
 
 /* ── Component ─────────────────────────────────────────────── */
@@ -231,7 +247,7 @@ export default function ReceiptDialog({ order, onClose }: ReceiptDialogProps) {
                     <div style={{ borderTop: '2px dashed #333', marginTop: 8, paddingTop: 8 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 3 }}>
                             <span>Subtotal</span>
-                            <span>{(order.subtotal ?? (order.total - (order.tax || 0) + (order.discount || 0))).toFixed(2)}</span>
+                            <span>{(order.total + (order.discount || 0) - taxAmount).toFixed(2)}</span>
                         </div>
 
                         {order.nightSurge > 0 && (
