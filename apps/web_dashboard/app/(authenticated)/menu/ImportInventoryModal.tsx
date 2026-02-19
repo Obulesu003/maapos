@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import * as api from '../../lib/api';
 import { StockItem, Category, StockCategory } from '../../lib/api';
 import { PRODUCT_DATABASE } from '../../lib/product_db';
+import { useToastActions } from '../../lib/toast-context';
 
 interface ImportInventoryModalProps {
     categories: Category[]; // To map new products to categories
@@ -11,6 +12,7 @@ interface ImportInventoryModalProps {
 }
 
 export function ImportInventoryModal({ categories, existingProductNames, onClose, onImportComplete }: ImportInventoryModalProps) {
+    const { success, error: showError } = useToastActions();
     const [stockItems, setStockItems] = useState<StockItem[]>([]);
     const [stockCategories, setStockCategories] = useState<StockCategory[]>([]);
     const [loading, setLoading] = useState(false);
@@ -152,11 +154,12 @@ export function ImportInventoryModal({ categories, existingProductNames, onClose
                 }));
 
             await api.bulkCreateProducts(itemsToImport);
+            success(`Imported ${itemsToImport.length} items to menu`);
             onImportComplete();
             onClose();
         } catch (err) {
             console.error(err);
-            alert('Failed to import products');
+            showError('Failed to import products');
             setLoading(false);
         }
     };

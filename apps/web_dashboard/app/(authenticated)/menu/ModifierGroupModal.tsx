@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react';
 import * as api from '../../lib/api';
 import { ModifierGroup, ModifierOption } from '../../lib/api';
+import { useToastActions } from '../../lib/toast-context';
 
 interface ModifierGroupModalProps {
     onClose: () => void;
 }
 
 export function ModifierGroupModal({ onClose }: ModifierGroupModalProps) {
+    const { error: showError } = useToastActions();
     const [groups, setGroups] = useState<ModifierGroup[]>([]);
     const [selectedGroup, setSelectedGroup] = useState<ModifierGroup | null>(null);
     const [options, setOptions] = useState<ModifierOption[]>([]);
@@ -62,7 +64,16 @@ export function ModifierGroupModal({ onClose }: ModifierGroupModalProps) {
             setNewGroupName('');
             setSelectedGroup(group);
         } catch (err) {
-            alert('Failed to create group');
+            showError('Failed to create group');
+        }
+    };
+
+    const handleDeleteOption = async (optionId: string) => {
+        try {
+            await api.deleteModifierOption(optionId);
+            setOptions(prev => prev.filter(o => o.id !== optionId));
+        } catch (err) {
+            showError('Failed to delete option');
         }
     };
 
@@ -80,7 +91,7 @@ export function ModifierGroupModal({ onClose }: ModifierGroupModalProps) {
             setNewOptionName('');
             setNewOptionPrice('');
         } catch (err) {
-            alert('Failed to add option');
+            showError('Failed to add option');
         }
     };
 
@@ -184,8 +195,7 @@ export function ModifierGroupModal({ onClose }: ModifierGroupModalProps) {
                                                 <td className="p-3 font-medium text-white">{opt.name}</td>
                                                 <td className="p-3 text-indigo-400">+₹{opt.price}</td>
                                                 <td className="p-3 text-right text-slate-500">
-                                                    {/* Delete placeholder */}
-                                                    <button className="hover:text-red-400">&times;</button>
+                                                    <button onClick={() => handleDeleteOption(opt.id)} className="hover:text-red-400">&times;</button>
                                                 </td>
                                             </tr>
                                         ))}

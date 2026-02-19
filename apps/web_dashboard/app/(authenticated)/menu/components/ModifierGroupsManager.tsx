@@ -5,8 +5,12 @@ import * as api from '../../../lib/api';
 import { ModifierGroup, ModifierOption } from '../../../lib/api';
 import { ModifierOptionsEditor } from './ModifierOptionsEditor';
 import { ProductModifierAssigner } from './ProductModifierAssigner';
+import { useToastActions } from '../../../lib/toast-context';
+import { useConfirm } from '../../../lib/confirm-context';
 
 export function ModifierGroupsManager() {
+  const { error: showError } = useToastActions();
+  const { confirm } = useConfirm();
   const [groups, setGroups] = useState<ModifierGroup[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -60,7 +64,7 @@ export function ModifierGroupsManager() {
       setShowCreateForm(false);
       setExpandedId(group.id);
     } catch (err) {
-      alert('Failed to create group');
+      showError('Failed to create group');
     } finally {
       setCreating(false);
     }
@@ -68,13 +72,18 @@ export function ModifierGroupsManager() {
 
   const handleDelete = async (groupId: string) => {
     const group = groups.find(g => g.id === groupId);
-    if (!confirm(`Delete "${group?.name}" and all its options? This cannot be undone.`)) return;
+    if (!await confirm({
+      title: 'Delete Modifier Group',
+      message: `Delete "${group?.name}" and all its options? This cannot be undone.`,
+      confirmText: 'Delete',
+      type: 'danger'
+    })) return;
     try {
       await api.deleteModifierGroup(groupId);
       setGroups(prev => prev.filter(g => g.id !== groupId));
       if (expandedId === groupId) setExpandedId(null);
     } catch (err) {
-      alert('Failed to delete group');
+      showError('Failed to delete group');
     }
   };
 
@@ -101,7 +110,7 @@ export function ModifierGroupsManager() {
       );
       setEditingGroupId(null);
     } catch (err) {
-      alert('Failed to update group');
+      showError('Failed to update group');
     }
   };
 

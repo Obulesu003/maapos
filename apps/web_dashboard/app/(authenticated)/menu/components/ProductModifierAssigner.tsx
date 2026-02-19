@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import * as api from '../../../lib/api';
 import { Product, Category, ModifierGroup } from '../../../lib/api';
+import { useToastActions } from '../../../lib/toast-context';
 
 interface ProductModifierAssignerProps {
   group: ModifierGroup;
@@ -10,6 +11,7 @@ interface ProductModifierAssignerProps {
 }
 
 export function ProductModifierAssigner({ group, onClose }: ProductModifierAssignerProps) {
+  const { error: showError } = useToastActions();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [linkedIds, setLinkedIds] = useState<Set<string>>(new Set());
@@ -99,7 +101,7 @@ export function ProductModifierAssigner({ group, onClose }: ProductModifierAssig
 
       onClose();
     } catch (err) {
-      alert('Failed to save product assignments');
+      showError('Failed to save product assignments');
     } finally {
       setIsSaving(false);
     }

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { getCustomers, saveCustomer, Customer, getCustomerStats, CustomerStats } from '../../../../lib/api';
+import { useToastActions } from '../../../../lib/toast-context';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface CustomerSearchDialogProps {
@@ -10,6 +11,7 @@ interface CustomerSearchDialogProps {
 }
 
 export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { onSelect: (c: Customer) => void; onSkip?: () => void; onClose: () => void }) {
+  const { error: showError } = useToastActions();
   const [searchQuery, setSearchQuery] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -56,13 +58,13 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
       }
 
       if (!outletId) {
-        alert('System Error: You are not logged into a valid Outlet. Please logout and login again.');
+        showError('You are not logged into a valid Outlet. Please logout and login again.');
         setIsLoading(false);
         return;
       }
 
       if (!newCustomer.phone) {
-        alert('Phone number is required');
+        showError('Phone number is required');
         setIsLoading(false);
         return;
       }
@@ -71,7 +73,7 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
       onSelect(customer);
     } catch (error: any) {
       console.error('Failed to add customer:', error);
-      alert('Failed to save customer: ' + (error.message || 'Unknown error'));
+      showError('Failed to save customer: ' + (error.message || 'Unknown error'));
       setIsLoading(false);
     }
   }
@@ -107,8 +109,8 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
       const userStr = localStorage.getItem('maa_user');
       if (userStr) {
         const user = JSON.parse(userStr);
-        // Hide sensitive stats for staff/waiter roles
-        if (user.role === 'staff' || user.role === 'waiter' || user.role === 'cashier') {
+        // Hide sensitive stats for staff roles (waiters can view)
+        if (user.role === 'staff' || user.role === 'cashier') {
           setIsStaff(true);
         }
       }

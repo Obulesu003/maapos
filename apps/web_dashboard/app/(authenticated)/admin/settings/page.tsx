@@ -9,7 +9,7 @@ import PrinterSettings from './components/PrinterSettings';
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<OutletSettings>({
-    id: '', // Added id as it is in the interface
+    id: '',
     name: 'Main Outlet',
     address: '123 Restaurant Street, City',
     phone: '9876543210',
@@ -19,14 +19,15 @@ export default function SettingsPage() {
     printerEnabled: true,
     kdsEnabled: true,
     aggregatorEnabled: false,
-    timezone: 'Asia/Kolkata', // Default
-    serviceChargeRate: 0, // Default
+    timezone: 'Asia/Kolkata',
+    serviceChargeRate: 0,
     gstNumber: '',
     fssaiNumber: '',
     logoUrl: '',
     orderFormat: '#{SEQ}',
-    socialLinks: {} as { instagram?: string; facebook?: string; google?: string; zomato?: string; swiggy?: string },
-    operatingHours: {} as { [day: string]: { open: string; close: string; closed?: boolean } },
+    socialLinks: {},
+    operatingHours: {},
+    menuLinkUrl: '',
   });
 
   const [isSaving, setIsSaving] = useState(false);
@@ -308,12 +309,16 @@ export default function SettingsPage() {
     const outletId = user.outletId || 'default-outlet-id';
 
     try {
-      await updateOutletSettings(outletId, { ...settings, menuLinkUrl });
+      const saved = await updateOutletSettings(outletId, { ...settings, menuLinkUrl });
       invalidateOutletSettings(outletId);
+      if (saved) {
+        setSettings(saved);
+        setMenuLinkUrl(saved.menuLinkUrl || '');
+      }
       alert('Branding settings saved successfully!');
     } catch (e) {
-      console.error(e);
-      alert('Failed to save branding settings');
+      console.error('Branding save error:', e);
+      alert('Failed to save branding settings: ' + (e instanceof Error ? e.message : String(e)));
     } finally {
       setIsSavingBranding(false);
     }

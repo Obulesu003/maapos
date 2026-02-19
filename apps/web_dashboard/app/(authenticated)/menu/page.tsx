@@ -6,6 +6,8 @@ import { ProductCard } from '../../components/cards/ProductCard';
 import { MenuGridSkeleton } from '../../components/ui/Skeleton';
 import * as api from '../../lib/api';
 import { Category, Product } from '../../lib/api';
+import { useToastActions } from '../../lib/toast-context';
+import { useConfirm } from '../../lib/confirm-context';
 
 // Imported Modals
 import { AddProductModal } from './AddProductModal';
@@ -16,6 +18,8 @@ import { BulkImportModal } from './BulkImportModal';
 import { ModifierGroupsManager } from './components/ModifierGroupsManager';
 
 export default function MenuPage() {
+  const { success, error: showError } = useToastActions();
+  const { confirm } = useConfirm();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -109,9 +113,10 @@ export default function MenuPage() {
       fetchData();
       setShowAddModal(false);
       setEditingProduct(null);
+      success(editingProduct ? 'Product updated' : 'Product created');
     } catch (err: any) {
       console.error("Failed to save product", err);
-      alert("Failed to save product: " + (err.message || 'Unknown error'));
+      showError("Failed to save product: " + (err.message || 'Unknown error'));
     }
   };
 
@@ -120,44 +125,63 @@ export default function MenuPage() {
       await api.createCategory(name);
       fetchData();
       setShowCategoryModal(false);
+      success('Category created');
     } catch (err: any) {
-      alert('Failed to create category: ' + (err.message || 'Unknown error'));
+      showError('Failed to create category: ' + (err.message || 'Unknown error'));
     }
   };
 
   const handleBulkDelete = async () => {
-    if (!confirm(`Delete ${selectedIds.size} items?`)) return;
+    const deleteCount = selectedIds.size;
+    if (!await confirm({
+      title: 'Delete Items',
+      message: `Delete ${deleteCount} items? This cannot be undone.`,
+      confirmText: 'Delete All',
+      type: 'danger'
+    })) return;
     try {
-      await Promise.all(Array.from(selectedIds).map(id => api.deleteProduct(id)));
-      fetchData();
+      const idsToDelete = Array.from(selectedIds);
+      await Promise.all(idsToDelete.map(id => api.deleteProduct(id)));
+      // Optimistically remove from UI
+      setProducts(prev => prev.filter(p => !idsToDelete.includes(p.id)));
       setSelectedIds(new Set());
+      success(`${deleteCount} items deleted`);
     } catch (err: any) {
-      alert('Failed to delete items: ' + err.message);
+      showError('Failed to delete items: ' + (err.message || 'Unknown error'));
+      fetchData();
     }
   };
 
   const handleBulkStatus = async (status: boolean) => {
     if (selectedIds.size === 0) return;
     try {
-      await api.bulkUpdateProductStatus(Array.from(selectedIds), status);
-      fetchData();
+      const idsToUpdate = Array.from(selectedIds);
+      await api.bulkUpdateProductStatus(idsToUpdate, status);
+      // Optimistically update UI
+      setProducts(prev => prev.map(p => idsToUpdate.includes(p.id) ? { ...p, isAvailable: status } : p));
       setSelectedIds(new Set());
+      success(`${idsToUpdate.length} items ${status ? 'enabled' : 'disabled'}`);
     } catch (err) {
-      alert('Failed to update status');
+      showError('Failed to update status');
+      fetchData();
     }
   };
 
   const handleMagicFix = async () => {
-    if (!confirm("This will automatically find and set high-quality images for all your cigarettes. Continue?")) return;
+    if (!await confirm({
+      title: 'Auto-Fix Images',
+      message: 'This will automatically find and set high-quality images for all your cigarettes. Continue?',
+      confirmText: 'Fix Images',
+      type: 'info'
+    })) return;
     try {
       setIsLoading(true);
       const res = await api.bulkFixItemImages();
-      alert(`✨ Magic complete!\n- Fixed ${res.fixedCount} images\n- Cleaned up ${res.cleanedCount} duplicate cards.`);
-      fetchData();
+      success(`Fixed ${res.fixedCount} images, cleaned up ${res.cleanedCount} duplicates`);
     } catch (err) {
-      alert('Magic fix failed. Please try again.');
+      showError('Magic fix failed. Please try again.');
     } finally {
-      setIsLoading(true);
+      setIsLoading(false);
       fetchData();
     }
   };

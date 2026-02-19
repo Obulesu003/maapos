@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import * as api from '../../lib/api';
 import { Product, Category, ModifierGroup, StockItem, RecipeItem } from '../../lib/api';
+import { useToastActions } from '../../lib/toast-context';
 
 interface AddProductModalProps {
     product?: Product | null;
@@ -10,6 +11,7 @@ interface AddProductModalProps {
 }
 
 export function AddProductModal({ product, categories, onClose, onSave }: AddProductModalProps) {
+    const { error: showError } = useToastActions();
     const [activeTab, setActiveTab] = useState<'basic' | 'modifiers' | 'recipe'>('basic');
     const [loading, setLoading] = useState(false);
 
@@ -103,7 +105,7 @@ export function AddProductModal({ product, categories, onClose, onSave }: AddPro
             fetchModifiers();
             setSelectedGroupToAdd('');
         } catch (err) {
-            alert('Failed to link group');
+            showError('Failed to link modifier group');
         }
     };
 
@@ -120,7 +122,7 @@ export function AddProductModal({ product, categories, onClose, onSave }: AddPro
             setSelectedIngredient('');
             setIngredientQuantity('');
         } catch (err) {
-            alert('Failed to update recipe');
+            showError('Failed to update recipe');
         }
     };
 
@@ -134,7 +136,7 @@ export function AddProductModal({ product, categories, onClose, onSave }: AddPro
             await api.saveProductRecipe(product.id, newIngredients);
             fetchRecipe();
         } catch (err) {
-            alert('Failed to remove ingredient');
+            showError('Failed to remove ingredient');
         }
     };
 

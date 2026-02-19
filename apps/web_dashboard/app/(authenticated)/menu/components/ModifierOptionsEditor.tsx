@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import * as api from '../../../lib/api';
 import { ModifierOption } from '../../../lib/api';
+import { useToastActions } from '../../../lib/toast-context';
+import { useConfirm } from '../../../lib/confirm-context';
 
 interface ModifierOptionsEditorProps {
   groupId: string;
@@ -11,6 +13,8 @@ interface ModifierOptionsEditorProps {
 }
 
 export function ModifierOptionsEditor({ groupId, options, onOptionsChange }: ModifierOptionsEditorProps) {
+  const { error: showError } = useToastActions();
+  const { confirm } = useConfirm();
   const [newName, setNewName] = useState('');
   const [newPrice, setNewPrice] = useState('');
   const [adding, setAdding] = useState(false);
@@ -32,7 +36,7 @@ export function ModifierOptionsEditor({ groupId, options, onOptionsChange }: Mod
       setNewName('');
       setNewPrice('');
     } catch (err) {
-      alert('Failed to add option');
+      showError('Failed to add option');
     } finally {
       setAdding(false);
     }
@@ -50,17 +54,22 @@ export function ModifierOptionsEditor({ groupId, options, onOptionsChange }: Mod
     } catch (err) {
       // Revert
       onOptionsChange(options);
-      alert('Failed to toggle availability');
+      showError('Failed to toggle availability');
     }
   };
 
   const handleDelete = async (optionId: string) => {
-    if (!confirm('Delete this option?')) return;
+    if (!await confirm({
+      title: 'Delete Option',
+      message: 'Delete this modifier option?',
+      confirmText: 'Delete',
+      type: 'danger'
+    })) return;
     try {
       await api.deleteModifierOption(optionId);
       onOptionsChange(options.filter(o => o.id !== optionId));
     } catch (err) {
-      alert('Failed to delete option');
+      showError('Failed to delete option');
     }
   };
 
@@ -85,7 +94,7 @@ export function ModifierOptionsEditor({ groupId, options, onOptionsChange }: Mod
       onOptionsChange(options.map(o => o.id === optionId ? { ...o, ...result } : o));
       cancelEdit();
     } catch (err) {
-      alert('Failed to update option');
+      showError('Failed to update option');
     }
   };
 

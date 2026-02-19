@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import * as api from '../../lib/api';
 import { Category } from '../../lib/api';
+import { useToastActions } from '../../lib/toast-context';
 
 interface BulkImportModalProps {
     categories: Category[];
@@ -23,6 +24,7 @@ interface ParsedRow {
 }
 
 export function BulkImportModal({ categories, onClose, onImportComplete }: BulkImportModalProps) {
+    const { success, error: showError } = useToastActions();
     const [file, setFile] = useState<File | null>(null);
     const [parsedData, setParsedData] = useState<ParsedRow[]>([]);
     const [loading, setLoading] = useState(false);
@@ -87,7 +89,7 @@ export function BulkImportModal({ categories, onClose, onImportComplete }: BulkI
                 setParsedData(processed);
             } catch (err) {
                 console.error("Parse Error", err);
-                alert("Failed to parse file. Please check format.");
+                showError("Failed to parse file. Please check format.");
             } finally {
                 setLoading(false);
             }
@@ -111,12 +113,12 @@ export function BulkImportModal({ categories, onClose, onImportComplete }: BulkI
             }));
 
             await api.bulkCreateProducts(payload);
+            success(`Successfully imported ${validRows.length} items`);
             onImportComplete();
             onClose();
-            alert(`Successfully imported ${validRows.length} items.`);
         } catch (err) {
             console.error("Import Error", err);
-            alert("Failed to import items.");
+            showError("Failed to import items");
         } finally {
             setLoading(false);
         }

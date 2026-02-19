@@ -111,8 +111,10 @@ export default function InventoryPage() {
 
     try {
       await api.deleteStockItem(item.id);
+      // Optimistically remove from UI immediately
+      setStockItems(prev => prev.filter(i => i.id !== item.id));
+      setSelectedIds(prev => { const next = new Set(prev); next.delete(item.id); return next; });
       success('Item deleted successfully');
-      fetchStockItems();
     } catch (err) {
       error('Failed to delete item');
     }
@@ -120,22 +122,27 @@ export default function InventoryPage() {
 
   const handleBulkDelete = async () => {
     if (selectedIds.size === 0) return;
+    const deleteCount = selectedIds.size;
     if (!await confirm({
       title: 'Bulk Delete',
-      message: `Delete ${selectedIds.size} items? This cannot be undone.`,
+      message: `Delete ${deleteCount} items? This cannot be undone.`,
       confirmText: 'Delete All',
       type: 'danger'
     })) return;
 
     setLoading(true);
     try {
-      await Promise.all(Array.from(selectedIds).map(id => api.deleteStockItem(id)));
+      const idsToDelete = Array.from(selectedIds);
+      await Promise.all(idsToDelete.map(id => api.deleteStockItem(id)));
+      // Optimistically remove from UI immediately
+      setStockItems(prev => prev.filter(i => !idsToDelete.includes(i.id)));
       setSelectedIds(new Set());
-      success(`${selectedIds.size} items deleted`);
-      fetchStockItems();
+      success(`${deleteCount} items deleted`);
     } catch (err) {
       console.error('Bulk delete failed:', err);
       error('Failed to delete some items');
+      // Refetch to get accurate state after partial failure
+      fetchStockItems();
     } finally {
       setLoading(false);
     }
@@ -159,7 +166,7 @@ export default function InventoryPage() {
   const exportToCSV = () => {
     const headers = ['Name', 'Category', 'SKU', 'Stock', 'Unit', 'Cost', 'Price', 'Night %', 'Status'];
     const rows = stockItems.map(i => [
-      i.name, i.category, i.sku || '', i.totalStock, i.unit,
+      i.name, i.category, i.sku || '', i.currentStock, i.unit,
       i.costPrice, i.sellPrice, i.nightSurchargePct, i.status
     ]);
     const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
@@ -453,7 +460,7 @@ export default function InventoryPage() {
                           </td>
                           <td className="px-4 py-3 text-sm">
                             {(item.nightSurchargePct && item.nightSurchargePct > 0) ? (
-                              <span className="text-amber-400">+{item.nightSurchargePct}%</span>
+                              <span className="text-amber-400">+₹{item.nightSurchargePct}</span>
                             ) : (
                               <span className="text-slate-600">-</span>
                             )}
@@ -614,25 +621,29 @@ function BillUploadModal({ onClose, onSuccess, categories }: { onClose: () => vo
       let headerRow = -1;
       let nameCol = -1, qtyCol = -1, priceCol = -1;
 
-      // Look for header row
+      // Look for header row (all headers must be in the same row)
       for (let i = 0; i < Math.min(jsonData.length, 10); i++) {
         const row = jsonData[i];
         if (!row) continue;
 
+        let rowNameCol = -1, rowQtyCol = -1, rowPriceCol = -1;
         for (let j = 0; j < row.length; j++) {
           const cell = String(row[j] || '').toLowerCase();
           if (cell.includes('item') || cell.includes('name') || cell.includes('product') || cell.includes('description')) {
-            nameCol = j;
+            rowNameCol = j;
           }
           if (cell.includes('qty') || cell.includes('quantity') || cell.includes('nos') || cell.includes('pcs')) {
-            qtyCol = j;
+            rowQtyCol = j;
           }
           if (cell.includes('rate') || cell.includes('price') || cell.includes('mrp') || cell.includes('amount')) {
-            priceCol = j;
+            rowPriceCol = j;
           }
         }
 
-        if (nameCol !== -1 && (qtyCol !== -1 || priceCol !== -1)) {
+        if (rowNameCol !== -1 && (rowQtyCol !== -1 || rowPriceCol !== -1)) {
+          nameCol = rowNameCol;
+          qtyCol = rowQtyCol;
+          priceCol = rowPriceCol;
           headerRow = i;
           break;
         }
@@ -653,6 +664,8 @@ function BillUploadModal({ onClose, onSuccess, categories }: { onClose: () => vo
 
         const name = String(row[nameCol] || '').trim();
         if (!name || name.length < 2) continue;
+        // Skip invoice metadata rows (totals, tax lines, etc.)
+        if (INVOICE_BLACKLIST.some(k => name.toLowerCase().includes(k))) continue;
 
         const qty = parseFloat(String(row[qtyCol] || '1').replace(/[^\d.]/g, '')) || 1;
         const price = parseFloat(String(row[priceCol] || '0').replace(/[^\d.]/g, '')) || 0;
@@ -796,9 +809,6 @@ function BillUploadModal({ onClose, onSuccess, categories }: { onClose: () => vo
       }
 
       if (items.length === 0) {
-        // Show debug info to user
-        const debugText = fullText.substring(0, 300).replace(/\n/g, '\\n');
-        alert(`No items found. Debug Info (First 300 chars): ${debugText}`);
         setError('Could not extract items from PDF. Try Excel format for better results.');
       } else {
         setParsedItems(items);
@@ -807,9 +817,7 @@ function BillUploadModal({ onClose, onSuccess, categories }: { onClose: () => vo
 
     } catch (err: any) {
       console.error('PDF parse error:', err);
-      // Show specific error in alert for easier debugging
-      alert(`PDF Error: ${err.message || 'Unknown error'}`);
-      setError(`Failed to parse PDF: ${err.message}. Try Excel.`);
+      setError(`Failed to parse PDF: ${err.message || 'Unknown error'}. Try Excel format instead.`);
     } finally {
       setParsing(false);
     }
@@ -827,6 +835,8 @@ function BillUploadModal({ onClose, onSuccess, categories }: { onClose: () => vo
     ));
   };
 
+  const [importProgress, setImportProgress] = useState({ done: 0, total: 0 });
+
   const handleImport = async () => {
     const selectedItems = parsedItems.filter(item => item.selected);
     if (selectedItems.length === 0) {
@@ -835,24 +845,39 @@ function BillUploadModal({ onClose, onSuccess, categories }: { onClose: () => vo
     }
 
     setImporting(true);
-    try {
-      // Import items one by one
-      for (const item of selectedItems) {
+    setError(null);
+    let successCount = 0;
+    let failCount = 0;
+    setImportProgress({ done: 0, total: selectedItems.length });
+
+    for (const item of selectedItems) {
+      try {
         await api.createStockItem({
           name: item.name,
           category: item.category || 'Other',
           unit: item.unit,
+          costPrice: item.price,
           sellPrice: item.price,
           currentStock: item.quantity,
           minStock: 5,
         });
+        successCount++;
+      } catch (err: any) {
+        console.error('Failed to import:', item.name, err);
+        failCount++;
       }
+      setImportProgress({ done: successCount + failCount, total: selectedItems.length });
+    }
+
+    setImporting(false);
+    if (failCount > 0) {
+      setError(`Imported ${successCount} items. ${failCount} failed.`);
+      if (successCount > 0) {
+        // Partial success — still refresh parent list
+        setTimeout(() => onSuccess(), 1500);
+      }
+    } else {
       onSuccess();
-    } catch (err: any) {
-      console.error('Import failed:', err);
-      setError(err.message || 'Failed to import some items');
-    } finally {
-      setImporting(false);
     }
   };
 
@@ -1027,7 +1052,7 @@ function BillUploadModal({ onClose, onSuccess, categories }: { onClose: () => vo
             disabled={importing || parsedItems.filter(i => i.selected).length === 0}
             className="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
           >
-            {importing ? 'Importing...' : `Import ${parsedItems.filter(i => i.selected).length} Items`}
+            {importing ? `Importing ${importProgress.done}/${importProgress.total}...` : `Import ${parsedItems.filter(i => i.selected).length} Items`}
           </button>
         </div>
       </div>
@@ -2025,7 +2050,7 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
     item.variants?.map(v => ({
       id: v.id,
       name: v.name,
-      piecesPerPack: String(v.quantityInPack),
+      piecesPerPack: String(v.piecesPerPack || 1),
       sellPrice: String(v.sellPrice || 0),
       currentStock: String(v.currentStock)
     })) || []
@@ -2268,7 +2293,7 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
               )}
 
               {variants.map((v, idx) => (
-                <div key={idx} className="grid grid-cols-5 gap-2 mb-2 bg-slate-700/30 p-2 rounded">
+                <div key={idx} className="grid grid-cols-5 gap-2 mb-2 bg-slate-700/30 p-2 rounded items-center">
                   <input
                     value={v.name}
                     onChange={(e) => updateVariant(idx, 'name', e.target.value)}
@@ -2289,7 +2314,14 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
                     className="bg-slate-700 text-white rounded px-2 py-1 text-sm"
                     placeholder="Price"
                   />
-                  <button onClick={() => removeVariant(idx)} className="text-red-400">✕</button>
+                  <input
+                    type="number"
+                    value={v.currentStock}
+                    onChange={(e) => updateVariant(idx, 'currentStock', e.target.value)}
+                    className="bg-slate-700 text-white rounded px-2 py-1 text-sm"
+                    placeholder="Stock"
+                  />
+                  <button type="button" onClick={() => removeVariant(idx)} className="text-red-400 hover:text-red-300 text-sm">✕</button>
                 </div>
               ))}
             </div>
@@ -2512,7 +2544,8 @@ function StockHistoryTab() {
 
   const loadHistory = async () => {
     try {
-      const report = await api.getInventoryReport();
+      const today = new Date().toISOString().split('T')[0];
+      const report = await api.getInventoryReport(today);
       setTransactions(report.transactions || []);
     } catch (err) {
       console.error('Failed to load history');
@@ -2545,8 +2578,8 @@ function StockHistoryTab() {
               <div className="flex items-center gap-3">
                 <span className="text-2xl">{typeIcons[t.type] || '📝'}</span>
                 <div>
-                  <p className="text-white font-medium capitalize">{t.type}</p>
-                  <p className="text-sm text-slate-400">{t.notes || '-'}</p>
+                  <p className="text-white font-medium">{t.itemName || 'Unknown Item'}</p>
+                  <p className="text-sm text-slate-400 capitalize">{t.type}{t.notes ? ` — ${t.notes}` : ''}</p>
                 </div>
               </div>
               <div className="text-right">
