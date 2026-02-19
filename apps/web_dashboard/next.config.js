@@ -33,6 +33,10 @@ const nextConfig = {
                 hostname: 'utfs.io',
             },
             {
+                protocol: 'https',
+                hostname: '*.supabase.co',
+            },
+            {
                 protocol: 'http',
                 hostname: 'localhost',
             },
@@ -72,7 +76,7 @@ const nextConfig = {
                                 "default-src 'self'",
                                 "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://checkout.razorpay.com",
                                 "style-src 'self' 'unsafe-inline'",
-                                "img-src 'self' data: blob: https://images.unsplash.com https://plus.unsplash.com https://utfs.io",
+                                "img-src 'self' data: blob: https://images.unsplash.com https://plus.unsplash.com https://utfs.io https://*.supabase.co",
                                 "font-src 'self' data:",
                                 "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.razorpay.com https://checkout.razorpay.com",
                                 "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",

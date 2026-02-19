@@ -20,7 +20,7 @@ export function ProductCard({ product, categoryName, onToggle, onEdit, selected,
             {product.imageUrl ? (
                 <div className="h-32 bg-slate-800/50 flex items-center justify-center relative">
                     <img
-                        src={product.imageUrl?.startsWith('http') ? product.imageUrl : `http://localhost:7071${product.imageUrl}`}
+                        src={product.imageUrl}
                         alt={product.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }}

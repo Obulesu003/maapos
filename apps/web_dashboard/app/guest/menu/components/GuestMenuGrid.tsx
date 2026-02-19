@@ -65,7 +65,7 @@ function GuestProductCard({ product, onAdd, onUpdateQuantity, getItemQuantity }:
             <div className="aspect-[4/3] w-full relative bg-slate-800 pointer-events-none">
                 {product.imageUrl && !imgError ? (
                     <img
-                        src={`${product.imageUrl.startsWith('/uploads') ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071') : ''}${product.imageUrl}`}
+                        src={product.imageUrl}
                         alt={product.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         onError={() => setImgError(true)}

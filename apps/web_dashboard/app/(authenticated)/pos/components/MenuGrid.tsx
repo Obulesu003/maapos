@@ -212,7 +212,7 @@ function ProductCard({ product, quantity, onClick }: ProductCardProps) {
         <div className={`aspect-video w-full relative overflow-hidden bg-gradient-to-br ${getGradient()}`}>
           {product.imageUrl && !imgError && product.imageUrl !== 'null' ? (
             <Image
-              src={`${product.imageUrl.startsWith('/uploads') ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7071') : ''}${product.imageUrl}`}
+              src={product.imageUrl}
               alt={product.name}
               fill
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
