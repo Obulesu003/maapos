@@ -102,6 +102,8 @@ export default function StaffPage() {
             <tbody>
               {loading ? (
                 <tr><td colSpan={8} className="p-8 text-center text-slate-400">Loading metrics...</td></tr>
+              ) : sortedStaff.length === 0 ? (
+                <tr><td colSpan={8} className="p-8 text-center text-slate-500">No staff data for this period</td></tr>
               ) : sortedStaff.map((staff, index) => (
                 <tr key={staff.id} className="border-t border-slate-700 hover:bg-slate-750">
                   <td className="px-6 py-4">

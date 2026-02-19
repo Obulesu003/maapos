@@ -2,8 +2,12 @@
 
 import { useState, useEffect } from 'react';
 import { getStaff, createStaff, updateStaff, Staff } from '../../../lib/api';
+import { useToastActions } from '../../../lib/toast-context';
+import { useConfirm } from '../../../lib/confirm-context';
 
 export default function StaffManagerPage() {
+  const { success: showSuccess, error: showError } = useToastActions();
+  const { confirm } = useConfirm();
   const [staff, setStaff] = useState<Staff[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,7 +58,7 @@ export default function StaffManagerPage() {
         });
       } else {
         if (!pin) {
-          alert('PIN is required for new staff');
+          showError('Password is required for new staff');
           return;
         }
         await createStaff({ name, phone, role, pin, outletId });
@@ -64,20 +68,28 @@ export default function StaffManagerPage() {
       await loadStaff();
       setShowAddForm(false);
       setEditingStaff(null);
-    } catch (error) {
-      console.error('Failed to save staff:', error);
-      alert('Failed to save staff');
+      showSuccess(editingStaff ? 'Staff updated successfully' : 'Staff added successfully');
+    } catch (err: any) {
+      console.error('Failed to save staff:', err);
+      showError(err.message || 'Failed to save staff');
     }
   }
 
   async function toggleStaffStatus(member: Staff) {
-    if (!confirm(`Are you sure you want to ${member.isActive ? 'deactivate' : 'activate'} ${member.name}?`)) return;
+    const action = member.isActive ? 'deactivate' : 'activate';
+    if (!await confirm({
+      title: `${member.isActive ? 'Deactivate' : 'Activate'} Staff`,
+      message: `Are you sure you want to ${action} ${member.name}?`,
+      confirmText: member.isActive ? 'Deactivate' : 'Activate',
+      type: member.isActive ? 'danger' : 'info'
+    })) return;
     try {
       await updateStaff(member.id, { isActive: !member.isActive });
-      loadStaff();
-    } catch (e) {
+      await loadStaff();
+      showSuccess(`${member.name} ${action}d successfully`);
+    } catch (e: any) {
       console.error(e);
-      alert('Failed to update status');
+      showError(e.message || 'Failed to update status');
     }
   }
 
@@ -198,8 +210,8 @@ export default function StaffManagerPage() {
 
       {/* Add/Edit Modal */}
       {(showAddForm || editingStaff) && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <form onSubmit={handleSaveStaff} className="flex flex-col h-full">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+          <form onSubmit={handleSaveStaff} className="bg-slate-900 border border-white/5 rounded-2xl w-full max-w-md shadow-2xl flex flex-col max-h-[85vh]">
             <div className="p-4 border-b border-slate-800 flex items-center justify-between">
               <h2 className="text-lg font-bold text-white">
                 {editingStaff ? 'Edit Staff' : 'Add New Staff'}

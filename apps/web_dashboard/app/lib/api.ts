@@ -104,11 +104,48 @@ export async function getProducts() {
   return uniqueProducts;
 }
 
+// Upload a product image to Supabase Storage and return the public URL
+async function uploadProductImage(file: File, productName: string): Promise<string> {
+  const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error('Invalid file type. Only PNG, JPEG, and WebP are allowed.');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('File too large. Maximum size is 5MB.');
+  }
+
+  const ext = file.name.split('.').pop() || 'png';
+  const safeName = productName.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+  const path = `${safeName}_${Date.now()}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from('product-images')
+    .upload(path, file, { upsert: true, contentType: file.type });
+
+  if (error) {
+    console.error('[uploadProductImage] Upload error:', error);
+    throw new Error(error.message || 'Failed to upload product image');
+  }
+
+  const { data: urlData } = supabase.storage
+    .from('product-images')
+    .getPublicUrl(path);
+
+  return urlData.publicUrl;
+}
+
 export async function createProduct(data: Partial<Product> | FormData) {
   // Parsing FormData manually since Supabase expects JSON object
   let productData: any = {};
 
   if (data instanceof FormData) {
+    // Handle file upload if present
+    let imageUrl = data.get('imageUrl') as string | null;
+    const imageFile = data.get('image') as File | null;
+    if (imageFile && imageFile.size > 0) {
+      imageUrl = await uploadProductImage(imageFile, data.get('name') as string || 'product');
+    }
+
     productData = {
       name: data.get('name'),
       price: parseFloat(data.get('price') as string),
@@ -116,7 +153,7 @@ export async function createProduct(data: Partial<Product> | FormData) {
       is_veg: data.get('isVeg') === 'true',
       kitchen_station: data.get('kitchenStation') || 'hot',
       description: data.get('description'),
-      image_url: data.get('imageUrl'),
+      image_url: imageUrl,
       price_per_piece: data.get('pricePerPiece') ? parseFloat(data.get('pricePerPiece') as string) : null,
       pieces_per_pack: data.get('piecesPerPack') ? parseInt(data.get('piecesPerPack') as string) : 1,
       night_surcharge_rs: data.get('nightSurcharge') ? parseFloat(data.get('nightSurcharge') as string) : 0
@@ -197,10 +234,17 @@ export async function updateProduct(id: string, data: Partial<Product> | FormDat
     if (data.has('isAvailable')) updates.is_available = data.get('isAvailable') === 'true';
     if (data.has('kitchenStation')) updates.kitchen_station = data.get('kitchenStation');
     if (data.has('description')) updates.description = data.get('description');
-    if (data.has('imageUrl')) updates.image_url = data.get('imageUrl');
     if (data.has('pricePerPiece')) updates.price_per_piece = parseFloat(data.get('pricePerPiece') as string);
     if (data.has('piecesPerPack')) updates.pieces_per_pack = parseInt(data.get('piecesPerPack') as string);
     if (data.has('nightSurcharge')) updates.night_surcharge_rs = parseFloat(data.get('nightSurcharge') as string);
+
+    // Handle image: file upload takes priority over URL
+    const imageFile = data.get('image') as File | null;
+    if (imageFile && imageFile.size > 0) {
+      updates.image_url = await uploadProductImage(imageFile, data.get('name') as string || 'product');
+    } else if (data.has('imageUrl')) {
+      updates.image_url = data.get('imageUrl');
+    }
   }
 
   const { data: updated, error } = await supabase
@@ -222,6 +266,13 @@ export async function deleteProduct(id: string) {
     .eq('id', id);
 
   if (error) throw error;
+
+  // Verify it was actually updated (RLS can silently skip updates)
+  const { data: check } = await supabase.from('products').select('is_archived').eq('id', id).maybeSingle();
+  if (check && check.is_archived !== true) {
+    throw new Error('Delete failed — product still active. Check database permissions.');
+  }
+
   return { success: true };
 }
 
@@ -424,12 +475,22 @@ export async function deleteModifierGroup(groupId: string) {
   // Delete the group
   const { error } = await supabase.from('modifier_groups').delete().eq('id', groupId);
   if (error) throw error;
+
+  // Verify it was actually deleted (RLS can silently skip deletes)
+  const { data: check } = await supabase.from('modifier_groups').select('id').eq('id', groupId).maybeSingle();
+  if (check) throw new Error('Delete failed — item still exists. Check database permissions.');
+
   return { deleted: true };
 }
 
 export async function deleteModifierOption(optionId: string) {
   const { error } = await supabase.from('modifier_options').delete().eq('id', optionId);
   if (error) throw error;
+
+  // Verify it was actually deleted (RLS can silently skip deletes)
+  const { data: check } = await supabase.from('modifier_options').select('id').eq('id', optionId).maybeSingle();
+  if (check) throw new Error('Delete failed — item still exists. Check database permissions.');
+
   return { deleted: true };
 }
 
@@ -538,12 +599,19 @@ export async function deleteCategory(id: string) {
     // Continue anyway, the FK constraint should handle this with ON DELETE SET NULL
   }
 
-  // Now delete the category
-  const { error } = await supabase.from('categories').delete().eq('id', id);
+  // Soft-delete the category (hard delete can silently fail due to RLS)
+  const { error } = await supabase.from('categories').update({ is_active: false }).eq('id', id);
   if (error) {
     console.error('[deleteCategory] Error:', error);
     throw new Error(error.message || 'Failed to delete category');
   }
+
+  // Verify it was actually updated
+  const { data: check } = await supabase.from('categories').select('is_active').eq('id', id).maybeSingle();
+  if (check && check.is_active !== false) {
+    throw new Error('Delete failed — category still active. Check database permissions.');
+  }
+
   return { success: true };
 }
 
@@ -1342,52 +1410,63 @@ export async function getStaff() {
 }
 
 export async function createStaff(data: { name: string; phone: string; role: string; pin: string; outletId: string }) {
-  const { data: staff, error } = await supabase.from('staff').insert({
-    name: data.name,
-    phone: data.phone,
-    role: data.role,
-    pin: data.pin,
-    outlet_id: data.outletId,
-    is_active: true
-  }).select().single();
+  // Route through edge function — it hashes the PIN and uses service role key
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+  const token = typeof window !== 'undefined' ? (localStorage.getItem('sb-access-token') || localStorage.getItem('maa_token')) : null;
 
-  if (error) throw error;
+  const res = await fetch(`${supabaseUrl}/functions/v1/staff`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      apikey: anonKey,
+    },
+    body: JSON.stringify({
+      name: data.name,
+      phone: data.phone,
+      role: data.role,
+      pin: data.pin,
+    }),
+  });
 
-  return {
-    id: staff.id,
-    name: staff.name,
-    phone: staff.phone,
-    role: staff.role,
-    isActive: staff.is_active,
-    outletId: staff.outlet_id
-  } as Staff;
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.message || 'Failed to create staff');
+  }
+
+  return json.data as Staff;
 }
 
 export async function updateStaff(id: string, data: Partial<Staff> & { pin?: string }) {
-  const updatePayload: any = {};
-  if (data.name) updatePayload.name = data.name;
-  if (data.phone) updatePayload.phone = data.phone;
-  if (data.role) updatePayload.role = data.role;
-  if (data.isActive !== undefined) updatePayload.is_active = data.isActive;
-  if (data.pin) updatePayload.pin = data.pin;
+  // Route through edge function — it hashes the PIN and uses service role key
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+  const token = typeof window !== 'undefined' ? (localStorage.getItem('sb-access-token') || localStorage.getItem('maa_token')) : null;
 
-  const { data: staff, error } = await supabase
-    .from('staff')
-    .update(updatePayload)
-    .eq('id', id)
-    .select()
-    .single();
+  const body: Record<string, unknown> = {};
+  if (data.name !== undefined) body.name = data.name;
+  if (data.phone !== undefined) body.phone = data.phone;
+  if (data.role !== undefined) body.role = data.role;
+  if (data.pin !== undefined) body.pin = data.pin;
+  if (data.isActive !== undefined) body.is_active = data.isActive;
 
-  if (error) throw error;
+  const res = await fetch(`${supabaseUrl}/functions/v1/staff/${id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      apikey: anonKey,
+    },
+    body: JSON.stringify(body),
+  });
 
-  return {
-    id: staff.id,
-    name: staff.name,
-    phone: staff.phone,
-    role: staff.role,
-    isActive: staff.is_active,
-    outletId: staff.outlet_id
-  } as Staff;
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.message || 'Failed to update staff');
+  }
+
+  return json.data as Staff;
 }
 
 // Shifts - Stubbed
@@ -1866,9 +1945,16 @@ export async function deleteStockItem(id: string) {
     // 5. Delete variants (foreign key constraint)
     await supabase.from('stock_variants').delete().eq('stock_item_id', id);
 
-    // 6. HARD delete the stock item (not soft delete - that causes duplicate name issues)
-    const { error } = await supabase.from('stock_items').delete().eq('id', id);
+    // 6. Soft-delete the stock item (set is_active = false)
+    // Hard delete can silently fail due to RLS policies returning 0 rows affected
+    const { error, count } = await supabase.from('stock_items').update({ is_active: false }).eq('id', id);
     if (error) throw error;
+
+    // Verify it was actually updated
+    const { data: check } = await supabase.from('stock_items').select('is_active').eq('id', id).maybeSingle();
+    if (check && check.is_active !== false) {
+      throw new Error('Delete failed — item still active. Check database permissions.');
+    }
 
     return { success: true };
   } catch (err) {
@@ -2916,6 +3002,11 @@ export async function createStockAlert(data: {
 export async function deleteStockAlert(id: string) {
   const { error } = await supabase.from('stock_alerts').delete().eq('id', id);
   if (error) throw error;
+
+  // Verify it was actually deleted (RLS can silently skip deletes)
+  const { data: check } = await supabase.from('stock_alerts').select('id').eq('id', id).maybeSingle();
+  if (check) throw new Error('Delete failed — alert still exists. Check database permissions.');
+
   return { success: true };
 }
 
@@ -3111,7 +3202,7 @@ export async function getStaffPerformance(range: 'today' | 'week' | 'month'): Pr
   // 2. Fetch Data in Parallel
   const [staffRes, ordersRes, shiftsRes] = await Promise.all([
     supabase.from('staff').select('*').eq('is_active', true),
-    supabase.from('orders').select('*').gte('created_at', dateIso).eq('status', 'completed'),
+    supabase.from('orders').select('*').gte('created_at', dateIso).not('status', 'eq', 'cancelled'),
     supabase.from('shifts').select('*').gte('clock_in', dateIso)
   ]);
 
