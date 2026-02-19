@@ -10,6 +10,18 @@
 
 import { supabase } from './supabaseClient';
 
+// Ensure a valid Supabase auth session exists before making RLS-protected queries.
+// If the session is missing or expired, attempt to refresh it.
+async function ensureSession(): Promise<void> {
+  const { data } = await supabase.auth.getSession();
+  if (!data?.session) {
+    const { error } = await supabase.auth.refreshSession();
+    if (error) {
+      console.warn('[ensureSession] No valid session:', error.message);
+    }
+  }
+}
+
 // Helper to handle Supabase errors consistently
 const handleResponse = <T>(data: T | null, error: any, context: string): T => {
   if (error) {
@@ -1937,9 +1949,10 @@ export async function updateAggregatorOrderStatus(orderId: string, status: strin
 // Duplicate and dangling getAnalytics removed
 export async function getRolePermissions() { return {} as RolePermissions; }
 export async function getOutletSettings(outletId: string): Promise<OutletSettings | null> {
+  await ensureSession();
   const { data, error } = await supabase
     .from('outlets')
-    .select('id, name, address, phone, gst_number, fssai_number, logo_url, order_format, social_links, operating_hours, settings')
+    .select('id, name, address, phone, gst_number, fssai_number, logo_url, order_format, social_links, operating_hours, menu_link_url, settings')
     .eq('id', outletId)
     .maybeSingle();
 
@@ -1969,7 +1982,7 @@ export async function getOutletSettings(outletId: string): Promise<OutletSetting
     printerEnabled: s.printer_enabled ?? false,
     kdsEnabled: s.kds_enabled ?? false,
     aggregatorEnabled: s.aggregator_enabled ?? false,
-    menuLinkUrl: s.menu_link_url || '',
+    menuLinkUrl: data.menu_link_url || s.menu_link_url || '',
     khataSettings: s.khata_settings || undefined,
   };
 }
@@ -2014,15 +2027,33 @@ export async function updateOutletSettings(outletId: string, settings: Partial<O
   if (settings.orderFormat !== undefined) updateFields.order_format = settings.orderFormat;
   if (settings.socialLinks !== undefined) updateFields.social_links = settings.socialLinks;
   if (settings.operatingHours !== undefined) updateFields.operating_hours = settings.operatingHours;
+  if (settings.menuLinkUrl !== undefined) updateFields.menu_link_url = settings.menuLinkUrl;
 
-  const { error } = await supabase
+  // Ensure we have a valid authenticated session before updating
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData?.session) {
+    console.warn('[updateOutletSettings] No auth session — attempting refresh');
+    const { error: refreshErr } = await supabase.auth.refreshSession();
+    if (refreshErr) {
+      console.error('[updateOutletSettings] Session refresh failed:', refreshErr);
+      throw new Error('Not authenticated. Please log out and log back in.');
+    }
+  }
+
+  const { data: updated, error } = await supabase
     .from('outlets')
     .update(updateFields)
-    .eq('id', outletId);
+    .eq('id', outletId)
+    .select();
 
   if (error) {
     console.error('[updateOutletSettings] Error:', error);
     throw new Error(error.message || 'Failed to update outlet settings');
+  }
+
+  if (!updated || updated.length === 0) {
+    console.error('[updateOutletSettings] Update returned 0 rows — likely blocked by RLS');
+    throw new Error('Settings could not be saved. Please log out and log back in, then try again.');
   }
 
   return getOutletSettings(outletId);
@@ -2150,6 +2181,7 @@ export interface Customer {
 }
 
 export async function getCustomers(query?: string) {
+  await ensureSession();
   // Fetch latest 100 customers (filtering client-side for robustness)
   const { data, error } = await supabase
     .from('customers')
@@ -2902,6 +2934,7 @@ export interface CustomerStats {
 }
 
 export async function getCustomerStats(customerId: string): Promise<CustomerStats> {
+  await ensureSession();
   // 1. Fetch Orders History
   const { data: orders, error } = await supabase
     .from('orders')

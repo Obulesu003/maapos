@@ -9,6 +9,15 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
+// Restore session on page load — ensures RLS-protected queries work immediately
+if (typeof window !== 'undefined') {
+  supabase.auth.getSession().then(({ data }) => {
+    if (!data?.session) {
+      supabase.auth.refreshSession();
+    }
+  });
+}
+
 // Keep localStorage token in sync when Supabase auto-refreshes the session
 if (typeof window !== 'undefined') {
   supabase.auth.onAuthStateChange((_event, session) => {

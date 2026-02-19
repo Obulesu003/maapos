@@ -164,7 +164,11 @@ export default function CustomerSearchDialog({ onSelect, onSkip, onClose }: { on
                 <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
                 Loading insights...
               </div>
-            ) : profileStats && (
+            ) : !profileStats ? (
+              <div className="py-8 text-center text-slate-500">
+                <p className="text-sm">No insights data available</p>
+              </div>
+            ) : (
               <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
 
                 {/* Staff View - Hide Analytics */}

@@ -190,6 +190,12 @@ export default function CustomerDetailClient() {
                 setProfileStats(stats);
             } catch (err) {
                 console.error("Failed to load detailed stats", err);
+                setProfileStats({
+                    totalVisits: 0, totalSpent: 0, averageBill: 0,
+                    lastVisit: null, visitsThisWeek: 0, visitsThisMonth: 0,
+                    preferredTime: 'N/A', visitsByDay: {}, visitsByHour: {},
+                    recentOrders: []
+                });
             }
 
         } catch (e) {

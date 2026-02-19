@@ -23,13 +23,7 @@ export default function CustomersPage() {
       setCustomers(data);
     } catch (error) {
       console.error('Failed to load customers:', error);
-      // Mock data
-      setCustomers([
-        { id: '1', name: 'John Doe', phone: '9876543210', email: 'john@example.com', loyaltyPoints: 250, totalOrders: 15, totalSpent: 8500 },
-        { id: '2', name: 'Jane Smith', phone: '9876543211', email: 'jane@example.com', loyaltyPoints: 180, totalOrders: 8, totalSpent: 4200 },
-        { id: '3', name: 'Mike Johnson', phone: '9876543212', loyaltyPoints: 420, totalOrders: 25, totalSpent: 15000 },
-        { id: '4', name: 'Sarah Wilson', phone: '9876543213', email: 'sarah@example.com', loyaltyPoints: 90, totalOrders: 5, totalSpent: 2100 },
-      ]);
+      setCustomers([]);
     } finally {
       setIsLoading(false);
     }
