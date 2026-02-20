@@ -3320,13 +3320,16 @@ export async function getAnalytics(
   const prevEnd = new Date(searchEnd.getTime() - duration);
 
   // 2. Fetch Data
+  // NOTE: Orders are created with status='pending' (for KDS) and payment_status='completed'/'credit'.
+  // Filtering by payment_status captures all paid orders regardless of KDS completion.
   const [ordersRes, tablesRes, prevOrdersRes, staffRes] = await Promise.all([
-    // Current Period Orders
+    // Current Period Orders — all paid (completed or credit/borrow)
     supabase.from('orders')
       .select('*, order_items(*)')
       .gte('created_at', startIso)
       .lte('created_at', endIso)
-      .eq('status', 'completed'),
+      .in('payment_status', ['completed', 'credit'])
+      .neq('status', 'cancelled'),
 
     // Active Tables (Snapshot, not historical)
     supabase.from('tables').select('*').eq('status', 'occupied'),
@@ -3336,7 +3339,8 @@ export async function getAnalytics(
       .select('total_amount, id')
       .gte('created_at', prevStart.toISOString())
       .lte('created_at', prevEnd.toISOString())
-      .eq('status', 'completed'),
+      .in('payment_status', ['completed', 'credit'])
+      .neq('status', 'cancelled'),
 
     // Staff Names (for mapping)
     supabase.from('staff').select('id, name')
@@ -3402,26 +3406,27 @@ export async function getAnalytics(
 
   // 5. Deep Breakdown (Items, Categories, Staff)
   const itemMap = new Map<string, number>();
-  const catMap = new Map<string, number>(); // Need category name from items (tricky if not joined)
-  // orders -> order_items (contains product_name, but maybe not category)
-  // If order_items has category, good. If not, we might miss it. 
-  // Schema check: order_items usually has product snapshot. 
-  // Let's assume order_items has product_id, and we fetch Aggregated stats.
-  // For now, rely on `product_name` for items. 
+  const catRevenueMap = new Map<string, number>();
 
   orders.forEach(o => {
     o.order_items?.forEach((i: any) => {
-      // Items
-      itemMap.set(i.product_name, (itemMap.get(i.product_name) || 0) + i.quantity);
+      // Top items by quantity sold
+      const name = i.product_name || 'Unknown';
+      itemMap.set(name, (itemMap.get(name) || 0) + (i.quantity || 1));
 
-      // Categories (Hack: try to infer or skip if strictly needed. 
-      // Real fix: fetch products join. For now, let's skip Aggregation if data missing)
+      // Category revenue — use category field if present, else infer from sale_unit
+      const cat = i.category || (i.sale_unit === 'pack' || i.sale_unit === 'piece' ? 'Cigarettes' : 'Other');
+      catRevenueMap.set(cat, (catRevenueMap.get(cat) || 0) + (i.total_price || 0));
     });
   });
 
   const topItems = Array.from(itemMap.entries())
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
+    .map(([label, value]) => ({ label, value }));
+
+  const categoryPerformance = Array.from(catRevenueMap.entries())
+    .sort((a, b) => b[1] - a[1])
     .map(([label, value]) => ({ label, value }));
 
   // Staff Performance
@@ -3439,19 +3444,24 @@ export async function getAnalytics(
     .sort((a, b) => b.sales - a.sales)
     .slice(0, 5);
 
+  // grossSales = revenue before discounts were applied
+  // netSales   = revenue after discounts (what was actually collected, before tax)
+  const grossSales = totalSales + totalDiscount;
+  const netSales = totalSales - totalTax;
+
   return {
     todaySales: totalSales,
-    grossSales: totalSales + totalDiscount, // Rough approx
-    netSales: totalSales - totalTax,
+    grossSales,
+    netSales,
     totalTax,
     totalDiscount,
     ordersToday: totalOrders,
     avgOrderValue,
     activeTables,
-    hourlySales: denseHourly.length > 0 ? denseHourly : [{ label: 'No Data', value: 0 }],
+    hourlySales: denseHourly.length > 0 ? denseHourly : [],
     paymentMethods,
     topItems,
-    categoryPerformance: [], // Placeholder until we join categories
+    categoryPerformance,
     staffPerformance,
     comparisons: {
       sales: calcChange(totalSales, prevSales),
