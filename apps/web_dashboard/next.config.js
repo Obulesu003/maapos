@@ -22,19 +22,7 @@ const nextConfig = {
         remotePatterns: [
             {
                 protocol: 'https',
-                hostname: 'images.unsplash.com',
-            },
-            {
-                protocol: 'https',
-                hostname: 'plus.unsplash.com',
-            },
-            {
-                protocol: 'https',
-                hostname: 'utfs.io',
-            },
-            {
-                protocol: 'https',
-                hostname: '*.supabase.co',
+                hostname: '**',  // Allow all HTTPS image sources (product images from various CDNs)
             },
             {
                 protocol: 'http',
@@ -76,7 +64,7 @@ const nextConfig = {
                                 "default-src 'self'",
                                 "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://checkout.razorpay.com",
                                 "style-src 'self' 'unsafe-inline'",
-                                "img-src 'self' data: blob: https://images.unsplash.com https://plus.unsplash.com https://utfs.io https://*.supabase.co",
+                                "img-src 'self' data: blob: https:",
                                 "font-src 'self' data:",
                                 "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.razorpay.com https://checkout.razorpay.com",
                                 "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
