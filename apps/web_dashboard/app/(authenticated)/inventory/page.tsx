@@ -7,7 +7,7 @@ import { useToastActions } from '../../lib/toast-context';
 import { useConfirm } from '../../lib/confirm-context';
 
 // Fallback categories if API fails
-const DEFAULT_CATEGORIES = ['Cigarettes', 'Coffee', 'Milkshakes', 'Rice', 'Snacks', 'Beverages', 'Vegetables', 'Raw Materials', 'Other'];
+const DEFAULT_CATEGORIES = ['Cigarettes', 'Cigars', 'Cigarillos', 'Coffee', 'Milkshakes', 'Rice', 'Snacks', 'Beverages', 'Vegetables', 'Raw Materials', 'Other'];
 
 const INVOICE_BLACKLIST = [
   'fssai', 'invoice', 'gstin', 'order id', 'date', 'place of supply',
