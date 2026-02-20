@@ -16,7 +16,7 @@ export const PRODUCT_DATABASE = [
         variants: ['Kings', 'Lights', 'Small', 'Super Star', 'Premium Lights', 'Indie Mint'],
         images: {
             'Kings':          'https://www.driftbasket.com/wp-content/uploads/2024/05/IND_MUM_H1_015_4.jpg',
-            'Lights':         'https://blinkit.com/cdn-cgi/image/f=auto,fit=cover,q=80,w=300,h=300/rms/media/products/Gold_Flake_KIngs_Lights.jpg',
+            'Lights':         'https://www.driftbasket.com/wp-content/uploads/2024/05/IND_MUM_H1_015_4.jpg',
             'Small':          'https://www.driftbasket.com/wp-content/uploads/2024/05/IND_MUM_H1_015_4.jpg',
             'Super Star':     `${WIKI}/Gold_flake_superster_cigarette.jpg`,
             'Premium Lights': 'https://www.driftbasket.com/wp-content/uploads/2024/05/IND_MUM_H1_015_4.jpg',
