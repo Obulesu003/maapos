@@ -2,7 +2,6 @@
 const SUTTA = 'https://cdn.dotpe.in/longtail/store-items/8498388';
 const PUFF = 'https://www.therollnpuff.com/cdn/shop';
 const WIKI = 'https://commons.wikimedia.org/wiki/Special:FilePath';
-const WU = 'https://upload.wikimedia.org/wikipedia/commons';
 
 export const PRODUCT_DATABASE = [
 
@@ -223,8 +222,8 @@ export const PRODUCT_DATABASE = [
         images: {
             'Red':          `${PUFF}/files/10834332-851e-4e3b-8f02-25b3e46741ac.webp?v=1702812088`,
             'Gold':         `${PUFF}/files/WhatsApp-Image-2022-07-22-at-4.42.01-PM.jpg?v=1707997442`,
-            'Lights':       `${WU}/e/e0/Pack_of_Marlboro_Gold_Soft_Pack.jpg`,
-            'Advance':      `${WU}/e/e0/Pack_of_Marlboro_Gold_Soft_Pack.jpg`,
+            'Lights':       `${PUFF}/files/WhatsApp-Image-2022-07-22-at-4.42.01-PM.jpg?v=1707997442`,
+            'Advance':      `${PUFF}/files/WhatsApp-Image-2022-07-22-at-4.42.01-PM.jpg?v=1707997442`,
             'Double Burst': `${PUFF}/files/images--_2024-07-14T144948.931.jpg?v=1722446915`,
             'Fuse Beyond':  `${PUFF}/files/images--_2024-07-14T144948.931.jpg?v=1722446915`,
             'Compact':      `${PUFF}/files/10834332-851e-4e3b-8f02-25b3e46741ac.webp?v=1702812088`,
