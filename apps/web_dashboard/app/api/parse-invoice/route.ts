@@ -190,52 +190,53 @@ async function extractRows(buffer: ArrayBuffer): Promise<Row[]> {
     /* webpackIgnore: true */ 'pdfjs-dist/legacy/build/pdf.mjs'
   ) as any;
 
-  // In Node.js we must use workerPort (a Node.js worker_threads.Worker), NOT workerSrc.
-  // workerSrc triggers browser-style Web Worker creation which doesn't exist in Node.js
-  // and causes "setting up fake worker failed". workerPort hands pdfjs-dist an already-
-  // running worker object it can postMessage to directly, bypassing all browser APIs.
-  const path = require('path') as typeof import('path');
-  const { Worker: NodeWorker } = require('worker_threads') as typeof import('worker_threads');
-  const pkgDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
-  const workerFile = path.join(pkgDir, 'legacy', 'build', 'pdf.worker.mjs');
-  const nodeWorker = new NodeWorker(workerFile);
-  pdfjs.GlobalWorkerOptions.workerPort = nodeWorker as any;
+  // Use a bare module specifier for workerSrc — NOT a file:// path.
+  //
+  // Why: our code is compiled by webpack, so require.resolve() returns a webpack
+  // module ID or a build-time absolute path that no longer exists at runtime in
+  // the deployment environment → "path argument must be a string" errors.
+  //
+  // With a bare specifier, pdfjs-dist's built-in "fake worker" does
+  //   await import('pdfjs-dist/legacy/build/pdf.worker.mjs')
+  // which uses Node.js's native ESM resolution (node_modules lookup) and works
+  // in every environment.  MessageChannel — needed by the fake worker — is a
+  // Node.js 15+ built-in.  Everything runs in-thread, so the DOMMatrix polyfill
+  // above also covers the worker code.
+  if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+    pdfjs.GlobalWorkerOptions.workerSrc = 'pdfjs-dist/legacy/build/pdf.worker.mjs';
+  }
 
-  try {
-    const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
-    const allRows: Row[] = [];
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
+  const allRows: Row[] = [];
 
-    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-      const page    = await pdf.getPage(pageNum);
-      const content = await page.getTextContent();
+  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    const page    = await pdf.getPage(pageNum);
+    const content = await page.getTextContent();
 
-      // Group text items by Y coordinate (4-unit tolerance)
-      const rowMap = new Map<number, Cell[]>();
-      for (const item of content.items as any[]) {
-        const rawY = Math.round(item.transform[5]);
-        const x    = Math.round(item.transform[4]);
-        const text = (item.str as string).trim();
-        if (!text) continue;
+    // Group text items by Y coordinate (4-unit tolerance)
+    const rowMap = new Map<number, Cell[]>();
+    for (const item of content.items as any[]) {
+      const rawY = Math.round(item.transform[5]);
+      const x    = Math.round(item.transform[4]);
+      const text = (item.str as string).trim();
+      if (!text) continue;
 
-        let key = rawY;
-        for (const existingY of rowMap.keys()) {
-          if (Math.abs(existingY - rawY) < 4) { key = existingY; break; }
-        }
-        if (!rowMap.has(key)) rowMap.set(key, []);
-        rowMap.get(key)!.push({ x, text });
+      let key = rawY;
+      for (const existingY of rowMap.keys()) {
+        if (Math.abs(existingY - rawY) < 4) { key = existingY; break; }
       }
-
-      // Sort top-to-bottom (high Y = top in PDF coordinate system)
-      const sortedY = Array.from(rowMap.keys()).sort((a, b) => b - a);
-      for (const y of sortedY) {
-        allRows.push(rowMap.get(y)!.sort((a, b) => a.x - b.x));
-      }
+      if (!rowMap.has(key)) rowMap.set(key, []);
+      rowMap.get(key)!.push({ x, text });
     }
 
-    return allRows;
-  } finally {
-    await nodeWorker.terminate();
+    // Sort top-to-bottom (high Y = top in PDF coordinate system)
+    const sortedY = Array.from(rowMap.keys()).sort((a, b) => b - a);
+    for (const y of sortedY) {
+      allRows.push(rowMap.get(y)!.sort((a, b) => a.x - b.x));
+    }
   }
+
+  return allRows;
 }
 
 // Helper: join all cells in a row into a plain string
