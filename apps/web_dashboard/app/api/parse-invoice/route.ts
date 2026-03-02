@@ -1,5 +1,88 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Node.js polyfills for browser APIs that pdfjs-dist requires at runtime.
+// These must be installed before pdfjs-dist is imported.
+// ─────────────────────────────────────────────────────────────────────────────
+
+(function installPdfjsNodePolyfills() {
+  const g = globalThis as any;
+
+  // DOMMatrix — used for coordinate transforms in text content extraction
+  if (!g.DOMMatrix) {
+    g.DOMMatrix = class DOMMatrix {
+      a: number; b: number; c: number; d: number; e: number; f: number;
+      constructor(init?: number[] | string) {
+        this.a = 1; this.b = 0; this.c = 0; this.d = 1; this.e = 0; this.f = 0;
+        if (Array.isArray(init) && init.length === 6) {
+          [this.a, this.b, this.c, this.d, this.e, this.f] = init as number[];
+        }
+      }
+      get m11() { return this.a; } get m12() { return this.b; }
+      get m13() { return 0; }     get m14() { return 0; }
+      get m21() { return this.c; } get m22() { return this.d; }
+      get m23() { return 0; }     get m24() { return 0; }
+      get m31() { return 0; }     get m32() { return 0; }
+      get m33() { return 1; }     get m34() { return 0; }
+      get m41() { return this.e; } get m42() { return this.f; }
+      get m43() { return 0; }     get m44() { return 1; }
+      transformPoint(p: { x: number; y: number }) {
+        return { x: this.a * p.x + this.c * p.y + this.e,
+                 y: this.b * p.x + this.d * p.y + this.f, z: 0, w: 1 };
+      }
+      multiply(m: any): any {
+        return new g.DOMMatrix([
+          this.a * m.a + this.c * m.b, this.b * m.a + this.d * m.b,
+          this.a * m.c + this.c * m.d, this.b * m.c + this.d * m.d,
+          this.a * m.e + this.c * m.f + this.e,
+          this.b * m.e + this.d * m.f + this.f,
+        ]);
+      }
+      inverse(): any {
+        const det = this.a * this.d - this.b * this.c;
+        if (det === 0) return new g.DOMMatrix();
+        return new g.DOMMatrix([
+           this.d / det, -this.b / det,
+          -this.c / det,  this.a / det,
+          (this.c * this.f - this.d * this.e) / det,
+          (this.b * this.e - this.a * this.f) / det,
+        ]);
+      }
+      static fromMatrix(m: any) { return new g.DOMMatrix([m.a,m.b,m.c,m.d,m.e,m.f]); }
+    };
+  }
+
+  // Path2D — referenced by pdfjs internals; not needed for text extraction
+  if (!g.Path2D) {
+    g.Path2D = class Path2D {
+      constructor(_path?: any) {}
+      moveTo() {} lineTo() {} bezierCurveTo() {} quadraticCurveTo() {}
+      arc() {} arcTo() {} ellipse() {} rect() {} closePath() {}
+      addPath() {}
+    };
+  }
+
+  // OffscreenCanvas — pdfjs checks for it; stub prevents ReferenceErrors
+  if (!g.OffscreenCanvas) {
+    g.OffscreenCanvas = class OffscreenCanvas {
+      width: number; height: number;
+      constructor(w: number, h: number) { this.width = w; this.height = h; }
+      getContext() { return null; }
+    };
+  }
+
+  // ImageData — used in canvas rendering paths; not needed for text-only
+  if (!g.ImageData) {
+    g.ImageData = class ImageData {
+      data: Uint8ClampedArray; width: number; height: number;
+      constructor(w: number, h: number) {
+        this.width = w; this.height = h;
+        this.data = new Uint8ClampedArray(w * h * 4);
+      }
+    };
+  }
+})();
+
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
