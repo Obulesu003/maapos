@@ -107,11 +107,13 @@ async function extractRows(buffer: ArrayBuffer): Promise<Row[]> {
     /* webpackIgnore: true */ 'pdfjs-dist/legacy/build/pdf.mjs'
   ) as any;
 
+  // In the Node.js (server-side) environment the web worker isn't needed.
+  // pdfjs-dist will use its fake/synchronous worker when workerSrc is not set
+  // and the package is treated as a server external (see next.config.js).
   if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-      'pdfjs-dist/legacy/build/pdf.worker.mjs',
-      import.meta.url,
-    ).toString();
+    // Use the worker bundled alongside the main library
+    const workerFile = require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = `file://${workerFile}`;
   }
 
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;

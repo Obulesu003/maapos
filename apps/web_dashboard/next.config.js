@@ -5,6 +5,8 @@ const isCapacitorBuild = process.env.CAPACITOR_BUILD === '1';
 const nextConfig = {
     // Enable static export only for Capacitor builds
     ...(isCapacitorBuild && { output: 'export' }),
+    // Don't bundle pdfjs-dist — it's ESM-only and is used server-side in API routes
+    serverExternalPackages: ['pdfjs-dist'],
     eslint: {
         // Warning: This allows production builds to successfully complete even if
         // your project has ESLint errors.
