@@ -696,128 +696,32 @@ function BillUploadModal({ onClose, onSuccess, categories }: { onClose: () => vo
   const parsePDF = async (file: File) => {
     setParsing(true);
     try {
-      // Use PDF.js from CDN (Legacy build for stability)
-      if (!(window as any).pdfjsLib) {
-        await new Promise((resolve, reject) => {
-          const script = document.createElement('script');
-          script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js';
-          script.onload = resolve;
-          script.onerror = () => reject(new Error('Failed to load PDF.js from CDN'));
-          document.head.appendChild(script);
-        });
+      // Send PDF to server-side API route (avoids CSP issues with CDN scripts)
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const res = await fetch('/api/parse-invoice', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Server failed to parse the invoice');
       }
 
-      const pdfjsLib = (window as any).pdfjsLib;
-      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
-
-      const buffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
-
-      let fullText = '';
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const content = await page.getTextContent();
-
-        // Group items by Y coordinate (row) to reconstruct lines properly
-        const rows: { y: number; text: string; x: number }[] = [];
-
-        for (const item of content.items as any[]) {
-          const y = Math.round(item.transform[5]);
-          const x = Math.round(item.transform[4]);
-          const text = item.str;
-
-          // Find existing row within 4 units of Y tolerance
-          const row = rows.find(r => Math.abs(r.y - y) < 5);
-          if (row) {
-            // Improve this by appending based on X, but simple append works for sorted content
-            row.text += ' ' + text;
-          } else {
-            rows.push({ y, text, x });
-          }
-        }
-
-        // Sort rows top-to-bottom (PDF Y is bottom-left origin, so descend)
-        rows.sort((a, b) => b.y - a.y);
-        fullText += rows.map(r => r.text).join('\n') + '\n';
-      }
-
-      console.log('Parsed PDF Text:', fullText); // For debugging
-
-      // Parse text to find items (line-by-line)
-      const lines = fullText.split('\n');
-      const items: ParsedBillItem[] = [];
-
-      // Regex Patterns
-      // 1. Specific User Invoice: SrNo UPC Name MRP Disc Qty Total ...
-      // Line ex: "1 551... Coriander... 16.50 0.00 2 33.00..."
-      // Matches: Name (grp 1), Price (grp 2), Qty (grp 3)
-      // We look for the sequence: Price(float) Space Disc(float) Space Qty(num) Space Total(float)
-      const pInvoice = /(.+?)\s+(\d+\.\d{2})\s+\d+\.\d{2}\s+(\d+(?:\.\d+)?)\s+\d+\.\d{2}/;
-
-      // 2. Generic: Name ... Qty ... Price (e.g. "Marlboro 10 220")
-      const p1 = /^(.+?)\s+(\d+(?:\.\d+)?)\s*(?:x|×|@)?\s*₹?\s*(\d+(?:\.\d+)?)$/i;
-
-      // 3. Generic: SlNo Name ... Qty ... Price
-      const p2 = /^\d+\s+(.+?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/i;
-
-      // 4. Loose: Name ... Qty ... Price (End of line)
-      const p3 = /(.+?)\s+(\d+)\s+([0-9.]+)$/;
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.length < 3) continue;
-
-        let name = '', quantity = 1, price = 0;
-        let matched = false;
-
-        // 1. Try Specific Invoice Pattern
-        let match = trimmed.match(pInvoice);
-        if (match) {
-          let rawName = match[1].trim();
-          // Clean up leading SrNo (digits) and UPC (digits/spaces)
-          rawName = rawName.replace(/^\d+\s+/, '').replace(/^[\d\s]+/, '');
-          name = rawName;
-          // Group 2 is Price, Group 3 is Qty in this specific regex
-          price = parseFloat(match[2]);
-          quantity = parseFloat(match[3]);
-          matched = true;
-        }
-        // 2. Try Generic Patterns
-        else {
-          match = trimmed.match(p1) || trimmed.match(p2) || trimmed.match(p3);
-          if (match) {
-            // Generic logic: Group 1=Name, Group 2=Qty, Group 3=Price
-            name = match[1].trim();
-            quantity = parseFloat(match[2]);
-            price = parseFloat(match[3]);
-            matched = true;
-          }
-        }
-
-        if (matched) {
-          if (name.length < 2 || INVOICE_BLACKLIST.some(k => name.toLowerCase().includes(k))) continue;
-
-          items.push({
-            name,
-            quantity: quantity || 1,
-            price: price || 0,
-            unit: 'pc',
-            category: guessCategory(name),
-            selected: true,
-          });
-        }
-      }
+      const items: ParsedBillItem[] = data.items ?? [];
 
       if (items.length === 0) {
-        setError('Could not extract items from PDF. Try Excel format for better results.');
+        setError('No items found in this PDF. Try Excel (.xlsx) format for better results.');
       } else {
         setParsedItems(items);
         setError(null);
       }
-
     } catch (err: any) {
       console.error('PDF parse error:', err);
-      setError(`Failed to parse PDF: ${err.message || 'Unknown error'}. Try Excel format instead.`);
+      setError(err.message || 'Failed to parse PDF. Try Excel format instead.');
     } finally {
       setParsing(false);
     }
