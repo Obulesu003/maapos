@@ -190,50 +190,52 @@ async function extractRows(buffer: ArrayBuffer): Promise<Row[]> {
     /* webpackIgnore: true */ 'pdfjs-dist/legacy/build/pdf.mjs'
   ) as any;
 
-  // In the Node.js (server-side) environment the web worker isn't needed.
-  // We resolve the worker path via the package.json entry (a JSON file that webpack
-  // handles safely) instead of directly referencing the ESM .mjs worker file,
-  // which would trigger webpack's "ESM package needs import()" error.
-  if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-    const path = require('path') as typeof import('path');
-    // require.resolve('pdfjs-dist/package.json') is safe for webpack (JSON, not ESM).
-    // From there we construct the worker path manually.
-    const pkgDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
-    const workerFile = path.join(pkgDir, 'legacy', 'build', 'pdf.worker.mjs');
-    pdfjs.GlobalWorkerOptions.workerSrc = `file://${workerFile}`;
-  }
+  // In Node.js we must use workerPort (a Node.js worker_threads.Worker), NOT workerSrc.
+  // workerSrc triggers browser-style Web Worker creation which doesn't exist in Node.js
+  // and causes "setting up fake worker failed". workerPort hands pdfjs-dist an already-
+  // running worker object it can postMessage to directly, bypassing all browser APIs.
+  const path = require('path') as typeof import('path');
+  const { Worker: NodeWorker } = require('worker_threads') as typeof import('worker_threads');
+  const pkgDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
+  const workerFile = path.join(pkgDir, 'legacy', 'build', 'pdf.worker.mjs');
+  const nodeWorker = new NodeWorker(workerFile);
+  pdfjs.GlobalWorkerOptions.workerPort = nodeWorker as any;
 
-  const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
-  const allRows: Row[] = [];
+  try {
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
+    const allRows: Row[] = [];
 
-  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-    const page  = await pdf.getPage(pageNum);
-    const content = await page.getTextContent();
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      const page    = await pdf.getPage(pageNum);
+      const content = await page.getTextContent();
 
-    // Group text items by Y coordinate (4-unit tolerance)
-    const rowMap = new Map<number, Cell[]>();
-    for (const item of content.items as any[]) {
-      const rawY = Math.round(item.transform[5]);
-      const x    = Math.round(item.transform[4]);
-      const text = (item.str as string).trim();
-      if (!text) continue;
+      // Group text items by Y coordinate (4-unit tolerance)
+      const rowMap = new Map<number, Cell[]>();
+      for (const item of content.items as any[]) {
+        const rawY = Math.round(item.transform[5]);
+        const x    = Math.round(item.transform[4]);
+        const text = (item.str as string).trim();
+        if (!text) continue;
 
-      let key = rawY;
-      for (const existingY of rowMap.keys()) {
-        if (Math.abs(existingY - rawY) < 4) { key = existingY; break; }
+        let key = rawY;
+        for (const existingY of rowMap.keys()) {
+          if (Math.abs(existingY - rawY) < 4) { key = existingY; break; }
+        }
+        if (!rowMap.has(key)) rowMap.set(key, []);
+        rowMap.get(key)!.push({ x, text });
       }
-      if (!rowMap.has(key)) rowMap.set(key, []);
-      rowMap.get(key)!.push({ x, text });
+
+      // Sort top-to-bottom (high Y = top in PDF coordinate system)
+      const sortedY = Array.from(rowMap.keys()).sort((a, b) => b - a);
+      for (const y of sortedY) {
+        allRows.push(rowMap.get(y)!.sort((a, b) => a.x - b.x));
+      }
     }
 
-    // Sort top-to-bottom (high Y = top in PDF coordinate system)
-    const sortedY = Array.from(rowMap.keys()).sort((a, b) => b - a);
-    for (const y of sortedY) {
-      allRows.push(rowMap.get(y)!.sort((a, b) => a.x - b.x));
-    }
+    return allRows;
+  } finally {
+    await nodeWorker.terminate();
   }
-
-  return allRows;
 }
 
 // Helper: join all cells in a row into a plain string
