@@ -108,11 +108,15 @@ async function extractRows(buffer: ArrayBuffer): Promise<Row[]> {
   ) as any;
 
   // In the Node.js (server-side) environment the web worker isn't needed.
-  // pdfjs-dist will use its fake/synchronous worker when workerSrc is not set
-  // and the package is treated as a server external (see next.config.js).
+  // We resolve the worker path via the package.json entry (a JSON file that webpack
+  // handles safely) instead of directly referencing the ESM .mjs worker file,
+  // which would trigger webpack's "ESM package needs import()" error.
   if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-    // Use the worker bundled alongside the main library
-    const workerFile = require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
+    const path = require('path') as typeof import('path');
+    // require.resolve('pdfjs-dist/package.json') is safe for webpack (JSON, not ESM).
+    // From there we construct the worker path manually.
+    const pkgDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
+    const workerFile = path.join(pkgDir, 'legacy', 'build', 'pdf.worker.mjs');
     pdfjs.GlobalWorkerOptions.workerSrc = `file://${workerFile}`;
   }
 
