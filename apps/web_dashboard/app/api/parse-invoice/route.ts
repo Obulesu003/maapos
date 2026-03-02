@@ -2,7 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Node.js polyfills for browser APIs that pdfjs-dist requires at runtime.
-// These must be installed before pdfjs-dist is imported.
+//
+// WHY THIS BLOCK RUNS HERE (top-level, before any import):
+//   pdfjs-dist is loaded via a dynamic import() below.  The IIFE runs
+//   synchronously before that import executes, so by the time pdfjs-dist
+//   initialises its module-level code the globals are already in place.
+//
+// WHY NOT `import pdfjs from 'pdfjs-dist'` AT THE TOP:
+//   pdfjs-dist 5.x is pure ESM.  Next.js 14 compiles API routes to CJS.
+//   A static import of an ESM-only package from CJS throws ERR_REQUIRE_ESM.
+//   The dynamic import() below avoids this; Next.js's webpackIgnore comment
+//   tells webpack to leave that import() untouched so Node.js resolves it
+//   natively at runtime.
 // ─────────────────────────────────────────────────────────────────────────────
 
 (function installPdfjsNodePolyfills() {
@@ -79,6 +90,19 @@ import { NextRequest, NextResponse } from 'next/server';
         this.width = w; this.height = h;
         this.data = new Uint8ClampedArray(w * h * 4);
       }
+    };
+  }
+
+  // document — pdfjs reads ownerDocument for font/style operations.
+  // A minimal stub prevents ReferenceErrors in non-rendering code paths.
+  if (!g.document) {
+    g.document = {
+      createElement: () => ({ style: {}, width: 0, height: 0, getContext: () => null }),
+      createElementNS: () => ({ style: {}, appendChild: () => {} }),
+      head: { appendChild: () => {}, removeChild: () => {} },
+      body: { appendChild: () => {}, removeChild: () => {} },
+      fonts: { ready: Promise.resolve(), load: () => Promise.resolve([]) },
+      getElementById: () => null,
     };
   }
 })();
@@ -186,27 +210,58 @@ function isSkipLine(text: string): boolean {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function extractRows(buffer: ArrayBuffer): Promise<Row[]> {
+  // WHY webpackIgnore:
+  //   Next.js 14 compiles API routes to CJS.  pdfjs-dist 5.x is pure ESM.
+  //   A static import would throw ERR_REQUIRE_ESM at build time.
+  //   The webpackIgnore comment makes webpack leave this import() as-is,
+  //   so Node.js resolves pdfjs-dist natively at runtime from node_modules.
+  //
+  // WHY serverComponentsExternalPackages in next.config.js:
+  //   Belt-and-suspenders: tells webpack's module graph not to bundle pdfjs-dist
+  //   even if a static analysis path somehow reaches it.
   const pdfjs = await import(
     /* webpackIgnore: true */ 'pdfjs-dist/legacy/build/pdf.mjs'
   ) as any;
 
-  // Use a bare module specifier for workerSrc — NOT a file:// path.
+  // WHY we set workerSrc unconditionally (not behind `if (!...)`):
+  //   pdfjs-dist 5.x detects isNodeJS=true in its static {} initialiser and
+  //   immediately sets GlobalWorkerOptions.workerSrc = "./pdf.worker.mjs".
+  //   That happens BEFORE this line runs.  A conditional `if (!workerSrc)`
+  //   check would always be false and would never take effect — dead code.
   //
-  // Why: our code is compiled by webpack, so require.resolve() returns a webpack
-  // module ID or a build-time absolute path that no longer exists at runtime in
-  // the deployment environment → "path argument must be a string" errors.
-  //
-  // With a bare specifier, pdfjs-dist's built-in "fake worker" does
-  //   await import('pdfjs-dist/legacy/build/pdf.worker.mjs')
-  // which uses Node.js's native ESM resolution (node_modules lookup) and works
-  // in every environment.  MessageChannel — needed by the fake worker — is a
-  // Node.js 15+ built-in.  Everything runs in-thread, so the DOMMatrix polyfill
-  // above also covers the worker code.
-  if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-    pdfjs.GlobalWorkerOptions.workerSrc = 'pdfjs-dist/legacy/build/pdf.worker.mjs';
-  }
+  //   We override it with the bare module specifier so pdfjs's internal
+  //   `await import(this.workerSrc)` (inside _setupFakeWorkerGlobal) is
+  //   resolved by Node.js's own node_modules lookup rather than a relative
+  //   path from pdfjs's location.  Both work, but the bare specifier is
+  //   explicit and consistent across all deployment environments.
+  pdfjs.GlobalWorkerOptions.workerSrc = 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 
-  const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
+  // WHY these getDocument() options:
+  //   - data: ArrayBuffer        → in-memory load, no file:// URL needed
+  //   - useSystemFonts: false    → disable system font scanning on the server
+  //   - isEvalSupported: false   → don't allow eval() in compiled fonts
+  //   - disableFontFace: true    → skip @font-face injection (no DOM needed)
+  //   - stopAtErrors: false      → keep going if individual objects are corrupt
+  //   - useWorkerFetch: false    → don't use fetch() for CMaps/fonts (no browser)
+  //   - isOffscreenCanvasSupported: false → skip OffscreenCanvas code paths
+  //   - isImageDecoderSupported: false    → skip ImageDecoder (browser API)
+  //   - useWasm: false           → disable WASM paths (not needed for text only)
+  //   These options minimise the surface area of browser / Node-21+ APIs that
+  //   pdfjs-dist might try to call.  Text extraction (getTextContent) works
+  //   fine without any of these features.
+  const loadingTask = pdfjs.getDocument({
+    data: new Uint8Array(buffer),
+    useSystemFonts: false,
+    isEvalSupported: false,
+    disableFontFace: true,
+    stopAtErrors: false,
+    useWorkerFetch: false,
+    isOffscreenCanvasSupported: false,
+    isImageDecoderSupported: false,
+    useWasm: false,
+  });
+
+  const pdf = await loadingTask.promise;
   const allRows: Row[] = [];
 
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {

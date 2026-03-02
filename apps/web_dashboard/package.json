@@ -14,6 +14,9 @@
     "build:android": "bash scripts/cap-build.sh && cd android && ./gradlew bundleRelease",
     "build:ios": "bash scripts/cap-build.sh && cd ios/App && xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -archivePath build/MaaPOS.xcarchive archive"
   },
+  "engines": {
+    "node": ">=20.16.0"
+  },
   "dependencies": {
     "@capacitor/core": "^8.1.0",
     "@capacitor/splash-screen": "^8.0.1",

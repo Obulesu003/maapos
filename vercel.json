@@ -1,4 +1,10 @@
 {
     "$schema": "https://openapi.vercel.sh/vercel.json",
-    "version": 2
+    "version": 2,
+    "functions": {
+        "apps/web_dashboard/app/api/parse-invoice/route.ts": {
+            "runtime": "nodejs20.x",
+            "maxDuration": 30
+        }
+    }
 }
