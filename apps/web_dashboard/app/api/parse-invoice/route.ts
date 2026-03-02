@@ -105,6 +105,13 @@ import { NextRequest, NextResponse } from 'next/server';
       getElementById: () => null,
     };
   }
+
+  // self — worker scripts reference `self` as the global object (= window in browsers).
+  // In Node.js it's undefined; aliasing it to globalThis makes those references safe.
+  if (!g.self) g.self = g;
+
+  // window — legacy pdfjs code sometimes reads window.pdfjsWorker after loadScript().
+  if (!g.window) g.window = g;
 })();
 
 export async function POST(req: NextRequest) {
@@ -223,18 +230,31 @@ async function extractRows(buffer: ArrayBuffer): Promise<Row[]> {
     /* webpackIgnore: true */ 'pdfjs-dist/legacy/build/pdf.mjs'
   ) as any;
 
-  // WHY we set workerSrc unconditionally (not behind `if (!...)`):
-  //   pdfjs-dist 5.x detects isNodeJS=true in its static {} initialiser and
-  //   immediately sets GlobalWorkerOptions.workerSrc = "./pdf.worker.mjs".
-  //   That happens BEFORE this line runs.  A conditional `if (!workerSrc)`
-  //   check would always be false and would never take effect — dead code.
+  // WHY we pre-import the worker and set globalThis.pdfjsWorker:
   //
-  //   We override it with the bare module specifier so pdfjs's internal
-  //   `await import(this.workerSrc)` (inside _setupFakeWorkerGlobal) is
-  //   resolved by Node.js's own node_modules lookup rather than a relative
-  //   path from pdfjs's location.  Both work, but the bare specifier is
-  //   explicit and consistent across all deployment environments.
-  pdfjs.GlobalWorkerOptions.workerSrc = 'pdfjs-dist/legacy/build/pdf.worker.mjs';
+  //   pdfjs-dist's fake-worker setup (_setupFakeWorkerGlobal) first calls
+  //   getMainThreadWorkerMessageHandler(), which reads:
+  //     globalThis?.pdfjsWorker?.WorkerMessageHandler
+  //   If that value is present it returns immediately — no internal import() call.
+  //
+  //   If globalThis.pdfjsWorker is NOT set, pdfjs falls back to:
+  //     await import(GlobalWorkerOptions.workerSrc)
+  //   That import is executed from inside pdfjs-dist's own ESM module and can
+  //   fail in serverless environments (wrong resolution context, bundling artefacts,
+  //   missing file in the deployment snapshot) → "setting up fake worker failed".
+  //
+  //   Pre-importing the worker ourselves with webpackIgnore gives Node.js full
+  //   control of the resolution (standard node_modules lookup) and exposes the
+  //   WorkerMessageHandler directly on globalThis, bypassing the internal import().
+  //   This is the documented escape hatch in pdfjs-dist for embedded/SSR use.
+  if (!(globalThis as any).pdfjsWorker?.WorkerMessageHandler) {
+    const workerMod = await import(
+      /* webpackIgnore: true */ 'pdfjs-dist/legacy/build/pdf.worker.mjs'
+    ) as any;
+    (globalThis as any).pdfjsWorker = {
+      WorkerMessageHandler: workerMod.WorkerMessageHandler,
+    };
+  }
 
   // WHY these getDocument() options:
   //   - data: ArrayBuffer        → in-memory load, no file:// URL needed
