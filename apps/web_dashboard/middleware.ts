@@ -80,6 +80,13 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Always allow same-origin requests: Origin matches the request's own Host.
+  // This covers any deployment URL without needing NEXT_PUBLIC_APP_URL configured.
+  const host = request.headers.get('host');
+  if (host && (origin === `https://${host}` || origin === `http://${host}`)) {
+    return NextResponse.next();
+  }
+
   const allowed = getAllowedOrigins();
   if (!allowed.some((a) => origin === a)) {
     return new NextResponse(
