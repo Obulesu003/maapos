@@ -3472,7 +3472,7 @@ export async function getAnalytics(
 }
 export interface CreateGuestOrderRequest {
   outletId: string;
-  staffId: string;
+  staffId: string | null;  // null for guest orders (staff_id FK is nullable)
   orderType: 'dine_in' | 'takeaway' | 'delivery';
   items: CartItem[];
   total: number;
@@ -3495,6 +3495,8 @@ export interface CartItem {
 
 export async function createGuestOrder(order: CreateGuestOrderRequest, profile: GuestProfile) {
   // 1. Create/Update Guest Profile
+  //    Upsert first so the guest_phone FK on orders is satisfied.
+  //    Errors here are logged but should not silently allow a broken order insert.
   const { error: profileError } = await supabase
     .from('guest_profiles')
     .upsert({
@@ -3505,45 +3507,110 @@ export async function createGuestOrder(order: CreateGuestOrderRequest, profile: 
     }, { onConflict: 'phone' });
 
   if (profileError) {
-    console.warn('Guest profile upsert failed, proceeding with order...', profileError);
+    // Surface this error — a silently failing profile upsert will break the
+    // guest_phone FK on the orders insert.
+    console.error('[createGuestOrder] Guest profile upsert failed:', profileError);
+    throw new Error(`Guest profile could not be saved: ${profileError.message}`);
   }
 
-  // 2. Create Order
-  const { data: orderData, error: orderError } = await supabase
-    .from('orders')
-    .insert({
-      outlet_id: order.outletId,
-      staff_id: order.staffId, // 'guest_user'
-      order_type: order.orderType,
-      status: 'pending', // Kitchen needs to accept
-      total_amount: order.total,
-      guest_phone: order.guestPhone,
-      payment_status: order.paymentStatus || 'pending',
-      payment_method: order.paymentMethod || 'cash',
-      notes: order.transactionId ? `UTR: ${order.transactionId}` : (order.notes || null)
-    })
-    .select()
-    .single();
-
-  if (orderError) throw orderError;
-
-  // 3. Create Order Items
-  const orderItems = order.items.map(item => ({
-    order_id: orderData.id,
+  // 2. Build items payload for the RPC (same shape as the POS flow)
+  //    The create_order_with_inventory RPC handles: order insert, order_items insert,
+  //    recipe lookup, stock_items decrement, and inventory_transactions insert.
+  const itemsJson = order.items.map(item => ({
+    product_id: item.productId,
     product_name: item.productName,
     quantity: item.quantity,
     unit_price: item.unitPrice,
     total_price: item.unitPrice * item.quantity,
-    status: 'pending'
+    sale_unit: item.saleUnit || 'pack',
+    pieces_per_pack: null,
   }));
 
-  const { error: itemsError } = await supabase
-    .from('order_items')
-    .insert(orderItems);
+  // 3. Call create_order_with_inventory RPC — this is the ONLY path that decrements stock.
+  //    payment_status for Razorpay orders is 'completed'; for Cash orders it is 'pending'.
+  //    The RPC hardcodes payment_status = 'completed' internally, so we override via
+  //    a direct update after the RPC when payment is still pending (cash on delivery).
+  const { data: rpcOrderId, error: rpcError } = await supabase.rpc('create_order_with_inventory', {
+    p_outlet_id: order.outletId,
+    p_table_id: null,
+    p_staff_id: null,           // no staff for guest self-service orders
+    p_order_type: order.orderType,
+    p_subtotal: order.total,
+    p_tax: 0,
+    p_total: order.total,
+    p_payment_method: order.paymentMethod || 'cash',
+    p_items: itemsJson,
+    p_customer_id: null,
+  });
 
-  if (itemsError) throw itemsError;
+  if (rpcError) {
+    // RPC failed — fall back to direct insert (no inventory decrement in fallback)
+    console.warn('[createGuestOrder] RPC failed, using direct insert fallback:', rpcError.message);
 
-  return orderData;
+    const { data: orderData, error: orderError } = await supabase
+      .from('orders')
+      .insert({
+        outlet_id: order.outletId,
+        staff_id: null,
+        order_type: order.orderType,
+        status: 'pending',
+        subtotal: order.total,
+        tax_amount: 0,
+        total_amount: order.total,
+        guest_phone: order.guestPhone,
+        payment_status: order.paymentStatus || 'pending',
+        payment_method: order.paymentMethod || 'cash',
+        notes: order.notes || null,
+      })
+      .select('id, order_number')
+      .single();
+
+    if (orderError) throw orderError;
+
+    const orderItems = order.items.map(item => ({
+      order_id: orderData.id,
+      product_id: item.productId || null,
+      product_name: item.productName,
+      quantity: item.quantity,
+      unit_price: item.unitPrice,
+      total_price: item.unitPrice * item.quantity,
+      sale_unit: item.saleUnit || 'pack',
+      status: 'pending',
+    }));
+
+    const { error: itemsError } = await supabase.from('order_items').insert(orderItems);
+    if (itemsError) throw itemsError;
+
+    return orderData;
+  }
+
+  // 4. RPC succeeded — rpcOrderId is the new order UUID.
+  //    The RPC always sets payment_status = 'completed'. For cash orders (payment still pending),
+  //    update payment_status and notes to match the actual state.
+  if (order.paymentStatus !== 'completed') {
+    await supabase
+      .from('orders')
+      .update({
+        payment_status: order.paymentStatus || 'pending',
+        notes: order.notes || null,
+      })
+      .eq('id', rpcOrderId);
+  } else if (order.notes) {
+    await supabase
+      .from('orders')
+      .update({ notes: order.notes })
+      .eq('id', rpcOrderId);
+  }
+
+  // 5. Attach the guest phone to the order row
+  if (order.guestPhone) {
+    await supabase
+      .from('orders')
+      .update({ guest_phone: order.guestPhone })
+      .eq('id', rpcOrderId);
+  }
+
+  return { id: rpcOrderId };
 }
 
 // ============================================
