@@ -45,8 +45,8 @@ Plans:
 
 **Requirements:** WASTE-01, WASTE-02, WASTE-03, WASTE-04
 
-**Plans:** 1/2 plans executed
+**Plans:** 2/2 plans executed
 
 Plans:
 - [ ] 04-01-PLAN.md — Fix logWastage outlet_id bug + Log Waste button + WasteLogModal UI in inventory page
-- [ ] 04-02-PLAN.md — Waste tab: history list with date/reason filters, summary cards (total value, top items, this week)
+- [x] 04-02-PLAN.md — Waste tab: history list with date/reason filters, summary cards (total value, top items, this week)
