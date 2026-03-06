@@ -1,44 +1,68 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { getCustomers, Customer } from '../../lib/api';
+import { getCustomers, getCustomersPaged, Customer, Page } from '../../lib/api';
+import { Pagination } from '../../components/Pagination';
+
+const PAGE_SIZE = 30;
 
 export default function CRMPage() {
   const router = useRouter();
-  const [customers, setCustomers] = useState<Customer[]>([]);
+  // All customers for summary stats
+  const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
+  // Paginated slice for the list
+  const [customersPage, setCustomersPage] = useState<Page<Customer> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTier, setSelectedTier] = useState<string>('all');
+  const [custPage, setCustPage] = useState(1);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
 
+  // Load all customers once for summary stats
   useEffect(() => {
-    async function loadData() {
-      try {
-        setIsLoading(true);
-        const data = await getCustomers();
-        setCustomers(data);
-      } catch (e) {
-        console.error('Failed to load customers', e);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    loadData();
+    getCustomers()
+      .then(setAllCustomers)
+      .catch(() => setAllCustomers([]));
   }, []);
 
-  const filteredCustomers = customers.filter(c => {
-    const matchesSearch = c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.phone.includes(searchQuery);
-    const matchesTier = selectedTier === 'all' || (c.tier && c.tier.toLowerCase() === selectedTier);
-    return matchesSearch && matchesTier;
+  const loadCustomersList = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      const result = await getCustomersPaged({
+        query: searchQuery || undefined,
+        page: custPage,
+        pageSize: PAGE_SIZE,
+      });
+      setCustomersPage(result);
+    } catch (e) {
+      console.error('Failed to load customers', e);
+      setCustomersPage(null);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [searchQuery, custPage]);
+
+  useEffect(() => {
+    loadCustomersList();
+  }, [loadCustomersList]);
+
+  // Reset to page 1 when search changes
+  useEffect(() => {
+    setCustPage(1);
+  }, [searchQuery]);
+
+  // Client-side tier filter applied on the current page items
+  const displayedCustomers = (customersPage?.items ?? []).filter(c => {
+    return selectedTier === 'all' || (c.tier && c.tier.toLowerCase() === selectedTier);
   });
 
-  const totalCustomers = customers.length;
-  const avgSpent = totalCustomers > 0 ? customers.reduce((sum, c) => sum + (c.totalSpent || 0), 0) / totalCustomers : 0;
-  const totalPoints = customers.reduce((sum, c) => sum + (c.loyaltyPoints || 0), 0);
+  // Summary stats from full customer list
+  const totalCustomers = allCustomers.length;
+  const avgSpent = totalCustomers > 0 ? allCustomers.reduce((sum, c) => sum + (c.totalSpent || 0), 0) / totalCustomers : 0;
+  const totalPoints = allCustomers.reduce((sum, c) => sum + (c.loyaltyPoints || 0), 0);
 
-  if (isLoading) {
+  if (isLoading && !customersPage) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
@@ -62,7 +86,7 @@ export default function CRMPage() {
           <SummaryCard title="Total Customers" value={totalCustomers.toString()} icon="👥" />
           <SummaryCard title="Avg Spend" value={`₹${avgSpent.toFixed(0)}`} icon="💰" />
           <SummaryCard title="Points Issued" value={totalPoints.toLocaleString()} icon="⭐" />
-          <SummaryCard title="Gold Members" value={customers.filter(c => c.tier === 'Gold').length.toString()} icon="🥇" />
+          <SummaryCard title="Gold Members" value={allCustomers.filter(c => c.tier === 'Gold').length.toString()} icon="🥇" />
         </div>
 
         {/* Filters */}
@@ -88,56 +112,69 @@ export default function CRMPage() {
 
         {/* Customer Table */}
         <div className="bg-slate-800 rounded-xl overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-slate-700">
-              <tr>
-                <th className="px-6 py-3 text-left text-sm text-slate-300">Customer</th>
-                <th className="px-6 py-3 text-left text-sm text-slate-300">Phone</th>
-                <th className="px-6 py-3 text-left text-sm text-slate-300">Tier</th>
-                <th className="px-6 py-3 text-left text-sm text-slate-300">Points</th>
-                <th className="px-6 py-3 text-left text-sm text-slate-300">Total Spent</th>
-                <th className="px-6 py-3 text-left text-sm text-slate-300">Visits</th>
-                <th className="px-6 py-3 text-left text-sm text-slate-300">Last Visit</th>
-                <th className="px-6 py-3 text-left text-sm text-slate-300">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredCustomers.map((customer) => (
-                <tr key={customer.id} className="border-t border-slate-700 hover:bg-slate-750">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-indigo-500 flex items-center justify-center text-white font-bold">
-                        {customer.name[0]}
-                      </div>
-                      <span className="text-white font-medium">{customer.name}</span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-slate-300">{customer.phone}</td>
-                  <td className="px-6 py-4">
-                    <TierBadge tier={customer.tier || 'Bronze'} />
-                  </td>
-                  <td className="px-6 py-4 text-amber-400 font-semibold">{customer.loyaltyPoints}</td>
-                  <td className="px-6 py-4 text-green-400">₹{(customer.totalSpent || 0).toLocaleString()}</td>
-                  <td className="px-6 py-4 text-slate-300">{customer.totalOrders}</td>
-                  <td className="px-6 py-4 text-slate-400">{customer.lastOrderDate ? new Date(customer.lastOrderDate).toLocaleDateString() : '-'}</td>
-                  <td className="px-6 py-4">
-                    <button
-                      onClick={() => router.push(`/crm/customers/${customer.id}`)}
-                      className="text-indigo-400 hover:text-indigo-300"
-                    >
-                      View
-                    </button>
-                  </td>
+          {isLoading ? (
+            <div className="p-8 text-center text-slate-400">Loading...</div>
+          ) : (
+            <table className="w-full">
+              <thead className="bg-slate-700">
+                <tr>
+                  <th className="px-6 py-3 text-left text-sm text-slate-300">Customer</th>
+                  <th className="px-6 py-3 text-left text-sm text-slate-300">Phone</th>
+                  <th className="px-6 py-3 text-left text-sm text-slate-300">Tier</th>
+                  <th className="px-6 py-3 text-left text-sm text-slate-300">Points</th>
+                  <th className="px-6 py-3 text-left text-sm text-slate-300">Total Spent</th>
+                  <th className="px-6 py-3 text-left text-sm text-slate-300">Visits</th>
+                  <th className="px-6 py-3 text-left text-sm text-slate-300">Last Visit</th>
+                  <th className="px-6 py-3 text-left text-sm text-slate-300">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {customers.length === 0 && (
+              </thead>
+              <tbody>
+                {displayedCustomers.map((customer) => (
+                  <tr key={customer.id} className="border-t border-slate-700 hover:bg-slate-750">
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-indigo-500 flex items-center justify-center text-white font-bold">
+                          {customer.name[0]}
+                        </div>
+                        <span className="text-white font-medium">{customer.name}</span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-slate-300">{customer.phone}</td>
+                    <td className="px-6 py-4">
+                      <TierBadge tier={customer.tier || 'Bronze'} />
+                    </td>
+                    <td className="px-6 py-4 text-amber-400 font-semibold">{customer.loyaltyPoints}</td>
+                    <td className="px-6 py-4 text-green-400">₹{(customer.totalSpent || 0).toLocaleString()}</td>
+                    <td className="px-6 py-4 text-slate-300">{customer.totalOrders}</td>
+                    <td className="px-6 py-4 text-slate-400">{customer.lastOrderDate ? new Date(customer.lastOrderDate).toLocaleDateString() : '-'}</td>
+                    <td className="px-6 py-4">
+                      <button
+                        onClick={() => router.push(`/crm/customers/${customer.id}`)}
+                        className="text-indigo-400 hover:text-indigo-300"
+                      >
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {!isLoading && displayedCustomers.length === 0 && (
             <div className="p-8 text-center text-slate-400">
               No customers found. Add a customer via POS first.
             </div>
           )}
         </div>
+
+        {customersPage && (
+          <Pagination
+            page={customersPage.page}
+            totalPages={customersPage.totalPages}
+            total={customersPage.total}
+            onPageChange={setCustPage}
+          />
+        )}
       </div>
 
       {/* Customer Details Modal */}

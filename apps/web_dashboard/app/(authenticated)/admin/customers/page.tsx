@@ -1,50 +1,68 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { getCustomers, Customer } from '../../../lib/api';
+import { getCustomers, getCustomersPaged, Customer, Page } from '../../../lib/api';
+import { Pagination } from '../../../components/Pagination';
 import { calculateCustomerMetrics } from './analyticsHelper';
+
+const PAGE_SIZE = 30;
 
 export default function CustomersPage() {
   const router = useRouter();
-  const [customers, setCustomers] = useState<Customer[]>([]);
+  // All customers for metrics cards
+  const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
+  // Paginated slice for the list
+  const [customersPage, setCustomersPage] = useState<Page<Customer> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [custPage, setCustPage] = useState(1);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
 
+  // Load all customers once for metrics — not affected by pagination
   useEffect(() => {
-    loadCustomers();
+    getCustomers()
+      .then(setAllCustomers)
+      .catch(() => setAllCustomers([]));
   }, []);
 
-  async function loadCustomers() {
+  const loadCustomersList = useCallback(async () => {
     try {
       setIsLoading(true);
-      const data = await getCustomers();
-      setCustomers(data);
+      const result = await getCustomersPaged({
+        query: searchQuery || undefined,
+        page: custPage,
+        pageSize: PAGE_SIZE,
+      });
+      setCustomersPage(result);
     } catch (error) {
       console.error('Failed to load customers:', error);
-      setCustomers([]);
+      setCustomersPage(null);
     } finally {
       setIsLoading(false);
     }
-  }
+  }, [searchQuery, custPage]);
 
-  const filteredCustomers = customers.filter(c => {
-    return !searchQuery ||
-      c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.phone.includes(searchQuery) ||
-      c.email?.toLowerCase().includes(searchQuery.toLowerCase());
-  });
+  useEffect(() => {
+    loadCustomersList();
+  }, [loadCustomersList]);
 
-  const metrics = useMemo(() => calculateCustomerMetrics(customers), [customers]);
+  // Reset to page 1 when search changes
+  useEffect(() => {
+    setCustPage(1);
+  }, [searchQuery]);
 
-  if (isLoading) {
+  const metrics = useMemo(() => calculateCustomerMetrics(allCustomers), [allCustomers]);
+
+  if (isLoading && !customersPage) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
       </div>
     );
   }
+
+  const displayedCustomers = customersPage?.items ?? [];
 
   return (
     <div className="p-6 min-h-screen bg-slate-950">
@@ -123,59 +141,72 @@ export default function CustomersPage() {
 
       {/* Customer Table */}
       <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
-        <table className="w-full">
-          <thead className="bg-slate-800">
-            <tr>
-              <th className="text-left p-4 text-slate-400 font-medium">Customer</th>
-              <th className="text-left p-4 text-slate-400 font-medium">Phone</th>
-              <th className="text-left p-4 text-slate-400 font-medium">Email</th>
-              <th className="text-left p-4 text-slate-400 font-medium">Orders</th>
-              <th className="text-left p-4 text-slate-400 font-medium">Total Spent</th>
-              <th className="text-left p-4 text-slate-400 font-medium">Loyalty Points</th>
-              <th className="text-left p-4 text-slate-400 font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredCustomers.map(customer => (
-              <tr key={customer.id} className="border-t border-slate-800 hover:bg-slate-800/50">
-                <td className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center">
-                      <span className="font-bold text-indigo-400">
-                        {customer.name.charAt(0).toUpperCase()}
-                      </span>
-                    </div>
-                    <span className="text-white font-medium">{customer.name}</span>
-                  </div>
-                </td>
-                <td className="p-4 text-slate-400">{customer.phone}</td>
-                <td className="p-4 text-slate-400">{customer.email || '-'}</td>
-                <td className="p-4 text-white">{customer.totalOrders}</td>
-                <td className="p-4 text-emerald-400 font-medium">₹{customer.totalSpent.toLocaleString()}</td>
-                <td className="p-4">
-                  <span className="px-2 py-1 bg-indigo-500/20 text-indigo-400 rounded text-sm font-medium">
-                    {customer.loyaltyPoints} pts
-                  </span>
-                </td>
-                <td className="p-4">
-                  <button
-                    onClick={() => router.push(`/crm/customers/${customer.id}`)}
-                    className="px-3 py-1 bg-slate-800 rounded text-white text-sm hover:bg-slate-700"
-                  >
-                    View Details
-                  </button>
-                </td>
+        {isLoading ? (
+          <div className="p-8 text-center text-slate-400">Loading...</div>
+        ) : (
+          <table className="w-full">
+            <thead className="bg-slate-800">
+              <tr>
+                <th className="text-left p-4 text-slate-400 font-medium">Customer</th>
+                <th className="text-left p-4 text-slate-400 font-medium">Phone</th>
+                <th className="text-left p-4 text-slate-400 font-medium">Email</th>
+                <th className="text-left p-4 text-slate-400 font-medium">Orders</th>
+                <th className="text-left p-4 text-slate-400 font-medium">Total Spent</th>
+                <th className="text-left p-4 text-slate-400 font-medium">Loyalty Points</th>
+                <th className="text-left p-4 text-slate-400 font-medium">Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {displayedCustomers.map(customer => (
+                <tr key={customer.id} className="border-t border-slate-800 hover:bg-slate-800/50">
+                  <td className="p-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center">
+                        <span className="font-bold text-indigo-400">
+                          {customer.name.charAt(0).toUpperCase()}
+                        </span>
+                      </div>
+                      <span className="text-white font-medium">{customer.name}</span>
+                    </div>
+                  </td>
+                  <td className="p-4 text-slate-400">{customer.phone}</td>
+                  <td className="p-4 text-slate-400">{customer.email || '-'}</td>
+                  <td className="p-4 text-white">{customer.totalOrders}</td>
+                  <td className="p-4 text-emerald-400 font-medium">₹{customer.totalSpent.toLocaleString()}</td>
+                  <td className="p-4">
+                    <span className="px-2 py-1 bg-indigo-500/20 text-indigo-400 rounded text-sm font-medium">
+                      {customer.loyaltyPoints} pts
+                    </span>
+                  </td>
+                  <td className="p-4">
+                    <button
+                      onClick={() => router.push(`/crm/customers/${customer.id}`)}
+                      className="px-3 py-1 bg-slate-800 rounded text-white text-sm hover:bg-slate-700"
+                    >
+                      View Details
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
 
-        {filteredCustomers.length === 0 && (
+        {!isLoading && displayedCustomers.length === 0 && (
           <div className="p-8 text-center text-slate-500">
             No customers found
           </div>
         )}
       </div>
+
+      {customersPage && (
+        <Pagination
+          page={customersPage.page}
+          totalPages={customersPage.totalPages}
+          total={customersPage.total}
+          onPageChange={setCustPage}
+        />
+      )}
 
       {/* Customer Details Modal */}
       {selectedCustomer && (
