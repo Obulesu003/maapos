@@ -109,7 +109,7 @@ export default function GuestMenuPage() {
         // Note: product.name might need ' (Piece)' suffix if variant is piece
 
         if (existingIndex >= 0) {
-            currentCart[existingIndex].quantity += 1;
+            currentCart[existingIndex].quantity = Math.max(currentCart[existingIndex].quantity + 1, minQty);
         } else {
             currentCart.push({
                 productId: product.id,
