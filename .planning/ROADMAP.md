@@ -60,7 +60,7 @@ Plans:
 **Plans:** 4 plans
 
 Plans:
-- [ ] 05-01-PLAN.md — Guest cart page interactive controls (remove + qty +/-)
+- [x] 05-01-PLAN.md — Guest cart page interactive controls (remove + qty +/-)
 - [ ] 05-02-PLAN.md — DB migration + api.ts interfaces for category night_surcharge_pct and product/category qty limits
 - [ ] 05-03-PLAN.md — Settings Categories tab (night surcharge % UI) + POS/guest cart night surcharge calculation
 - [ ] 05-04-PLAN.md — ProductModal qty fields + Settings category default qty fields + guest/POS enforcement
