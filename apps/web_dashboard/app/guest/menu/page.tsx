@@ -24,8 +24,25 @@ export default function GuestMenuPage() {
 
     const [error, setError] = useState<string | null>(null);
 
+    // Cart State lifted to Page
+    const [cart, setCart] = useState<any[]>([]);
+
     useEffect(() => {
         let isMounted = true;
+
+        // Load cart synchronously first (no race condition)
+        const savedCart = localStorage.getItem('guest_cart');
+        if (savedCart) {
+            try {
+                const items = JSON.parse(savedCart);
+                if (Array.isArray(items)) {
+                    setCart(items);
+                    setCartCount(items.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0));
+                }
+            } catch (e) {
+                console.error("Cart parse error", e);
+            }
+        }
 
         async function loadData() {
             try {
@@ -54,9 +71,7 @@ export default function GuestMenuPage() {
 
         loadData();
 
-        return () => {
-            isMounted = false;
-        };
+        return () => { isMounted = false; };
     }, []);
 
     const filteredProducts = useMemo(() => {
@@ -73,25 +88,6 @@ export default function GuestMenuPage() {
         // ideally backend would provide this
         return products.slice(0, 5);
     }, [products]);
-
-    // Cart State lifted to Page
-    const [cart, setCart] = useState<any[]>([]);
-
-    useEffect(() => {
-        // Load cart on mount
-        const saved = localStorage.getItem('guest_cart');
-        if (saved) {
-            try {
-                const items = JSON.parse(saved);
-                if (Array.isArray(items)) {
-                    setCart(items);
-                    setCartCount(items.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0));
-                }
-            } catch (e) {
-                console.error("Cart parse error", e);
-            }
-        }
-    }, []);
 
     // Persist cart changes
     const updateCart = (newCart: any[]) => {
