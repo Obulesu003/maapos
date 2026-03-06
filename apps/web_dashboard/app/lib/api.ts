@@ -37,6 +37,17 @@ const handleResponse = <T>(data: T | null, error: any, context: string): T => {
 };
 
 // ==========================================
+// Pagination
+// ==========================================
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+// ==========================================
 // Auth
 // ==========================================
 export async function login(phone: string, pin: string, outletId: string) {
@@ -924,6 +935,54 @@ export async function getOrders(filters?: { status?: string; date?: string }) {
       unitPrice: i.unit_price
     }))
   })) as Order[];
+}
+
+export async function getOrdersPaged(filters?: {
+  status?: string;
+  date?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<Page<Order>> {
+  const page = filters?.page ?? 1;
+  const pageSize = filters?.pageSize ?? 30;
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let q = supabase
+    .from('orders')
+    .select('*, order_items(*)', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .range(from, to);
+
+  if (filters?.status && filters.status !== 'all') {
+    q = q.eq('status', filters.status);
+  }
+  if (filters?.date) {
+    q = q.gte('created_at', filters.date).lt('created_at', filters.date + 'T23:59:59');
+  }
+
+  const { data, error, count } = await q;
+  if (error) throw error;
+
+  const total = count ?? 0;
+  return {
+    items: (data ?? []).map((o: any) => ({
+      id: o.id,
+      orderNumber: o.order_number,
+      status: o.status,
+      total: parseFloat(o.total_amount),
+      createdAt: o.created_at,
+      items: o.order_items.map((i: any) => ({
+        productName: i.product_name,
+        quantity: i.quantity,
+        unitPrice: i.unit_price
+      }))
+    })) as Order[],
+    total,
+    page,
+    pageSize,
+    totalPages: Math.ceil(total / pageSize),
+  };
 }
 
 // KDS - Stubbed for now
