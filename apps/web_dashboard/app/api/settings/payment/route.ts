@@ -53,7 +53,7 @@ export async function GET(request: Request) {
   // Step 2: Fetch payment settings for this outlet
   const { data, error } = await supabase
     .from('payment_settings')
-    .select('upi_enabled, upi_address, upi_merchant_name')
+    .select('upi_enabled, upi_address, upi_merchant_name, razorpay_enabled, razorpay_key_id')
     .eq('outlet_id', resolvedOutletId)
     .maybeSingle();
 
@@ -65,14 +65,18 @@ export async function GET(request: Request) {
     );
   }
 
+  // Use DB razorpay_key_id if set, otherwise fall back to env var
+  const effectiveRazorpayKeyId = data.razorpay_key_id || razorpayKeyId;
+  const effectiveRazorpayEnabled = data.razorpay_enabled || !!razorpayKeyId;
+
   // Sanitize output to prevent XSS via stored UPI address/merchant name
   return NextResponse.json({
     outlet_id: resolvedOutletId,
     upi_enabled: data.upi_enabled,
     upi_address: sanitize(data.upi_address),
     upi_merchant_name: sanitize(data.upi_merchant_name),
-    razorpay_key_id: razorpayKeyId,
-    razorpay_enabled: !!razorpayKeyId,
+    razorpay_key_id: sanitize(effectiveRazorpayKeyId, 100),
+    razorpay_enabled: effectiveRazorpayEnabled,
     whatsapp_number: process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || '',
   });
 }

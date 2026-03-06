@@ -547,7 +547,7 @@ export default function InventoryPage() {
 
         {activeTab === 'ingredients' && <IngredientsTab />}
 
-        {activeTab === 'waste' && <WasteTab stockItems={stockItems} />}
+        {activeTab === 'waste' && <WasteTab stockItems={stockItems} onLogWaste={() => setShowWasteModal(true)} />}
       </div>
 
       {/* Modals */}
@@ -2572,7 +2572,7 @@ function ImportModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
 
 const WASTE_REASONS_FILTER = ['Expired', 'Damaged', 'Spilled', 'Quality Issue', 'Overproduction', 'Other'];
 
-function WasteTab({ stockItems }: { stockItems: StockItem[] }) {
+function WasteTab({ stockItems, onLogWaste }: { stockItems: StockItem[]; onLogWaste: () => void }) {
   const [entries, setEntries] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [dateFilter, setDateFilter] = useState<'today' | 'week' | 'month' | 'all'>('month');
@@ -2644,6 +2644,17 @@ function WasteTab({ stockItems }: { stockItems: StockItem[] }) {
 
   return (
     <div>
+      {/* Tab header with Log Waste button */}
+      <div className="flex justify-between items-center mb-6">
+        <h2 className="text-lg font-semibold text-white">Waste Log</h2>
+        <button
+          onClick={onLogWaste}
+          className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 flex items-center gap-2 text-sm font-medium"
+        >
+          + Log Waste
+        </button>
+      </div>
+
       {/* Summary Cards */}
       <div className="grid grid-cols-3 gap-4 mb-6">
         <div className="bg-orange-500/10 border border-orange-500/30 rounded-xl p-4">
@@ -2697,7 +2708,13 @@ function WasteTab({ stockItems }: { stockItems: StockItem[] }) {
         <div className="p-12 text-center bg-slate-800 rounded-xl">
           <div className="text-6xl mb-4">🗑️</div>
           <h3 className="text-xl font-medium text-white">No waste recorded</h3>
-          <p className="text-slate-400">Use &apos;Log Waste&apos; to record spoiled or damaged items</p>
+          <p className="text-slate-400 mb-6">Record spoiled, expired, or damaged inventory items</p>
+          <button
+            onClick={onLogWaste}
+            className="px-6 py-3 bg-orange-600 text-white rounded-lg hover:bg-orange-700 font-medium"
+          >
+            + Log Waste Entry
+          </button>
         </div>
       ) : (
         <div className="bg-slate-800 rounded-xl overflow-hidden">
