@@ -88,6 +88,9 @@ export async function getProducts() {
     piecesPerPack: p.pieces_per_pack || 1,
     nightSurcharge: parseFloat(p.night_surcharge_rs || '0'),
     minOrderQty: p.min_order_qty || 1,
+    guestMinQty: p.guest_min_qty || 1,
+    guestMaxQty: p.guest_max_qty ?? null,
+    posMaxQty: p.pos_max_qty ?? null,
     packVariations: p.pack_variations || [],
     modifiers: [],
   })) as Product[];
@@ -574,7 +577,12 @@ export async function getCategories() {
     name: c.name,
     icon: c.icon,
     sortOrder: c.sort_order,
-    isActive: c.is_active
+    isActive: c.is_active,
+    nightSurchargePct: parseFloat(c.night_surcharge_pct || '0'),
+    defaultGuestMinQty: c.default_guest_min_qty || 1,
+    defaultGuestMaxQty: c.default_guest_max_qty ?? null,
+    defaultPosMinQty: c.default_pos_min_qty || 1,
+    defaultPosMaxQty: c.default_pos_max_qty ?? null,
   })) as Category[];
 }
 
@@ -584,11 +592,25 @@ export async function createCategory(name: string) {
   return { success: true, category: data };
 }
 
-export async function updateCategory(id: string, data: { name?: string; sortOrder?: number; isActive?: boolean }) {
+export async function updateCategory(id: string, data: {
+  name?: string;
+  sortOrder?: number;
+  isActive?: boolean;
+  nightSurchargePct?: number;
+  defaultGuestMinQty?: number;
+  defaultGuestMaxQty?: number | null;
+  defaultPosMinQty?: number;
+  defaultPosMaxQty?: number | null;
+}) {
   const updates: any = {};
   if (data.name) updates.name = data.name;
   if (data.sortOrder !== undefined) updates.sort_order = data.sortOrder;
   if (data.isActive !== undefined) updates.is_active = data.isActive;
+  if (data.nightSurchargePct !== undefined) updates.night_surcharge_pct = data.nightSurchargePct;
+  if (data.defaultGuestMinQty !== undefined) updates.default_guest_min_qty = data.defaultGuestMinQty;
+  if ('defaultGuestMaxQty' in data) updates.default_guest_max_qty = data.defaultGuestMaxQty;
+  if (data.defaultPosMinQty !== undefined) updates.default_pos_min_qty = data.defaultPosMinQty;
+  if ('defaultPosMaxQty' in data) updates.default_pos_max_qty = data.defaultPosMaxQty;
 
   const { data: res, error } = await supabase.from('categories').update(updates).eq('id', id).select().single();
   if (error) throw error;
@@ -2494,10 +2516,24 @@ export interface Product {
   piecesPerPack?: number;
   nightSurcharge?: number;
   minOrderQty?: number; // Minimum quantity per add-to-cart action (default 1)
+  guestMinQty?: number;       // guest_min_qty (default 1)
+  guestMaxQty?: number | null; // guest_max_qty (null = no limit)
+  posMaxQty?: number | null;  // pos_max_qty (null = no limit)
   packVariations?: { name: string; price: number; piecesPerPack: number }[];
 }
 
-export interface Category { id: string; name: string; sortOrder?: number; isActive?: boolean; }
+export interface Category {
+  id: string;
+  name: string;
+  icon?: string;
+  sortOrder?: number;
+  isActive?: boolean;
+  nightSurchargePct?: number;
+  defaultGuestMinQty?: number;
+  defaultGuestMaxQty?: number | null;
+  defaultPosMinQty?: number;
+  defaultPosMaxQty?: number | null;
+}
 export interface Modifier { id: string; name: string; price: number; isRequired?: boolean; type?: string; groupName?: string; stockItemId?: string; variantId?: string; }
 export type TableStatus = 'free' | 'occupied' | 'reserved' | 'dirty';
 export interface Table { id: string; number: string; capacity: number; status: TableStatus; currentOrderId?: string; section?: string; posX?: number; posY?: number; }
