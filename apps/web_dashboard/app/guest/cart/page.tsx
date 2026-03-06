@@ -3,28 +3,31 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  ShoppingBag, ChevronLeft, Loader2, CheckCircle,
-  CreditCard, AlertCircle, UserCheck
+  ShoppingBag, ChevronLeft, Loader2, CreditCard, Banknote, MessageCircle, UserCheck, AlertCircle
 } from 'lucide-react';
-import { createGuestOrder, GuestProfile, CreateGuestOrderRequest } from '../../lib/api';
+import { createGuestOrder, getGuestByPhone, CreateGuestOrderRequest, GuestProfile } from '../../lib/api';
+import { generateWhatsAppMessage, openWhatsApp, OrderDetails } from '../../lib/whatsapp_utils';
 import { useRazorpay } from '../hooks/useRazorpay';
-import { generateWhatsAppMessage, openWhatsApp } from '../../lib/whatsapp_utils';
 
 export default function GuestCartPage() {
   const router = useRouter();
-  const { isLoaded: razorpayLoaded, openRazorpay } = useRazorpay();
 
   const [cart, setCart] = useState<any[]>([]);
+  const [outletId, setOutletId] = useState<string>('default');
   const [details, setDetails] = useState({ name: '', phone: '', address: '' });
+  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Razorpay'>('Cash');
   const [isLoading, setIsLoading] = useState(false);
+  const [isRazorpayLoading, setIsRazorpayLoading] = useState(false);
   const [isFetchingGuest, setIsFetchingGuest] = useState(false);
   const [autoFilled, setAutoFilled] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [outletId, setOutletId] = useState<string | null>(null);
-  const [notifyContacts, setNotifyContacts] = useState<{ name: string; phone: string }[]>([]);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [restaurantWhatsapp, setRestaurantWhatsapp] = useState('');
+  const [razorpayEnabled, setRazorpayEnabled] = useState(false);
 
-  // Derived total — reactive to cart changes
-  const cartTotal = cart.reduce((sum, i) => sum + (i.unitPrice * i.quantity), 0);
+  const { isLoaded: razorpayScriptLoaded, isOpening, openRazorpay } = useRazorpay();
+
+  // Derived total — reactive to cart changes (BUG-8 fix: not state)
+  const cartTotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
 
   useEffect(() => {
     // Load cart from localStorage
@@ -38,35 +41,20 @@ export default function GuestCartPage() {
       }
     }
 
-    // Fetch payment settings — retrieves the real outlet UUID from the server
-    fetch('/api/settings/payment')
-      .then(r => r.json())
-      .then(data => {
-        if (data.outlet_id) setOutletId(data.outlet_id);
-      })
-      .catch(() => {});
+    // Load outletId from localStorage (BUG-3 fix: not hardcoded)
+    const savedOutlet = localStorage.getItem('guest_outlet_id');
+    if (savedOutlet) setOutletId(savedOutlet);
 
-    // Fetch notification contacts list
-    fetch('/api/settings/notification-contacts')
-      .then(r => r.json())
+    // Fetch payment settings
+    const settingsOutletId = savedOutlet || 'default';
+    fetch(`/api/settings/payment?outletId=${settingsOutletId}`)
+      .then(res => res.json())
       .then(data => {
-        if (data.contacts && data.contacts.length > 0) {
-          setNotifyContacts(data.contacts);
-        } else {
-          // Fallback: use single env-var number if no contacts configured
-          const envPhone = process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || '';
-          if (envPhone) {
-            setNotifyContacts([{ name: 'Restaurant', phone: envPhone }]);
-          }
-        }
+        // BUG-4 fix: whatsapp from settings API, not hardcoded
+        if (data.whatsapp_number) setRestaurantWhatsapp(data.whatsapp_number);
+        if (data.razorpay_enabled) setRazorpayEnabled(true);
       })
-      .catch(() => {
-        // Fallback on network error
-        const envPhone = process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || '';
-        if (envPhone) {
-          setNotifyContacts([{ name: 'Restaurant', phone: envPhone }]);
-        }
-      });
+      .catch(err => console.error('Failed to fetch payment settings', err));
   }, []);
 
   const handlePhoneBlur = async () => {
@@ -74,7 +62,6 @@ export default function GuestCartPage() {
     setIsFetchingGuest(true);
     setAutoFilled(false);
     try {
-      // Lookup in both customers (POS) and guest_profiles via secure server route
       const res = await fetch(`/api/guest/customer-lookup?phone=${encodeURIComponent(details.phone)}`);
       if (res.ok) {
         const data = await res.json();
@@ -90,108 +77,114 @@ export default function GuestCartPage() {
     }
   };
 
-  const submitOrder = async (paymentStatus: 'pending' | 'completed', razorpayPaymentId?: string) => {
-    if (!outletId) {
-      throw new Error('Outlet configuration not loaded. Please refresh and try again.');
-    }
-
-    const mappedItems = cart.map((item: any) => ({
-      productId: item.productId,
-      productName: item.productName || item.name,
-      unitPrice: item.unitPrice,
-      quantity: item.quantity,
-      saleUnit: item.variant || 'pack',
-    }));
-
-    const notesValue = [
-      razorpayPaymentId ? `UTR: ${razorpayPaymentId}` : null,
-      details.address ? `Table/Address: ${details.address}` : null,
-    ].filter(Boolean).join(' | ') || undefined;
-
-    const orderRequest: CreateGuestOrderRequest = {
-      outletId,
-      staffId: null,
-      orderType: 'takeaway',
-      items: mappedItems,
-      total: cartTotal,
-      guestPhone: details.phone,
-      paymentStatus,
-      paymentMethod: 'online',
-      transactionId: razorpayPaymentId,
-      notes: notesValue,
-    };
-
-    const profile: GuestProfile = {
-      phone: details.phone,
-      name: details.name,
-      address: details.address,
-    };
-
-    await createGuestOrder(orderRequest, profile);
-    localStorage.removeItem('guest_cart');
-  };
-
-  const notifyAllContacts = (paymentLabel: string, razorpayPaymentId?: string) => {
-    if (notifyContacts.length === 0) return;
+  const submitOrder = async (paymentStatus: 'pending' | 'completed', transactionId: string | undefined) => {
+    setIsLoading(true);
     try {
-      const orderDetails = {
-        orderId: `GUEST-${Date.now().toString().slice(-6)}`,
-        items: cart.map(i => ({ name: i.productName, quantity: i.quantity, price: i.unitPrice })),
+      const mappedItems = cart.map((item: any) => ({
+        productId: item.productId,
+        productName: item.productName || item.name,
+        unitPrice: item.unitPrice,
+        quantity: item.quantity,
+        saleUnit: item.variant || 'pack',
+      }));
+
+      const orderRequest: CreateGuestOrderRequest = {
+        outletId: outletId,
+        staffId: null,
+        orderType: 'dine_in',
+        items: mappedItems,
         total: cartTotal,
-        customer: details,
-        paymentMethod: paymentLabel as 'Cash' | 'Online (Paytm)',
+        guestPhone: details.phone,
+        paymentStatus,
+        paymentMethod: paymentMethod.toLowerCase(),
+        transactionId,
+        notes: details.address ? `Table/Notes: ${details.address}` : undefined,
       };
-      const msg = generateWhatsAppMessage(orderDetails);
-      // Open WhatsApp for each contact with 800ms stagger to avoid popup blocking
-      notifyContacts.forEach((contact, index) => {
-        setTimeout(() => {
-          openWhatsApp(contact.phone, msg);
-        }, index * 800);
-      });
-    } catch (e) {
-      console.warn('WhatsApp notify failed', e);
+
+      const profile: GuestProfile = {
+        phone: details.phone,
+        name: details.name,
+        address: details.address,
+      };
+
+      await createGuestOrder(orderRequest, profile);
+      localStorage.removeItem('guest_cart');
+
+      // Notify via WhatsApp if configured
+      if (restaurantWhatsapp) {
+        try {
+          const orderDetails: OrderDetails = {
+            orderId: `GUEST-${Date.now().toString().slice(-6)}`,
+            items: cart.map(i => ({ name: i.productName || i.name, quantity: i.quantity, price: i.unitPrice })),
+            total: cartTotal,
+            customer: details,
+            paymentMethod: paymentMethod === 'Cash' ? 'Cash' : 'Online (Paytm)',
+          };
+          const msg = generateWhatsAppMessage(orderDetails);
+          openWhatsApp(restaurantWhatsapp, msg);
+        } catch (e) {
+          console.warn('WhatsApp notify failed', e);
+        }
+      }
+
+      router.back();
+    } catch (err) {
+      console.error('Order failed', err);
+      setPaymentError('Failed to place order. Please try again.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const handleRazorpaySubmit = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!details.name || !details.phone) {
-      setError('Please enter your Name and Phone number first.');
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (cart.length === 0) return;
+    setPaymentError(null);
+
+    if (paymentMethod === 'Razorpay') {
+      // BUG-7 fix: delegate to Razorpay flow — do NOT navigate away, do NOT create order here
+      setIsRazorpayLoading(true);
+      openRazorpay({
+        amount: cartTotal,
+        guestName: details.name,
+        guestPhone: details.phone,
+        outletId: outletId,
+        description: `Order for ${details.name}`,
+        onSuccess: async (paymentData) => {
+          // BUG-5 fix: paymentStatus='completed' ONLY after verified payment
+          await submitOrder('completed', paymentData.razorpay_payment_id);
+          setIsRazorpayLoading(false);
+        },
+        onFailure: (err) => {
+          const msg = err instanceof Error ? err.message : 'Payment failed';
+          if (msg !== 'Payment cancelled') {
+            setPaymentError(msg);
+          }
+          setIsRazorpayLoading(false);
+        },
+      });
       return;
     }
-    if (cart.length === 0) return;
 
-    setIsLoading(true);
-    setError(null);
+    // Cash payment — create order immediately with paymentStatus='pending'
+    await submitOrder('pending', undefined);
+  };
 
-    openRazorpay({
-      amount: cartTotal,
-      guestName: details.name,
-      guestPhone: details.phone,
-      description: `Food Order — ₹${cartTotal}`,
-      onSuccess: async (paymentData) => {
-        try {
-          await submitOrder('completed', paymentData.razorpay_payment_id);
-          notifyAllContacts('Online (Paytm)', paymentData.razorpay_payment_id);
-          alert('Payment successful! Order placed.');
-          router.back();
-        } catch (err) {
-          console.error('Order submission failed after payment:', err);
-          setError('Payment received but order submission failed. Please contact support with payment ID: ' + paymentData.razorpay_payment_id);
-        } finally {
-          setIsLoading(false);
-        }
-      },
-      onFailure: (err) => {
-        const msg = err?.message || '';
-        if (msg === 'Payment cancelled by user') {
-          setError(null); // silent cancel
-        } else {
-          setError('Payment failed: ' + msg);
-        }
-        setIsLoading(false);
-      },
-    });
+  const handleSendToWhatsApp = () => {
+    if (!restaurantWhatsapp) return;
+    try {
+      const orderDetails: OrderDetails = {
+        orderId: `GUEST-${Date.now().toString().slice(-6)}`,
+        items: cart.map(i => ({ name: i.productName || i.name, quantity: i.quantity, price: i.unitPrice })),
+        total: cartTotal,
+        customer: details,
+        paymentMethod: paymentMethod === 'Cash' ? 'Cash' : 'Online (Paytm)',
+      };
+      const msg = generateWhatsAppMessage(orderDetails);
+      openWhatsApp(restaurantWhatsapp, msg);
+    } catch (e) {
+      console.warn('WhatsApp send failed', e);
+    }
   };
 
   if (cart.length === 0) {
@@ -218,20 +211,12 @@ export default function GuestCartPage() {
         <h1 className="text-lg font-bold">Review Order</h1>
       </div>
 
-      {/* Error Banner */}
-      {error && (
-        <div className="flex items-start gap-2 bg-rose-900/30 border border-rose-500/30 rounded-xl p-3 text-sm text-rose-300">
-          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
       {/* Cart Items */}
       <div className="space-y-3">
         {cart.map((item, idx) => (
           <div key={idx} className="bg-slate-900/50 p-3 rounded-xl flex justify-between items-center border border-white/5">
             <div>
-              <p className="font-medium">{item.productName}</p>
+              <p className="font-medium">{item.productName || item.name}</p>
               <p className="text-xs text-slate-400">Qty: {item.quantity}</p>
             </div>
             <p className="font-bold">₹{item.unitPrice * item.quantity}</p>
@@ -246,7 +231,7 @@ export default function GuestCartPage() {
       {/* Guest Details Form */}
       <div className="bg-slate-900/50 p-4 rounded-xl border border-white/5 space-y-4">
         <h3 className="font-bold text-sm text-slate-400 uppercase tracking-wider mb-2">Your Details</h3>
-        <form id="order-form" onSubmit={handleRazorpaySubmit} className="space-y-3">
+        <form id="order-form" onSubmit={handleSubmit} className="space-y-3">
           <div>
             <label className="text-xs text-slate-500 block mb-1">Mobile Number</label>
             <div className="relative">
@@ -282,34 +267,100 @@ export default function GuestCartPage() {
               placeholder="Your Name"
             />
           </div>
+          {/* BUG-9 fix: address field is optional — no required attribute */}
           <div>
-            <label className="text-xs text-slate-500 block mb-1">Table Number / Address / Notes</label>
+            <label className="text-xs text-slate-500 block mb-1">Table Number / Notes (Optional)</label>
             <textarea
               rows={2}
               value={details.address}
               onChange={e => setDetails({ ...details, address: e.target.value })}
               className="w-full bg-slate-800 border border-white/10 rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none"
-              placeholder="e.g. Table 5, or delivery address (optional)"
+              placeholder="Table Number / Notes (Optional)"
             />
           </div>
         </form>
       </div>
 
-      {/* Payment — Razorpay only */}
-      <div className="bg-indigo-900/20 p-3 rounded-xl border border-indigo-500/30 text-sm text-indigo-300 flex items-center gap-2">
-        <CreditCard className="w-4 h-4 shrink-0" />
-        Pay securely via UPI, Cards, or Net Banking
+      {/* Payment Method Selection */}
+      <div className="bg-slate-900/50 p-4 rounded-xl border border-white/5 space-y-3">
+        <h3 className="font-bold text-sm text-slate-400 uppercase tracking-wider">Payment Method</h3>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => { setPaymentMethod('Cash'); setPaymentError(null); }}
+            className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-lg border font-medium text-sm transition-all ${
+              paymentMethod === 'Cash'
+                ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
+                : 'bg-slate-800 border-white/10 text-slate-400 hover:border-white/20'
+            }`}
+          >
+            <Banknote className="w-4 h-4" />
+            Cash
+          </button>
+          {/* Show Razorpay option only if enabled or script already loaded */}
+          {(razorpayEnabled || razorpayScriptLoaded) && (
+            <button
+              type="button"
+              onClick={() => { setPaymentMethod('Razorpay'); setPaymentError(null); }}
+              className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-lg border font-medium text-sm transition-all ${
+                paymentMethod === 'Razorpay'
+                  ? 'bg-indigo-600/20 border-indigo-500/50 text-indigo-300'
+                  : 'bg-slate-800 border-white/10 text-slate-400 hover:border-white/20'
+              }`}
+            >
+              <CreditCard className="w-4 h-4" />
+              Pay Online (Razorpay)
+            </button>
+          )}
+        </div>
+        {paymentMethod === 'Razorpay' && (
+          <p className="text-sm text-indigo-300 pt-1">
+            You'll complete payment via secure Razorpay checkout.
+          </p>
+        )}
       </div>
 
-      {/* Pay Button */}
+      {/* Payment Error */}
+      {paymentError && (
+        <div className="flex items-start gap-2 bg-rose-900/20 border border-rose-500/30 rounded-lg p-3 text-rose-400 text-sm">
+          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+          <span>{paymentError}</span>
+        </div>
+      )}
+
+      {/* WhatsApp button — only shown if restaurant WhatsApp is configured (BUG-4 fix) */}
+      {restaurantWhatsapp && (
+        <button
+          type="button"
+          onClick={handleSendToWhatsApp}
+          className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-green-700/20 border border-green-500/30 text-green-400 font-medium text-sm hover:bg-green-700/30 transition-all"
+        >
+          <MessageCircle className="w-4 h-4" />
+          Send Order via WhatsApp
+        </button>
+      )}
+
+      {/* Submit Button */}
       <button
         type="submit"
         form="order-form"
-        disabled={isLoading || !razorpayLoaded}
+        disabled={isLoading || isRazorpayLoading || isOpening}
         className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-bold py-4 rounded-xl shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 transition-all active:scale-95"
       >
-        {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <CreditCard className="w-5 h-5" />}
-        {isLoading ? 'Processing...' : !razorpayLoaded ? 'Loading payment...' : `Pay ₹${cartTotal} Online`}
+        {(isLoading || isRazorpayLoading || isOpening) ? (
+          <Loader2 className="w-5 h-5 animate-spin" />
+        ) : paymentMethod === 'Razorpay' ? (
+          <CreditCard className="w-5 h-5" />
+        ) : (
+          <Banknote className="w-5 h-5" />
+        )}
+        {isRazorpayLoading || isOpening
+          ? 'Processing Payment...'
+          : isLoading
+          ? 'Placing Order...'
+          : paymentMethod === 'Razorpay'
+          ? `Pay ₹${cartTotal} via Razorpay`
+          : `Place Order — ₹${cartTotal}`}
       </button>
     </div>
   );
