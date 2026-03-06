@@ -64,3 +64,17 @@ Plans:
 - [x] 05-02-PLAN.md — DB migration + api.ts interfaces for category night_surcharge_pct and product/category qty limits
 - [x] 05-03-PLAN.md — Settings Categories tab (night surcharge % UI) + POS/guest cart night surcharge calculation
 - [ ] 05-04-PLAN.md — ProductModal qty fields + Settings category default qty fields + guest/POS enforcement
+
+## Phase 6: Platform-Wide Pagination
+
+**Goal:** Replace infinite-scroll / full-list rendering across every admin and POS page with paginated views showing 30–50 results per page. Affected pages: Inventory, Orders history, Menu Manager products list, Customers, Waste Log, and any other long-list pages across the platform.
+
+**Requirements:** PAGINATION-01, PAGINATION-02, PAGINATION-03, PAGINATION-04, PAGINATION-05
+
+**Plans:** 4 plans
+
+Plans:
+- [ ] 06-01-PLAN.md — Extract shared Pagination component from audit-logs pattern
+- [ ] 06-02-PLAN.md — Add getOrdersPaged, getCustomersPaged, getWastageLogPaged to api.ts
+- [ ] 06-03-PLAN.md — Paginate Orders History (server-side) + Menu Manager (client-slice)
+- [ ] 06-04-PLAN.md — Paginate Customers/CRM (server-side) + Inventory stock tab (client-slice) + WasteTab (server-side)
