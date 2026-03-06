@@ -22,7 +22,7 @@ Plans:
 **Plans:** 3 plans
 
 Plans:
-- [ ] 02-01-PLAN.md — DB migration + api.ts mapping for min_order_qty field
+- [x] 02-01-PLAN.md — DB migration + api.ts mapping for min_order_qty field
 - [ ] 02-02-PLAN.md — ProductModal UI field + POS and guest checkout enforcement
 - [ ] 02-03-PLAN.md — Night pricing fixes: interval re-check, manual toggle, remove 20% surcharge, configurable hours, store-connected badge
 
