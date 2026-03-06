@@ -1631,8 +1631,10 @@ export async function createStockItem(data: CreateStockItemRequest) {
   // Auto-sync for Cigarettes (case-insensitive check for common typos)
   const isCigaretteCat = ['cigarettes', 'cigerretes', 'cigarretes', 'cigarette'].includes(data.category?.toLowerCase() || '');
   if (isCigaretteCat) {
-    // Fire and forget
     await syncCigarettesToMenu(item, createdVariants);
+  } else if (data.type !== 'ingredient' && data.sellPrice && data.sellPrice > 0) {
+    // Non-cigarette sellable items: sync to menu with direct stock link (no recipe)
+    await syncSimpleItemToMenu(item);
   }
 
   return { success: true, item: item as any, variants: createdVariants };
@@ -1697,6 +1699,9 @@ export async function syncCigarettesToMenu(item: any, variants: any[]) {
     }
 
     if (prodId) {
+      // Set direct stock link on product (used by RPC for variant deduction fallback)
+      await supabase.from('products').update({ stock_item_id: item.id }).eq('id', prodId);
+
       // Ensure Recipe exists (standard 1 unit of stock item)
       const { data: rect } = await supabase.from('recipes').select('id').eq('product_id', prodId).maybeSingle();
       if (!rect) {
@@ -1722,6 +1727,57 @@ export async function syncCigarettesToMenu(item: any, variants: any[]) {
 }
 
 
+
+// Sync a non-cigarette sellable stock item to the menu with a direct stock link.
+// Creates or updates a product matching the stock item name + sets stock_item_id
+// so the create_order_with_inventory RPC can auto-deduct on sale without a recipe.
+export async function syncSimpleItemToMenu(item: any) {
+  try {
+    // Get or create a menu category matching the stock category
+    let { data: cat } = await supabase.from('categories')
+      .select('id')
+      .ilike('name', item.category)
+      .maybeSingle();
+
+    if (!cat) {
+      const { data: newCat, error: catError } = await supabase
+        .from('categories')
+        .insert({ name: item.category, sort_order: 90 })
+        .select('id')
+        .single();
+      if (catError || !newCat) return; // Non-fatal: category creation failed
+      cat = newCat;
+    }
+
+    const productData = {
+      name: item.name,
+      price: item.sell_price || 0,
+      category_id: cat.id,
+      is_available: true,
+      outlet_id: item.outlet_id || null,
+      is_veg: true,
+      stock_item_id: item.id,
+    };
+
+    // Upsert by name — preserve existing product if already there
+    const { data: existing } = await supabase
+      .from('products')
+      .select('id')
+      .eq('name', item.name)
+      .maybeSingle();
+
+    if (existing) {
+      await supabase.from('products')
+        .update({ price: productData.price, stock_item_id: item.id, is_available: true })
+        .eq('id', existing.id);
+    } else {
+      await supabase.from('products').insert(productData);
+    }
+  } catch (err) {
+    console.error('[syncSimpleItemToMenu] Failed:', err);
+    // Non-fatal — stock item was created successfully; menu sync failed
+  }
+}
 
 export interface StockCategory {
   id: string;
@@ -1910,6 +1966,15 @@ export async function updateStockItem(id: string, data: any) {
       }
     } catch (err) {
       console.error('Failed to sync stock update to menu:', err);
+    }
+  } else {
+    // Non-cigarette: update price on any directly-linked product (stock_item_id match)
+    try {
+      await supabase.from('products')
+        .update({ name: data.name, price: data.sellPrice })
+        .eq('stock_item_id', id);
+    } catch (err) {
+      console.error('Failed to sync non-cigarette price update to menu:', err);
     }
   }
 
