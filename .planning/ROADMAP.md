@@ -50,3 +50,17 @@ Plans:
 Plans:
 - [ ] 04-01-PLAN.md — Fix logWastage outlet_id bug + Log Waste button + WasteLogModal UI in inventory page
 - [x] 04-02-PLAN.md — Waste tab: history list with date/reason filters, summary cards (total value, top items, this week)
+
+## Phase 5: Guest Cart Fixes + Category Night Price + Min/Max Qty Management
+
+**Goal:** Fix guest cart so items can be removed and quantity adjusted without refresh bugs. Add a category-level night-pricing management system where admins configure a surcharge % per category (applied only during night hours). Add separate min/max order quantity limits for guest menu vs POS per product/category.
+
+**Requirements:** CART-01, CART-02, CART-03, NIGHT-CAT-01, NIGHT-CAT-02, NIGHT-CAT-03, QTY-01, QTY-02, QTY-03
+
+**Plans:** 4 plans
+
+Plans:
+- [ ] 05-01-PLAN.md — Guest cart page interactive controls (remove + qty +/-)
+- [ ] 05-02-PLAN.md — DB migration + api.ts interfaces for category night_surcharge_pct and product/category qty limits
+- [ ] 05-03-PLAN.md — Settings Categories tab (night surcharge % UI) + POS/guest cart night surcharge calculation
+- [ ] 05-04-PLAN.md — ProductModal qty fields + Settings category default qty fields + guest/POS enforcement
