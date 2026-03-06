@@ -2607,3 +2607,137 @@ function StockHistoryTab() {
     </div>
   );
 }
+
+// ====================
+// WASTE LOG MODAL
+// ====================
+
+const WASTE_REASONS = ['Expired', 'Damaged', 'Spilled', 'Quality Issue', 'Overproduction', 'Other'];
+
+function WasteLogModal({ items, onClose, onSuccess }: { items: StockItem[]; onClose: () => void; onSuccess: () => void }) {
+  const { success, error } = useToastActions();
+  const [selectedItemId, setSelectedItemId] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [reason, setReason] = useState(WASTE_REASONS[0]);
+  const [notes, setNotes] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const sortedItems = [...items].sort((a, b) => a.name.localeCompare(b.name));
+  const selectedItem = sortedItems.find(i => i.id === selectedItemId) || null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedItemId) { error('Please select an item'); return; }
+    if (!quantity || Number(quantity) <= 0) { error('Please enter a valid quantity'); return; }
+
+    setLoading(true);
+    try {
+      const stored = localStorage.getItem('maa_user');
+      const user = stored ? JSON.parse(stored) : {};
+      const fullReason = reason + (notes.trim() ? ': ' + notes.trim() : '');
+
+      await api.logWastage({
+        stockItemId: selectedItemId,
+        quantity: Number(quantity),
+        reason: fullReason,
+        staffId: user.id,
+        outletId: user.outletId,
+      });
+
+      success('Waste logged successfully');
+      onSuccess();
+    } catch (err: any) {
+      error(err.message || 'Failed to log waste');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-slate-800 rounded-2xl w-full max-w-lg">
+        <div className="p-6 border-b border-slate-700 flex justify-between items-center">
+          <h2 className="text-xl font-bold text-white">🗑️ Log Waste</h2>
+          <button onClick={onClose} className="text-slate-400 hover:text-white text-2xl">&times;</button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div>
+            <label className="block text-sm text-slate-400 mb-1">Item *</label>
+            <select
+              value={selectedItemId}
+              onChange={(e) => { setSelectedItemId(e.target.value); setQuantity(''); }}
+              className="w-full bg-slate-700 text-white rounded-lg px-3 py-2"
+              required
+              autoFocus
+            >
+              <option value="">Select an item...</option>
+              {sortedItems.map(item => (
+                <option key={item.id} value={item.id}>
+                  {item.name} ({item.currentStock} {item.unit})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm text-slate-400 mb-1">
+              Quantity Wasted *{selectedItem ? ` (${selectedItem.unit})` : ''}
+            </label>
+            <input
+              type="number"
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              className="w-full bg-slate-700 text-white rounded-lg px-3 py-2 text-lg"
+              placeholder={selectedItem ? `Max: ${selectedItem.currentStock}` : '0'}
+              min="0.01"
+              step="any"
+              required
+            />
+            {selectedItem && Number(quantity) > selectedItem.currentStock && (
+              <p className="text-orange-400 text-xs mt-1">Warning: quantity exceeds current stock ({selectedItem.currentStock} {selectedItem.unit})</p>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-sm text-slate-400 mb-1">Reason *</label>
+            <select
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="w-full bg-slate-700 text-white rounded-lg px-3 py-2"
+              required
+            >
+              {WASTE_REASONS.map(r => (
+                <option key={r} value={r}>{r}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm text-slate-400 mb-1">Notes (optional)</label>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="w-full bg-slate-700 text-white rounded-lg px-3 py-2 resize-none"
+              placeholder="Additional details..."
+              rows={2}
+            />
+          </div>
+
+          <div className="flex gap-3 pt-4">
+            <button type="button" onClick={onClose} className="flex-1 px-4 py-3 bg-slate-700 text-white rounded-lg hover:bg-slate-600">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex-1 px-4 py-3 bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50"
+            >
+              {loading ? 'Logging...' : '🗑️ Log Waste'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
