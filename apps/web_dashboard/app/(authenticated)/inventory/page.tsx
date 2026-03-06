@@ -45,7 +45,7 @@ const PRODUCT_DATABASE_LEGACY = PRODUCT_DATABASE.map(p => ({
 export default function InventoryPage() {
   const { confirm } = useConfirm();
   const { success, error } = useToastActions();
-  const [activeTab, setActiveTab] = useState<'stock' | 'ingredients' | 'history'>('stock');
+  const [activeTab, setActiveTab] = useState<'stock' | 'ingredients' | 'history' | 'waste'>('stock');
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'low' | 'critical'>('all');
@@ -289,6 +289,15 @@ export default function InventoryPage() {
               }`}
           >
             🥬 Raw Ingredients
+          </button>
+          <button
+            onClick={() => setActiveTab('waste')}
+            className={`pb-3 px-4 font-medium transition-colors ${activeTab === 'waste'
+              ? 'text-orange-400 border-b-2 border-orange-400'
+              : 'text-slate-400 hover:text-slate-300'
+              }`}
+          >
+            🗑️ Waste Log
           </button>
         </div>
 
@@ -537,6 +546,8 @@ export default function InventoryPage() {
         {activeTab === 'history' && <StockHistoryTab />}
 
         {activeTab === 'ingredients' && <IngredientsTab />}
+
+        {activeTab === 'waste' && <WasteTab stockItems={stockItems} />}
       </div>
 
       {/* Modals */}
