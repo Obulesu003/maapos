@@ -25,3 +25,16 @@ Plans:
 - [ ] 02-01-PLAN.md — DB migration + api.ts mapping for min_order_qty field
 - [ ] 02-02-PLAN.md — ProductModal UI field + POS and guest checkout enforcement
 - [ ] 02-03-PLAN.md — Night pricing fixes: interval re-check, manual toggle, remove 20% surcharge, configurable hours, store-connected badge
+
+## Phase 3: Multi-Number WhatsApp Notification System
+
+**Goal:** Replace the single `NEXT_PUBLIC_RESTAURANT_WHATSAPP` env-var with a DB-managed list of notification contacts. Admins CRUD contacts in Settings → Integrations. Guest orders open WhatsApp sequentially for all active contacts with an 800ms stagger.
+
+**Requirements:** NOTIFY-01, NOTIFY-02, NOTIFY-03, NOTIFY-04, NOTIFY-05
+
+**Plans:** 3 plans
+
+Plans:
+- [ ] 03-01-PLAN.md — DB migration (notification_contacts + RLS) + public API route GET /api/settings/notification-contacts
+- [ ] 03-02-PLAN.md — Admin UI: WhatsApp Notifications CRUD section in Settings → Integrations
+- [ ] 03-03-PLAN.md — Cart page: fetch contacts list, loop openWhatsApp with 800ms stagger, env-var fallback
