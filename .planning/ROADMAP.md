@@ -11,7 +11,7 @@
 Plans:
 - [x] 01-01-PLAN.md — Fix menu component bugs + update payment settings API
 - [x] 01-02-PLAN.md — Create guest-safe Razorpay API routes (create-order + verify)
-- [ ] 01-03-PLAN.md — Razorpay hook + full cart page rewrite with Razorpay integration
+- [x] 01-03-PLAN.md — Razorpay hook + full cart page rewrite with Razorpay integration
 
 ## Phase 2: Cigarette Minimum Quantity + Night Price Fix
 
