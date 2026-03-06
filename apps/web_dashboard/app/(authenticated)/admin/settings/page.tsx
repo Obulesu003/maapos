@@ -225,6 +225,25 @@ export default function SettingsPage() {
     setNotifyContacts(prev => prev.filter(c => c.id !== id));
   }
 
+  async function handleSaveAllCategoryNightPct() {
+    const { updateCategory } = await import('../../../lib/api');
+    const ids = Object.keys(categoryNightPct);
+    const allSaving: Record<string, boolean> = {};
+    ids.forEach(id => { allSaving[id] = true; });
+    setIsSavingCategoryPct(allSaving);
+    let failed = 0;
+    await Promise.all(ids.map(async (categoryId) => {
+      const pct = parseFloat(categoryNightPct[categoryId] || '0');
+      if (isNaN(pct) || pct < 0 || pct > 100) { failed++; return; }
+      try {
+        await updateCategory(categoryId, { nightSurchargePct: pct });
+        setCategories(prev => prev.map(c => c.id === categoryId ? { ...c, nightSurchargePct: pct } : c));
+      } catch { failed++; }
+    }));
+    setIsSavingCategoryPct({});
+    if (failed > 0) alert(`${failed} categories failed to save. Please try again.`);
+  }
+
   async function handleSaveCategoryNightPct(categoryId: string) {
     const pct = parseFloat(categoryNightPct[categoryId] || '0');
     if (isNaN(pct) || pct < 0 || pct > 100) {
@@ -1150,6 +1169,15 @@ export default function SettingsPage() {
                   </div>
                 </div>
               ))}
+            </div>
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={handleSaveAllCategoryNightPct}
+                disabled={Object.values(isSavingCategoryPct).some(Boolean)}
+                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-all"
+              >
+                {Object.values(isSavingCategoryPct).some(Boolean) ? 'Saving...' : 'Save All Categories'}
+              </button>
             </div>
           </div>
         )}
