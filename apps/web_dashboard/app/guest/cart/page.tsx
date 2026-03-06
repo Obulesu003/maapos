@@ -21,7 +21,7 @@ export default function GuestCartPage() {
   const [isFetchingGuest, setIsFetchingGuest] = useState(false);
   const [autoFilled, setAutoFilled] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [restaurantWhatsapp, setRestaurantWhatsapp] = useState('');
+  const [notifyContacts, setNotifyContacts] = useState<{ name: string; phone: string }[]>([]);
   const [razorpayEnabled, setRazorpayEnabled] = useState(false);
 
   const { isLoaded: razorpayScriptLoaded, isOpening, openRazorpay } = useRazorpay();
@@ -50,11 +50,25 @@ export default function GuestCartPage() {
     fetch(`/api/settings/payment?outletId=${settingsOutletId}`)
       .then(res => res.json())
       .then(data => {
-        // BUG-4 fix: whatsapp from settings API, not hardcoded
-        if (data.whatsapp_number) setRestaurantWhatsapp(data.whatsapp_number);
         if (data.razorpay_enabled) setRazorpayEnabled(true);
       })
       .catch(err => console.error('Failed to fetch payment settings', err));
+
+    // Fetch notification contacts from DB, env var as fallback
+    fetch('/api/settings/notification-contacts')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data.contacts) && data.contacts.length > 0) {
+          setNotifyContacts(data.contacts);
+        } else {
+          const envNumber = process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP;
+          if (envNumber) setNotifyContacts([{ name: 'Restaurant', phone: envNumber }]);
+        }
+      })
+      .catch(() => {
+        const envNumber = process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP;
+        if (envNumber) setNotifyContacts([{ name: 'Restaurant', phone: envNumber }]);
+      });
   }, []);
 
   const handlePhoneBlur = async () => {
@@ -75,6 +89,19 @@ export default function GuestCartPage() {
     } finally {
       setIsFetchingGuest(false);
     }
+  };
+
+  const notifyAllContacts = (orderDetails: OrderDetails) => {
+    notifyContacts.forEach((contact, idx) => {
+      setTimeout(() => {
+        try {
+          const msg = generateWhatsAppMessage(orderDetails);
+          openWhatsApp(contact.phone, msg);
+        } catch (e) {
+          console.warn(`WhatsApp notify failed for ${contact.name}`, e);
+        }
+      }, idx * 800);
+    });
   };
 
   const submitOrder = async (paymentStatus: 'pending' | 'completed', transactionId: string | undefined) => {
@@ -110,21 +137,16 @@ export default function GuestCartPage() {
       await createGuestOrder(orderRequest, profile);
       localStorage.removeItem('guest_cart');
 
-      // Notify via WhatsApp if configured
-      if (restaurantWhatsapp) {
-        try {
-          const orderDetails: OrderDetails = {
-            orderId: `GUEST-${Date.now().toString().slice(-6)}`,
-            items: cart.map(i => ({ name: i.productName || i.name, quantity: i.quantity, price: i.unitPrice })),
-            total: cartTotal,
-            customer: details,
-            paymentMethod: paymentMethod === 'Cash' ? 'Cash' : 'Online (Paytm)',
-          };
-          const msg = generateWhatsAppMessage(orderDetails);
-          openWhatsApp(restaurantWhatsapp, msg);
-        } catch (e) {
-          console.warn('WhatsApp notify failed', e);
-        }
+      // Notify all contacts via WhatsApp with 800ms stagger
+      if (notifyContacts.length > 0) {
+        const orderDetails: OrderDetails = {
+          orderId: `GUEST-${Date.now().toString().slice(-6)}`,
+          items: cart.map(i => ({ name: i.productName || i.name, quantity: i.quantity, price: i.unitPrice })),
+          total: cartTotal,
+          customer: details,
+          paymentMethod: paymentMethod === 'Cash' ? 'Cash' : 'Online (Razorpay)',
+        };
+        notifyAllContacts(orderDetails);
       }
 
       router.back();
@@ -171,20 +193,15 @@ export default function GuestCartPage() {
   };
 
   const handleSendToWhatsApp = () => {
-    if (!restaurantWhatsapp) return;
-    try {
-      const orderDetails: OrderDetails = {
-        orderId: `GUEST-${Date.now().toString().slice(-6)}`,
-        items: cart.map(i => ({ name: i.productName || i.name, quantity: i.quantity, price: i.unitPrice })),
-        total: cartTotal,
-        customer: details,
-        paymentMethod: paymentMethod === 'Cash' ? 'Cash' : 'Online (Paytm)',
-      };
-      const msg = generateWhatsAppMessage(orderDetails);
-      openWhatsApp(restaurantWhatsapp, msg);
-    } catch (e) {
-      console.warn('WhatsApp send failed', e);
-    }
+    if (notifyContacts.length === 0) return;
+    const orderDetails: OrderDetails = {
+      orderId: `GUEST-${Date.now().toString().slice(-6)}`,
+      items: cart.map(i => ({ name: i.productName || i.name, quantity: i.quantity, price: i.unitPrice })),
+      total: cartTotal,
+      customer: details,
+      paymentMethod: paymentMethod === 'Cash' ? 'Cash' : 'Online (Razorpay)',
+    };
+    notifyAllContacts(orderDetails);
   };
 
   if (cart.length === 0) {
@@ -328,8 +345,8 @@ export default function GuestCartPage() {
         </div>
       )}
 
-      {/* WhatsApp button — only shown if restaurant WhatsApp is configured (BUG-4 fix) */}
-      {restaurantWhatsapp && (
+      {/* WhatsApp button — only shown if at least one notification contact is configured */}
+      {notifyContacts.length > 0 && (
         <button
           type="button"
           onClick={handleSendToWhatsApp}
