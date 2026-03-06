@@ -98,6 +98,15 @@ None — no external service configuration required.
 - Full minOrderQty feature is complete: DB column (02-01), API mapping (02-01), admin UI field (02-02), POS enforcement (02-02), guest enforcement (02-02)
 - Plan 02-03 (night pricing fixes) is already committed as well (`e854bc1`)
 
+## Self-Check: PASSED
+
+- FOUND: ProductModal.tsx (3 minOrderQty occurrences)
+- FOUND: pos/page.tsx (4 minQty/minOrderQty occurrences)
+- FOUND: guest/menu/page.tsx (4 minQty/minOrderQty/itemMinQty occurrences)
+- FOUND: 02-02-SUMMARY.md
+- FOUND: 2b58519 (task implementation commit)
+- FOUND: 44a773f (docs commit)
+
 ---
 *Phase: 02-cigarette-night-price*
 *Completed: 2026-03-06*
