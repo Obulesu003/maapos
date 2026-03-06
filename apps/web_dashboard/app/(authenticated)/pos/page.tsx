@@ -298,15 +298,12 @@ export default function POSPage() {
     let nightSurge = 0;
     if (isNightTime) {
       nightSurge = cart.reduce((sum, item) => {
-        let itemSurge = 0;
-        const catName = (item as any).categoryName?.toLowerCase() || '';
-        const isCigarette = catName.includes('cigarette') || catName.includes('cigar');
-
-        if ((item as any).nightSurcharge) {
-          itemSurge += ((item as any).nightSurcharge * item.quantity);
+        const cat = categories.find((c: any) => c.id === (item as any).categoryId);
+        const pct = cat?.nightSurchargePct || 0;
+        if (pct > 0) {
+          return sum + (item.unitPrice * item.quantity * pct / 100);
         }
-        // Night surcharge applies per-product via nightSurcharge field only.
-        return sum + itemSurge;
+        return sum;
       }, 0);
     }
 

@@ -24,11 +24,21 @@ export default function GuestCartPage() {
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [notifyContacts, setNotifyContacts] = useState<{ name: string; phone: string }[]>([]);
   const [razorpayEnabled, setRazorpayEnabled] = useState(false);
+  const [isNightTime, setIsNightTime] = useState(false);
+  const [guestCategories, setGuestCategories] = useState<any[]>([]);
 
   const { isLoaded: razorpayScriptLoaded, isOpening, openRazorpay } = useRazorpay();
 
   // Derived total — reactive to cart changes (BUG-8 fix: not state)
-  const cartTotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const cartSubtotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const nightSurchargeAmount = isNightTime
+    ? cart.reduce((sum, item) => {
+        const cat = guestCategories.find((c: any) => c.id === item.categoryId);
+        const pct = cat?.night_surcharge_pct ? parseFloat(cat.night_surcharge_pct) : 0;
+        return pct > 0 ? sum + (item.unitPrice * item.quantity * pct / 100) : sum;
+      }, 0)
+    : 0;
+  const cartTotal = cartSubtotal + nightSurchargeAmount;
 
   useEffect(() => {
     // Load cart from localStorage
@@ -45,6 +55,23 @@ export default function GuestCartPage() {
     // Load outletId from localStorage (BUG-3 fix: not hardcoded)
     const savedOutlet = localStorage.getItem('guest_outlet_id');
     if (savedOutlet) setOutletId(savedOutlet);
+
+    // Night time detection (mirrors POS logic)
+    const NIGHT_START = parseInt(process.env.NEXT_PUBLIC_NIGHT_START_HOUR || '0', 10);
+    const NIGHT_END = parseInt(process.env.NEXT_PUBLIC_NIGHT_END_HOUR || '6', 10);
+    const h = new Date().getHours();
+    const isNight = NIGHT_START < NIGHT_END
+      ? h >= NIGHT_START && h < NIGHT_END
+      : h >= NIGHT_START || h < NIGHT_END;
+    setIsNightTime(isNight);
+
+    // Load categories for night surcharge calculation
+    fetch('/api/guest/categories')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data)) setGuestCategories(data);
+      })
+      .catch(() => {}); // silent fail — night surcharge just won't apply
 
     // Fetch payment settings
     const settingsOutletId = savedOutlet || 'default';
@@ -294,6 +321,12 @@ export default function GuestCartPage() {
             </div>
           </div>
         ))}
+        {nightSurchargeAmount > 0 && (
+          <div className="flex justify-between items-center px-2 text-sm text-amber-400">
+            <span>Night Surcharge</span>
+            <span>+₹{Math.round(nightSurchargeAmount)}</span>
+          </div>
+        )}
         <div className="flex justify-between items-center pt-2 px-2">
           <span className="text-slate-400">Total</span>
           <span className="text-xl font-bold text-emerald-400">₹{cartTotal}</span>
