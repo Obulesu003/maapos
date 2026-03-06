@@ -31,7 +31,7 @@ export default function SettingsPage() {
   });
 
   const [isSaving, setIsSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'general' | 'pos' | 'integrations' | 'branding' | 'printers'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'pos' | 'integrations' | 'branding' | 'printers' | 'categories'>('general');
 
   // Branding tab state
   const [logoMode, setLogoMode] = useState<'upload' | 'url'>('upload');
@@ -56,6 +56,11 @@ export default function SettingsPage() {
 
   // Notification contacts state
   const [notifyContacts, setNotifyContacts] = useState<{ id: string; name: string; phone: string; is_active: boolean }[]>([]);
+
+  // Categories tab state
+  const [categories, setCategories] = useState<import('../../../lib/api').Category[]>([]);
+  const [categoryNightPct, setCategoryNightPct] = useState<Record<string, string>>({});
+  const [isSavingCategoryPct, setIsSavingCategoryPct] = useState<Record<string, boolean>>({});
   const [newContactName, setNewContactName] = useState('');
   const [newContactPhone, setNewContactPhone] = useState('');
   const [isSavingContact, setIsSavingContact] = useState(false);
@@ -94,6 +99,28 @@ export default function SettingsPage() {
       .eq('outlet_id', outletId)
       .order('created_at', { ascending: true });
     setNotifyContacts(contacts || []);
+
+    // Load all categories (including inactive) for admin
+    try {
+      const { data: cats } = await supabase
+        .from('categories')
+        .select('*')
+        .order('sort_order', { ascending: true });
+      const mapped = (cats || []).map((c: any) => ({
+        id: c.id,
+        name: c.name,
+        icon: c.icon,
+        isActive: c.is_active,
+        sortOrder: c.sort_order,
+        nightSurchargePct: parseFloat(c.night_surcharge_pct || '0'),
+      }));
+      setCategories(mapped);
+      const initPct: Record<string, string> = {};
+      mapped.forEach((c: any) => { initPct[c.id] = (c.nightSurchargePct || 0).toString(); });
+      setCategoryNightPct(initPct);
+    } catch (e) {
+      console.error('Failed to load categories for settings', e);
+    }
   }
 
   async function handleSave() {
@@ -198,12 +225,34 @@ export default function SettingsPage() {
     setNotifyContacts(prev => prev.filter(c => c.id !== id));
   }
 
+  async function handleSaveCategoryNightPct(categoryId: string) {
+    const pct = parseFloat(categoryNightPct[categoryId] || '0');
+    if (isNaN(pct) || pct < 0 || pct > 100) {
+      alert('Night surcharge must be between 0 and 100');
+      return;
+    }
+    setIsSavingCategoryPct(prev => ({ ...prev, [categoryId]: true }));
+    try {
+      const { updateCategory } = await import('../../../lib/api');
+      await updateCategory(categoryId, { nightSurchargePct: pct });
+      setCategories(prev => prev.map(c =>
+        c.id === categoryId ? { ...c, nightSurchargePct: pct } : c
+      ));
+    } catch (err) {
+      console.error('Failed to save night surcharge', err);
+      alert('Failed to save. Please try again.');
+    } finally {
+      setIsSavingCategoryPct(prev => ({ ...prev, [categoryId]: false }));
+    }
+  }
+
   const tabs = [
     { id: 'general' as const, label: 'General', icon: '⚙️' },
     { id: 'pos' as const, label: 'POS Settings', icon: '💳' },
     { id: 'integrations' as const, label: 'Integrations', icon: '🔌' },
     { id: 'branding' as const, label: 'Branding', icon: '🎨' },
     { id: 'printers' as const, label: 'Printers', icon: '🖨️' },
+    { id: 'categories' as const, label: 'Categories', icon: '🗂️' },
   ];
 
   // === Branding helpers ===
@@ -1064,6 +1113,45 @@ export default function SettingsPage() {
 
         {activeTab === 'printers' && (
           <PrinterSettings settings={settings} />
+        )}
+
+        {activeTab === 'categories' && (
+          <div className="space-y-4">
+            <h2 className="text-lg font-bold">Category Settings</h2>
+            <p className="text-sm text-slate-400">
+              Configure night surcharge % per category. This percentage is added to all products in the category during night hours.
+            </p>
+            <div className="space-y-3">
+              {categories.map(cat => (
+                <div key={cat.id} className="bg-slate-900/50 border border-white/5 rounded-xl p-4 flex items-center gap-3">
+                  <div className="flex-1">
+                    <p className="font-medium text-sm">{cat.name}</p>
+                    {!cat.isActive && <span className="text-xs text-slate-500">(inactive)</span>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs text-slate-400 shrink-0">Night Surcharge %</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      value={categoryNightPct[cat.id] ?? '0'}
+                      onChange={e => setCategoryNightPct(prev => ({ ...prev, [cat.id]: e.target.value }))}
+                      className="w-20 bg-slate-800 border border-white/10 rounded-lg p-2 text-sm text-center focus:ring-2 focus:ring-indigo-500 outline-none"
+                      placeholder="0"
+                    />
+                    <button
+                      onClick={() => handleSaveCategoryNightPct(cat.id)}
+                      disabled={isSavingCategoryPct[cat.id]}
+                      className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 text-white text-sm font-medium rounded-lg transition-all"
+                    >
+                      {isSavingCategoryPct[cat.id] ? 'Saving...' : 'Save'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </div>
 
