@@ -38,3 +38,15 @@ Plans:
 - [ ] 03-01-PLAN.md — DB migration (notification_contacts + RLS) + public API route GET /api/settings/notification-contacts
 - [ ] 03-02-PLAN.md — Admin UI: WhatsApp Notifications CRUD section in Settings → Integrations
 - [ ] 03-03-PLAN.md — Cart page: fetch contacts list, loop openWhatsApp with 800ms stagger, env-var fallback
+
+## Phase 4: Inventory Waste Management
+
+**Goal:** Let staff log wasted or unusable inventory items (expired, damaged, spilled, etc.) directly from the inventory page. Each waste entry auto-deducts from stock, records the reason, and appears in a dedicated Waste tab with date filtering and summary cards (total waste value, top wasted items, this week).
+
+**Requirements:** WASTE-01, WASTE-02, WASTE-03, WASTE-04
+
+**Plans:** 1/2 plans executed
+
+Plans:
+- [ ] 04-01-PLAN.md — Fix logWastage outlet_id bug + Log Waste button + WasteLogModal UI in inventory page
+- [ ] 04-02-PLAN.md — Waste tab: history list with date/reason filters, summary cards (total value, top items, this week)
