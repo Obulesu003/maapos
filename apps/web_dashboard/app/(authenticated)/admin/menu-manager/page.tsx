@@ -268,14 +268,16 @@ export default function MenuManagerPage() {
             <p className="text-slate-400">Try adjusting your search or add a new item.</p>
           </div>
         )}
+        <div className="px-4">
+          <Pagination
+            page={productPage}
+            totalPages={totalProductPages}
+            total={filteredProducts.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setProductPage}
+          />
+        </div>
       </div>
-
-      <Pagination
-        page={productPage}
-        totalPages={totalProductPages}
-        total={filteredProducts.length}
-        onPageChange={setProductPage}
-      />
 
       {/* Add/Edit Modal */}
       {(showAddForm || editingProduct) && (

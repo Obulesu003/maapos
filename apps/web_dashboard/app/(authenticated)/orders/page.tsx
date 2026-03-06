@@ -183,65 +183,86 @@ export default function OrderHistoryPage() {
         </div>
       </div>
 
-      {/* Orders Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredOrders.map(order => (
-          <div
-            key={order.id}
-            onClick={() => setSelectedOrder(order)}
-            className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden hover:border-slate-700 cursor-pointer transition-all"
-          >
-            <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="text-2xl">{getOrderTypeIcon(order.orderType)}</span>
-                <div>
-                  <p className="font-bold text-white">#{order.orderNumber}</p>
-                  <p className="text-xs text-slate-500">
-                    {new Date(order.createdAt).toLocaleTimeString('en-IN', {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    })}
-                  </p>
-                </div>
-              </div>
-              <span className={`px-2 py-1 rounded text-xs font-medium capitalize ${getStatusColor(order.status)}`}>
-                {order.status}
-              </span>
-            </div>
-            <div className="p-4">
-              <div className="space-y-1 mb-3">
-                {order.items.slice(0, 3).map((item, idx) => (
-                  <p key={idx} className="text-sm text-slate-400">
-                    {item.quantity}x {item.productName}
-                  </p>
-                ))}
-                {order.items.length > 3 && (
-                  <p className="text-sm text-slate-500">+{order.items.length - 3} more items</p>
-                )}
-              </div>
-              <div className="flex items-center justify-between pt-3 border-t border-slate-800">
-                <span className="text-slate-400">{order.items.length} items</span>
-                <span className="text-lg font-bold text-indigo-400">₹{order.total}</span>
-              </div>
-            </div>
+      {/* Orders Table */}
+      <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
+        <table className="w-full">
+          <thead className="bg-slate-800 border-b border-slate-700">
+            <tr>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Order</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Type</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Status</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider hidden md:table-cell">Items</th>
+              <th className="text-right px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Amount</th>
+              <th className="text-right px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider hidden sm:table-cell">Time</th>
+              <th className="px-4 py-3"></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-800">
+            {filteredOrders.map(order => (
+              <tr
+                key={order.id}
+                onClick={() => setSelectedOrder(order)}
+                className="hover:bg-slate-800/60 cursor-pointer transition-colors"
+              >
+                <td className="px-4 py-3">
+                  <span className="font-semibold text-white">#{order.orderNumber}</span>
+                </td>
+                <td className="px-4 py-3">
+                  <span className="flex items-center gap-1.5 text-slate-300 text-sm">
+                    <span>{getOrderTypeIcon(order.orderType)}</span>
+                    <span className="capitalize hidden lg:inline">{order.orderType?.replace('_', ' ')}</span>
+                  </span>
+                </td>
+                <td className="px-4 py-3">
+                  <span className={`px-2 py-0.5 rounded text-xs font-medium capitalize ${getStatusColor(order.status)}`}>
+                    {order.status}
+                  </span>
+                </td>
+                <td className="px-4 py-3 hidden md:table-cell">
+                  <span className="text-slate-400 text-sm">
+                    {order.items.slice(0, 2).map(i => i.productName).join(', ')}
+                    {order.items.length > 2 && ` +${order.items.length - 2}`}
+                  </span>
+                </td>
+                <td className="px-4 py-3 text-right">
+                  <span className="font-semibold text-indigo-400">₹{order.total.toLocaleString('en-IN')}</span>
+                </td>
+                <td className="px-4 py-3 text-right hidden sm:table-cell">
+                  <span className="text-slate-500 text-sm">
+                    {new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </td>
+                <td className="px-4 py-3 text-right">
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setSelectedOrder(order); }}
+                    className="text-xs text-slate-500 hover:text-indigo-400 transition-colors"
+                  >
+                    View
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {filteredOrders.length === 0 && (
+          <div className="py-16 text-center">
+            <p className="text-slate-500">No orders found</p>
           </div>
-        ))}
+        )}
+
+        {ordersPage && (
+          <div className="px-4">
+            <Pagination
+              page={ordersPage.page}
+              totalPages={ordersPage.totalPages}
+              total={ordersPage.total}
+              pageSize={PAGE_SIZE}
+              onPageChange={setPage}
+            />
+          </div>
+        )}
       </div>
-
-      {filteredOrders.length === 0 && (
-        <div className="text-center py-12">
-          <p className="text-slate-500">No orders found</p>
-        </div>
-      )}
-
-      {ordersPage && ordersPage.totalPages > 1 && (
-        <Pagination
-          page={ordersPage.page}
-          totalPages={ordersPage.totalPages}
-          total={ordersPage.total}
-          onPageChange={setPage}
-        />
-      )}
 
       {/* Order Detail Modal */}
       {selectedOrder && (

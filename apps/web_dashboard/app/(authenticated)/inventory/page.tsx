@@ -553,14 +553,16 @@ export default function InventoryPage() {
                   </tbody>
                 </table>
               )}
+              <div className="px-4">
+                <Pagination
+                  page={stockPage}
+                  totalPages={totalStockPages}
+                  total={filteredItems.length}
+                  pageSize={STOCK_PAGE_SIZE}
+                  onPageChange={setStockPage}
+                />
+              </div>
             </div>
-
-            <Pagination
-              page={stockPage}
-              totalPages={totalStockPages}
-              total={filteredItems.length}
-              onPageChange={setStockPage}
-            />
           </>
         )}
 
@@ -2796,16 +2798,16 @@ function WasteTab({ stockItems, onLogWaste }: { stockItems: StockItem[]; onLogWa
               ))}
             </tbody>
           </table>
+          <div className="px-4">
+            <Pagination
+              page={wasteData?.page ?? 1}
+              totalPages={wasteData?.totalPages ?? 0}
+              total={wasteData?.total ?? 0}
+              pageSize={WASTE_PAGE_SIZE}
+              onPageChange={setWastePage}
+            />
+          </div>
         </div>
-      )}
-
-      {wasteData && (
-        <Pagination
-          page={wasteData.page}
-          totalPages={wasteData.totalPages}
-          total={wasteData.total}
-          onPageChange={setWastePage}
-        />
       )}
     </div>
   );

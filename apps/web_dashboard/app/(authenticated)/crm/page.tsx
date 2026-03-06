@@ -165,16 +165,17 @@ export default function CRMPage() {
               No customers found. Add a customer via POS first.
             </div>
           )}
-        </div>
 
-        {customersPage && (
-          <Pagination
-            page={customersPage.page}
-            totalPages={customersPage.totalPages}
-            total={customersPage.total}
-            onPageChange={setCustPage}
-          />
-        )}
+          <div className="px-4">
+            <Pagination
+              page={customersPage?.page ?? 1}
+              totalPages={customersPage?.totalPages ?? 0}
+              total={customersPage?.total ?? 0}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCustPage}
+            />
+          </div>
+        </div>
       </div>
 
       {/* Customer Details Modal */}
