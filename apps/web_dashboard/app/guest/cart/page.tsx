@@ -56,14 +56,16 @@ export default function GuestCartPage() {
     const savedOutlet = localStorage.getItem('guest_outlet_id');
     if (savedOutlet) setOutletId(savedOutlet);
 
-    // Night time detection (mirrors POS logic)
-    const NIGHT_START = parseInt(process.env.NEXT_PUBLIC_NIGHT_START_HOUR || '0', 10);
-    const NIGHT_END = parseInt(process.env.NEXT_PUBLIC_NIGHT_END_HOUR || '6', 10);
-    const h = new Date().getHours();
-    const isNight = NIGHT_START < NIGHT_END
-      ? h >= NIGHT_START && h < NIGHT_END
-      : h >= NIGHT_START || h < NIGHT_END;
-    setIsNightTime(isNight);
+    // Night time detection — default to env vars, updated from DB after fetch
+    const checkNight = (startHour: number, endHour: number) => {
+      const h = new Date().getHours();
+      return startHour < endHour
+        ? h >= startHour && h < endHour
+        : h >= startHour || h < endHour;
+    };
+    const defaultStart = parseInt(process.env.NEXT_PUBLIC_NIGHT_START_HOUR || '22', 10);
+    const defaultEnd = parseInt(process.env.NEXT_PUBLIC_NIGHT_END_HOUR || '6', 10);
+    setIsNightTime(checkNight(defaultStart, defaultEnd));
 
     // Load categories for night surcharge calculation
     fetch('/api/guest/categories')
@@ -73,12 +75,16 @@ export default function GuestCartPage() {
       })
       .catch(() => {}); // silent fail — night surcharge just won't apply
 
-    // Fetch payment settings
+    // Fetch payment settings (includes night hours from DB)
     const settingsOutletId = savedOutlet || 'default';
     fetch(`/api/settings/payment?outletId=${settingsOutletId}`)
       .then(res => res.json())
       .then(data => {
         if (data.razorpay_enabled) setRazorpayEnabled(true);
+        // Re-check night time using DB-configured hours
+        const nightStart = data.night_start_hour ?? defaultStart;
+        const nightEnd = data.night_end_hour ?? defaultEnd;
+        setIsNightTime(checkNight(nightStart, nightEnd));
       })
       .catch(err => console.error('Failed to fetch payment settings', err));
 

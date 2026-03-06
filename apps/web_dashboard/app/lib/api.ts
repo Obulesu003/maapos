@@ -163,6 +163,9 @@ export async function createProduct(data: Partial<Product> | FormData) {
       pieces_per_pack: data.get('piecesPerPack') ? parseInt(data.get('piecesPerPack') as string) : 1,
       night_surcharge_rs: data.get('nightSurcharge') ? parseFloat(data.get('nightSurcharge') as string) : 0,
       min_order_qty: data.has('minOrderQty') ? parseInt(data.get('minOrderQty') as string) : 1,
+      guest_min_qty: data.has('guestMinQty') ? parseInt(data.get('guestMinQty') as string) || 1 : 1,
+      guest_max_qty: data.has('guestMaxQty') && data.get('guestMaxQty') ? parseInt(data.get('guestMaxQty') as string) : null,
+      pos_max_qty: data.has('posMaxQty') && data.get('posMaxQty') ? parseInt(data.get('posMaxQty') as string) : null,
       pack_variations: data.has('packVariations') ? JSON.parse(data.get('packVariations') as string) : undefined
     };
   } else {
@@ -247,6 +250,9 @@ export async function updateProduct(id: string, data: Partial<Product> | FormDat
     if (data.has('piecesPerPack')) updates.pieces_per_pack = parseInt(data.get('piecesPerPack') as string);
     if (data.has('nightSurcharge')) updates.night_surcharge_rs = parseFloat(data.get('nightSurcharge') as string);
     if (data.has('minOrderQty')) updates.min_order_qty = parseInt(data.get('minOrderQty') as string);
+    if (data.has('guestMinQty')) updates.guest_min_qty = parseInt(data.get('guestMinQty') as string) || 1;
+    if (data.has('guestMaxQty')) updates.guest_max_qty = data.get('guestMaxQty') ? parseInt(data.get('guestMaxQty') as string) : null;
+    if (data.has('posMaxQty')) updates.pos_max_qty = data.get('posMaxQty') ? parseInt(data.get('posMaxQty') as string) : null;
     if (data.has('packVariations')) updates.pack_variations = JSON.parse(data.get('packVariations') as string);
 
     // Handle image: file upload takes priority over URL
@@ -2371,6 +2377,8 @@ export async function updatePaymentSettings(outletId: string, settings: Partial<
         upi_enabled: settings.upi_enabled ?? true,
         upi_address: settings.upi_address ?? '',
         upi_merchant_name: settings.upi_merchant_name ?? '',
+        night_start_hour: settings.night_start_hour ?? 22,
+        night_end_hour: settings.night_end_hour ?? 6,
         razorpay_enabled: settings.razorpay_enabled ?? false,
         razorpay_key_id: settings.razorpay_key_id ?? '',
       },
@@ -2730,6 +2738,8 @@ export interface PaymentSettings {
   upi_merchant_name: string;
   razorpay_enabled: boolean;
   razorpay_key_id: string;
+  night_start_hour?: number;
+  night_end_hour?: number;
 }
 
 // Utility to fix missing images, consolidate brands, and sync surge prices

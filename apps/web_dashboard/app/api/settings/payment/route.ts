@@ -53,7 +53,7 @@ export async function GET(request: Request) {
   // Step 2: Fetch payment settings for this outlet
   const { data, error } = await supabase
     .from('payment_settings')
-    .select('upi_enabled, upi_address, upi_merchant_name, razorpay_enabled, razorpay_key_id')
+    .select('upi_enabled, upi_address, upi_merchant_name, razorpay_enabled, razorpay_key_id, night_start_hour, night_end_hour')
     .eq('outlet_id', resolvedOutletId)
     .maybeSingle();
 
@@ -78,5 +78,7 @@ export async function GET(request: Request) {
     razorpay_key_id: sanitize(effectiveRazorpayKeyId, 100),
     razorpay_enabled: effectiveRazorpayEnabled,
     whatsapp_number: process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || '',
+    night_start_hour: data.night_start_hour ?? 22,
+    night_end_hour: data.night_end_hour ?? 6,
   });
 }

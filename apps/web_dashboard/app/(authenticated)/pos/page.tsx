@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { getProducts, getTables, createOrder, getCategories, getNextOrderNumber, Product, Table, Customer, OrderItem, CreateOrderRequest, Modifier, Category } from '../../lib/api';
 import { supabase } from '../../lib/supabaseClient';
 import { useCartStore } from '../../lib/stores';
@@ -73,20 +73,32 @@ export default function POSPage() {
   const [udharSelectedCustomer, setUdharSelectedCustomer] = useState<any>(null);
   const [udharLoading, setUdharLoading] = useState(false);
 
+  // Night hours — default from env vars, updated from DB after settings fetch
+  const nightStartRef = useRef(parseInt(process.env.NEXT_PUBLIC_NIGHT_START_HOUR || '22', 10));
+  const nightEndRef = useRef(parseInt(process.env.NEXT_PUBLIC_NIGHT_END_HOUR || '6', 10));
+
   // Rehydrate Zustand stores on mount
   useEffect(() => {
     useCartStore.persist.rehydrate();
   }, []);
 
   useEffect(() => {
-    loadData();
+    // Fetch night hours from DB settings (non-blocking)
+    fetch('/api/settings/payment')
+      .then(r => r.json())
+      .then(ps => {
+        if (typeof ps.night_start_hour === 'number') nightStartRef.current = ps.night_start_hour;
+        if (typeof ps.night_end_hour === 'number') nightEndRef.current = ps.night_end_hour;
+        checkNight();
+      })
+      .catch(() => {});
 
-    const NIGHT_START = parseInt(process.env.NEXT_PUBLIC_NIGHT_START_HOUR || '0', 10);
-    const NIGHT_END = parseInt(process.env.NEXT_PUBLIC_NIGHT_END_HOUR || '6', 10);
+    loadData();
 
     const checkNight = () => {
       const h = new Date().getHours();
-      // Handle wrap-around midnight: e.g. start=22, end=6 means h>=22 OR h<6
+      const NIGHT_START = nightStartRef.current;
+      const NIGHT_END = nightEndRef.current;
       const isNight = NIGHT_START < NIGHT_END
         ? h >= NIGHT_START && h < NIGHT_END
         : h >= NIGHT_START || h < NIGHT_END;
@@ -217,6 +229,12 @@ export default function POSPage() {
     if (effectiveQty < minQty) {
       showToast('info', `Minimum order for ${product.name} is ${minQty} unit${minQty > 1 ? 's' : ''}`, 3000);
       effectiveQty = minQty;
+    }
+    // Enforce POS max quantity
+    const maxQty = (product as any).posMaxQty ?? null;
+    if (maxQty !== null && effectiveQty > maxQty) {
+      showToast('warning', `Max quantity for ${product.name} is ${maxQty}`, 3000);
+      effectiveQty = maxQty;
     }
 
     const categoryName = categories.find(c => c.id === product.categoryId)?.name;

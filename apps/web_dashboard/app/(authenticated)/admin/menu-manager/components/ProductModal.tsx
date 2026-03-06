@@ -27,6 +27,9 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
     const [pricePerPiece, setPricePerPiece] = useState(product?.pricePerPiece?.toString() || '');
     const [piecesPerPack, setPiecesPerPack] = useState(product?.piecesPerPack?.toString() || '20');
     const [minOrderQty, setMinOrderQty] = useState(product?.minOrderQty?.toString() || '1');
+    const [guestMinQty, setGuestMinQty] = useState(product?.guestMinQty?.toString() || '1');
+    const [guestMaxQty, setGuestMaxQty] = useState(product?.guestMaxQty?.toString() || '');
+    const [posMaxQty, setPosMaxQty] = useState(product?.posMaxQty?.toString() || '');
 
     // Image State
     const [imageFile, setImageFile] = useState<File | null>(null);
@@ -81,6 +84,9 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
             if (pricePerPiece) formData.append('pricePerPiece', pricePerPiece);
             if (piecesPerPack) formData.append('piecesPerPack', piecesPerPack);
             formData.append('minOrderQty', minOrderQty || '1');
+            formData.append('guestMinQty', guestMinQty || '1');
+            if (guestMaxQty) formData.append('guestMaxQty', guestMaxQty);
+            if (posMaxQty) formData.append('posMaxQty', posMaxQty);
 
             if (imageFile) {
                 formData.append('image', imageFile);
@@ -330,7 +336,29 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
                                         className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
                                         placeholder="1"
                                     />
-                                    <p className="text-xs text-slate-500 mt-1">Minimum units per add-to-cart (1 = no restriction)</p>
+                                    <p className="text-xs text-slate-500 mt-1">Minimum units per add-to-cart for POS (1 = no restriction)</p>
+                                </div>
+                                {/* Guest & POS Qty Limits */}
+                                <div className="border-t border-white/5 pt-3">
+                                    <p className="text-xs text-slate-400 font-medium mb-2 uppercase tracking-wider">Guest Menu Qty Limits</p>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="text-xs text-slate-500 block mb-1">Guest Min Qty</label>
+                                            <input type="number" min="1" value={guestMinQty} onChange={e => setGuestMinQty(e.target.value)}
+                                                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="1" />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs text-slate-500 block mb-1">Guest Max Qty (blank = no limit)</label>
+                                            <input type="number" min="1" value={guestMaxQty} onChange={e => setGuestMaxQty(e.target.value)}
+                                                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="No limit" />
+                                        </div>
+                                    </div>
+                                    <p className="text-xs text-slate-400 font-medium mb-2 mt-3 uppercase tracking-wider">POS Qty Limits</p>
+                                    <div>
+                                        <label className="text-xs text-slate-500 block mb-1">POS Max Qty (blank = no limit)</label>
+                                        <input type="number" min="1" value={posMaxQty} onChange={e => setPosMaxQty(e.target.value)}
+                                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="No limit" />
+                                    </div>
                                 </div>
                                 <p className="text-[10px] text-indigo-400/70 mt-3 italic">
                                     Used for inventory deduction: Selling 1 loose piece will deduct 1/{piecesPerPack || 20} of a pack.

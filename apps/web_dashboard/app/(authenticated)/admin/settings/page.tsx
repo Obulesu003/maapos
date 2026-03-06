@@ -51,6 +51,8 @@ export default function SettingsPage() {
     upi_merchant_name: '',
     razorpay_enabled: false,
     razorpay_key_id: '',
+    night_start_hour: 22,
+    night_end_hour: 6,
   });
   const [isSavingPayment, setIsSavingPayment] = useState(false);
 
@@ -61,6 +63,9 @@ export default function SettingsPage() {
   const [categories, setCategories] = useState<import('../../../lib/api').Category[]>([]);
   const [categoryNightPct, setCategoryNightPct] = useState<Record<string, string>>({});
   const [isSavingCategoryPct, setIsSavingCategoryPct] = useState<Record<string, boolean>>({});
+  const [applyAllPct, setApplyAllPct] = useState('');
+  const [categoryQtyDefaults, setCategoryQtyDefaults] = useState<Record<string, { guestMin: string; guestMax: string; posMin: string; posMax: string }>>({});
+  const [isSavingCategoryQty, setIsSavingCategoryQty] = useState<Record<string, boolean>>({});
   const [newContactName, setNewContactName] = useState('');
   const [newContactPhone, setNewContactPhone] = useState('');
   const [isSavingContact, setIsSavingContact] = useState(false);
@@ -113,11 +118,25 @@ export default function SettingsPage() {
         isActive: c.is_active,
         sortOrder: c.sort_order,
         nightSurchargePct: parseFloat(c.night_surcharge_pct || '0'),
+        defaultGuestMinQty: c.default_guest_min_qty || 1,
+        defaultGuestMaxQty: c.default_guest_max_qty ?? null,
+        defaultPosMinQty: c.default_pos_min_qty || 1,
+        defaultPosMaxQty: c.default_pos_max_qty ?? null,
       }));
       setCategories(mapped);
       const initPct: Record<string, string> = {};
-      mapped.forEach((c: any) => { initPct[c.id] = (c.nightSurchargePct || 0).toString(); });
+      const initQty: Record<string, { guestMin: string; guestMax: string; posMin: string; posMax: string }> = {};
+      mapped.forEach((c: any) => {
+        initPct[c.id] = (c.nightSurchargePct || 0).toString();
+        initQty[c.id] = {
+          guestMin: (c.defaultGuestMinQty || 1).toString(),
+          guestMax: c.defaultGuestMaxQty?.toString() || '',
+          posMin: (c.defaultPosMinQty || 1).toString(),
+          posMax: c.defaultPosMaxQty?.toString() || '',
+        };
+      });
       setCategoryNightPct(initPct);
+      setCategoryQtyDefaults(initQty);
     } catch (e) {
       console.error('Failed to load categories for settings', e);
     }
@@ -242,6 +261,29 @@ export default function SettingsPage() {
     }));
     setIsSavingCategoryPct({});
     if (failed > 0) alert(`${failed} categories failed to save. Please try again.`);
+  }
+
+  async function handleSaveAllCategoryQty() {
+    const { updateCategory } = await import('../../../lib/api');
+    const ids = Object.keys(categoryQtyDefaults);
+    const allSaving: Record<string, boolean> = {};
+    ids.forEach(id => { allSaving[id] = true; });
+    setIsSavingCategoryQty(allSaving);
+    let failed = 0;
+    await Promise.all(ids.map(async (categoryId) => {
+      const d = categoryQtyDefaults[categoryId];
+      if (!d) return;
+      try {
+        await updateCategory(categoryId, {
+          defaultGuestMinQty: parseInt(d.guestMin) || 1,
+          defaultGuestMaxQty: d.guestMax ? parseInt(d.guestMax) : null,
+          defaultPosMinQty: parseInt(d.posMin) || 1,
+          defaultPosMaxQty: d.posMax ? parseInt(d.posMax) : null,
+        });
+      } catch { failed++; }
+    }));
+    setIsSavingCategoryQty({});
+    if (failed > 0) alert(`${failed} categories failed to save.`);
   }
 
   async function handleSaveCategoryNightPct(categoryId: string) {
@@ -781,6 +823,34 @@ export default function SettingsPage() {
                 )}
               </div>
 
+              {/* Night Hours */}
+              <div className="bg-slate-900/50 border border-white/5 rounded-xl p-5 space-y-3">
+                <h3 className="text-sm font-semibold text-white">Night Hours</h3>
+                <p className="text-xs text-slate-400">Hours during which night surcharge applies (0–23, 24h). e.g. Start 22, End 6 = 10 PM → 6 AM.</p>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Night Start (hour)</label>
+                    <input
+                      type="number" min="0" max="23"
+                      value={paymentSettings.night_start_hour ?? 22}
+                      onChange={e => setPaymentSettings({ ...paymentSettings, night_start_hour: parseInt(e.target.value) || 0 })}
+                      className="w-full bg-slate-800 border border-white/10 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                      placeholder="22"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Night End (hour)</label>
+                    <input
+                      type="number" min="0" max="23"
+                      value={paymentSettings.night_end_hour ?? 6}
+                      onChange={e => setPaymentSettings({ ...paymentSettings, night_end_hour: parseInt(e.target.value) || 0 })}
+                      className="w-full bg-slate-800 border border-white/10 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                      placeholder="6"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Save Payment Settings Button */}
               <button
                 onClick={handleSavePayment}
@@ -1138,45 +1208,98 @@ export default function SettingsPage() {
           <div className="space-y-4">
             <h2 className="text-lg font-bold">Category Settings</h2>
             <p className="text-sm text-slate-400">
-              Configure night surcharge % per category. This percentage is added to all products in the category during night hours.
+              Configure night surcharge % and default qty limits per category.
             </p>
+
+            {/* Apply same % to all */}
+            <div className="bg-slate-900/50 border border-white/5 rounded-xl p-4 flex items-center gap-3">
+              <label className="text-sm text-slate-300 shrink-0">Apply same night surcharge to all:</label>
+              <input
+                type="number" min="0" max="100" step="0.5"
+                value={applyAllPct}
+                onChange={e => setApplyAllPct(e.target.value)}
+                className="w-20 bg-slate-800 border border-white/10 rounded-lg p-2 text-sm text-center focus:ring-2 focus:ring-indigo-500 outline-none"
+                placeholder="0"
+              />
+              <span className="text-slate-400 text-sm">%</span>
+              <button
+                onClick={() => {
+                  const pct = applyAllPct;
+                  const updated: Record<string, string> = {};
+                  categories.forEach(c => { updated[c.id] = pct; });
+                  setCategoryNightPct(prev => ({ ...prev, ...updated }));
+                }}
+                className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium rounded-lg transition-all"
+              >
+                Apply to All
+              </button>
+            </div>
+
             <div className="space-y-3">
               {categories.map(cat => (
-                <div key={cat.id} className="bg-slate-900/50 border border-white/5 rounded-xl p-4 flex items-center gap-3">
-                  <div className="flex-1">
-                    <p className="font-medium text-sm">{cat.name}</p>
-                    {!cat.isActive && <span className="text-xs text-slate-500">(inactive)</span>}
+                <div key={cat.id} className="bg-slate-900/50 border border-white/5 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-medium text-sm">{cat.name}</p>
+                      {!cat.isActive && <span className="text-xs text-slate-500">(inactive)</span>}
+                    </div>
                   </div>
+                  {/* Night Surcharge */}
                   <div className="flex items-center gap-2">
-                    <label className="text-xs text-slate-400 shrink-0">Night Surcharge %</label>
+                    <label className="text-xs text-slate-400 shrink-0 w-28">Night Surcharge %</label>
                     <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.5"
+                      type="number" min="0" max="100" step="0.5"
                       value={categoryNightPct[cat.id] ?? '0'}
                       onChange={e => setCategoryNightPct(prev => ({ ...prev, [cat.id]: e.target.value }))}
                       className="w-20 bg-slate-800 border border-white/10 rounded-lg p-2 text-sm text-center focus:ring-2 focus:ring-indigo-500 outline-none"
                       placeholder="0"
                     />
-                    <button
-                      onClick={() => handleSaveCategoryNightPct(cat.id)}
-                      disabled={isSavingCategoryPct[cat.id]}
-                      className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 text-white text-sm font-medium rounded-lg transition-all"
-                    >
-                      {isSavingCategoryPct[cat.id] ? 'Saving...' : 'Save'}
-                    </button>
+                    <span className="text-slate-500 text-xs">%</span>
+                  </div>
+                  {/* Default Qty Limits */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Guest Min Qty</label>
+                      <input type="number" min="1" value={categoryQtyDefaults[cat.id]?.guestMin ?? '1'}
+                        onChange={e => setCategoryQtyDefaults(prev => ({ ...prev, [cat.id]: { ...prev[cat.id], guestMin: e.target.value } }))}
+                        className="w-full bg-slate-800 border border-white/10 rounded-lg p-1.5 text-xs text-center focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="1" />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Guest Max Qty</label>
+                      <input type="number" min="1" value={categoryQtyDefaults[cat.id]?.guestMax ?? ''}
+                        onChange={e => setCategoryQtyDefaults(prev => ({ ...prev, [cat.id]: { ...prev[cat.id], guestMax: e.target.value } }))}
+                        className="w-full bg-slate-800 border border-white/10 rounded-lg p-1.5 text-xs text-center focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="No limit" />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">POS Min Qty</label>
+                      <input type="number" min="1" value={categoryQtyDefaults[cat.id]?.posMin ?? '1'}
+                        onChange={e => setCategoryQtyDefaults(prev => ({ ...prev, [cat.id]: { ...prev[cat.id], posMin: e.target.value } }))}
+                        className="w-full bg-slate-800 border border-white/10 rounded-lg p-1.5 text-xs text-center focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="1" />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">POS Max Qty</label>
+                      <input type="number" min="1" value={categoryQtyDefaults[cat.id]?.posMax ?? ''}
+                        onChange={e => setCategoryQtyDefaults(prev => ({ ...prev, [cat.id]: { ...prev[cat.id], posMax: e.target.value } }))}
+                        className="w-full bg-slate-800 border border-white/10 rounded-lg p-1.5 text-xs text-center focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="No limit" />
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end gap-3 pt-2">
               <button
                 onClick={handleSaveAllCategoryNightPct}
                 disabled={Object.values(isSavingCategoryPct).some(Boolean)}
+                className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-all"
+              >
+                {Object.values(isSavingCategoryPct).some(Boolean) ? 'Saving...' : 'Save All Night %'}
+              </button>
+              <button
+                onClick={handleSaveAllCategoryQty}
+                disabled={Object.values(isSavingCategoryQty).some(Boolean)}
                 className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-all"
               >
-                {Object.values(isSavingCategoryPct).some(Boolean) ? 'Saving...' : 'Save All Categories'}
+                {Object.values(isSavingCategoryQty).some(Boolean) ? 'Saving...' : 'Save All Qty Defaults'}
               </button>
             </div>
           </div>

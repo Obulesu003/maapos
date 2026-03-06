@@ -97,7 +97,8 @@ export default function GuestMenuPage() {
     };
 
     const handleAddToCart = (product: Product, variant: 'pack' | 'piece' = 'pack') => {
-        const minQty = product.minOrderQty || 1;
+        const minQty = product.guestMinQty || product.minOrderQty || 1;
+        const maxQty = product.guestMaxQty ?? null;
         const currentCart = [...cart];
         // Unique key: ProductID + Variant
         const existingIndex = currentCart.findIndex((item: any) =>
@@ -106,17 +107,18 @@ export default function GuestMenuPage() {
 
         const price = variant === 'piece' ? (product.pricePerPiece || product.price) : product.price;
         const unitName = variant === 'piece' ? 'Piece' : 'Pack';
-        // Note: product.name might need ' (Piece)' suffix if variant is piece
 
         if (existingIndex >= 0) {
-            currentCart[existingIndex].quantity = Math.max(currentCart[existingIndex].quantity + 1, minQty);
+            const newQty = Math.max(currentCart[existingIndex].quantity + 1, minQty);
+            currentCart[existingIndex].quantity = maxQty !== null ? Math.min(newQty, maxQty) : newQty;
         } else {
+            const effectiveQty = maxQty !== null ? Math.min(minQty, maxQty) : minQty;
             currentCart.push({
                 productId: product.id,
                 productName: `${product.name} (${unitName})`,
-                baseName: product.name, // Store original name
+                baseName: product.name,
                 unitPrice: price,
-                quantity: minQty,
+                quantity: effectiveQty,
                 variant: variant,
                 isVeg: product.isVeg
             });
@@ -133,11 +135,14 @@ export default function GuestMenuPage() {
         if (index >= 0) {
             const newQty = currentCart[index].quantity + delta;
             const prod = products.find(p => p.id === productId);
-            const itemMinQty = prod?.minOrderQty || 1;
+            const itemMinQty = prod?.guestMinQty || prod?.minOrderQty || 1;
+            const itemMaxQty = prod?.guestMaxQty ?? null;
             if (newQty <= 0) {
-                currentCart.splice(index, 1); // Remove if 0
+                currentCart.splice(index, 1);
             } else {
-                currentCart[index].quantity = Math.max(newQty, itemMinQty);
+                let capped = Math.max(newQty, itemMinQty);
+                if (itemMaxQty !== null) capped = Math.min(capped, itemMaxQty);
+                currentCart[index].quantity = capped;
             }
             updateCart(currentCart);
         }
