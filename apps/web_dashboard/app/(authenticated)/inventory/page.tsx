@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import * as api from '../../lib/api';
-import { StockItem, StockVariant, StockCategory } from '../../lib/api';
+import { StockItem, StockVariant, StockCategory, Page, WastageLog } from '../../lib/api';
+import { Pagination } from '../../components/Pagination';
 import { useToastActions } from '../../lib/toast-context';
 import { useConfirm } from '../../lib/confirm-context';
 
@@ -59,6 +60,7 @@ export default function InventoryPage() {
   const [showWasteModal, setShowWasteModal] = useState(false);
   const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [stockPage, setStockPage] = useState(1);
 
   useEffect(() => {
     fetchStockItems();
@@ -94,6 +96,18 @@ export default function InventoryPage() {
       return matchesStatus && matchesCategory && matchesSearch;
     });
   }, [stockItems, filter, categoryFilter, searchQuery]);
+
+  const STOCK_PAGE_SIZE = 30;
+  const totalStockPages = Math.ceil(filteredItems.length / STOCK_PAGE_SIZE);
+  const pagedStockItems = filteredItems.slice(
+    (stockPage - 1) * STOCK_PAGE_SIZE,
+    stockPage * STOCK_PAGE_SIZE,
+  );
+
+  // Reset stock page when filters change
+  useEffect(() => {
+    setStockPage(1);
+  }, [searchQuery, filter, categoryFilter]);
 
   const lowStockCount = stockItems.filter(i => i.status === 'low').length;
   const criticalCount = stockItems.filter(i => i.status === 'critical').length;
@@ -392,7 +406,7 @@ export default function InventoryPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredItems.map((item) => {
+                    {pagedStockItems.map((item) => {
                       const margin = item.costPrice > 0
                         ? Math.round(((Number(item.sellPrice) - Number(item.costPrice)) / Number(item.costPrice)) * 100)
                         : 0;
@@ -540,6 +554,13 @@ export default function InventoryPage() {
                 </table>
               )}
             </div>
+
+            <Pagination
+              page={stockPage}
+              totalPages={totalStockPages}
+              total={filteredItems.length}
+              onPageChange={setStockPage}
+            />
           </>
         )}
 
@@ -2573,25 +2594,14 @@ function ImportModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
 const WASTE_REASONS_FILTER = ['Expired', 'Damaged', 'Spilled', 'Quality Issue', 'Overproduction', 'Other'];
 
 function WasteTab({ stockItems, onLogWaste }: { stockItems: StockItem[]; onLogWaste: () => void }) {
-  const [entries, setEntries] = useState<any[]>([]);
+  const WASTE_PAGE_SIZE = 30;
+  const [wasteData, setWasteData] = useState<Page<WastageLog> | null>(null);
+  // Keep all entries for thisWeekCount metric (unaffected by page)
+  const [allEntries, setAllEntries] = useState<WastageLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [dateFilter, setDateFilter] = useState<'today' | 'week' | 'month' | 'all'>('month');
   const [reasonFilter, setReasonFilter] = useState<string>('all');
-
-  useEffect(() => {
-    loadWasteLog();
-  }, []);
-
-  const loadWasteLog = async () => {
-    try {
-      const data = await api.getWastageLog();
-      setEntries(data);
-    } catch (err) {
-      console.error('Failed to load waste log', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [wastePage, setWastePage] = useState(1);
 
   const costMap = useMemo(() => {
     const map: Record<string, number> = {};
@@ -2599,46 +2609,86 @@ function WasteTab({ stockItems, onLogWaste }: { stockItems: StockItem[]; onLogWa
     return map;
   }, [stockItems]);
 
-  const filteredEntries = useMemo(() => {
+  // Convert dateFilter toggle to ISO date strings for server-side filtering
+  const { startDate, endDate } = useMemo(() => {
     const now = new Date();
-    return entries.filter(e => {
-      const entryDate = new Date(e.date);
-      let matchesDate = true;
-      if (dateFilter === 'today') {
-        matchesDate = entryDate.toDateString() === now.toDateString();
-      } else if (dateFilter === 'week') {
-        const sevenDaysAgo = new Date(now);
-        sevenDaysAgo.setDate(now.getDate() - 7);
-        matchesDate = entryDate >= sevenDaysAgo;
-      } else if (dateFilter === 'month') {
-        matchesDate = entryDate.getMonth() === now.getMonth() && entryDate.getFullYear() === now.getFullYear();
-      }
-      const matchesReason = reasonFilter === 'all' || e.reason.toLowerCase().includes(reasonFilter.toLowerCase());
-      return matchesDate && matchesReason;
-    });
-  }, [entries, dateFilter, reasonFilter]);
+    if (dateFilter === 'today') {
+      const today = now.toISOString().split('T')[0];
+      return { startDate: today, endDate: today };
+    } else if (dateFilter === 'week') {
+      const sevenDaysAgo = new Date(now);
+      sevenDaysAgo.setDate(now.getDate() - 7);
+      return { startDate: sevenDaysAgo.toISOString().split('T')[0], endDate: now.toISOString().split('T')[0] };
+    } else if (dateFilter === 'month') {
+      const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      return { startDate: firstOfMonth.toISOString().split('T')[0], endDate: now.toISOString().split('T')[0] };
+    }
+    return { startDate: undefined, endDate: undefined };
+  }, [dateFilter]);
 
+  const loadWasteLog = useCallback(async () => {
+    try {
+      setLoading(true);
+      const result = await api.getWastageLogPaged({
+        startDate,
+        endDate,
+        page: wastePage,
+        pageSize: WASTE_PAGE_SIZE,
+      });
+      setWasteData(result);
+    } catch (err) {
+      console.error('Failed to load waste log', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [startDate, endDate, wastePage]);
+
+  useEffect(() => {
+    loadWasteLog();
+  }, [loadWasteLog]);
+
+  // Load all entries once for thisWeekCount summary metric
+  useEffect(() => {
+    api.getWastageLog()
+      .then(setAllEntries)
+      .catch(() => setAllEntries([]));
+  }, []);
+
+  // Reset page when date filter changes
+  useEffect(() => {
+    setWastePage(1);
+  }, [dateFilter]);
+
+  // Client-side reason filter on current page items
+  const displayedEntries = useMemo(() => {
+    const items = wasteData?.items ?? [];
+    return reasonFilter === 'all'
+      ? items
+      : items.filter(e => e.reason.toLowerCase().includes(reasonFilter.toLowerCase()));
+  }, [wasteData, reasonFilter]);
+
+  // Summary metrics computed from current page (server already filtered by date)
   const totalWasteValue = useMemo(() => {
-    return filteredEntries.reduce((sum, e) => sum + e.quantity * (costMap[e.stockItemId] || 0), 0);
-  }, [filteredEntries, costMap]);
+    return displayedEntries.reduce((sum, e) => sum + e.quantity * (costMap[e.stockItemId] || 0), 0);
+  }, [displayedEntries, costMap]);
 
   const topWastedItem = useMemo(() => {
     const grouped: Record<string, number> = {};
-    filteredEntries.forEach(e => {
+    displayedEntries.forEach(e => {
       grouped[e.itemName] = (grouped[e.itemName] || 0) + e.quantity;
     });
     const sorted = Object.entries(grouped).sort((a, b) => b[1] - a[1]);
     return sorted.length > 0 ? sorted[0][0] : null;
-  }, [filteredEntries]);
+  }, [displayedEntries]);
 
   const thisWeekCount = useMemo(() => {
     const now = new Date();
     const sevenDaysAgo = new Date(now);
     sevenDaysAgo.setDate(now.getDate() - 7);
-    return entries.filter(e => new Date(e.date) >= sevenDaysAgo).length;
-  }, [entries]);
+    return allEntries.filter(e => new Date(e.date) >= sevenDaysAgo).length;
+  }, [allEntries]);
 
-  if (loading) {
+  if (loading && !wasteData) {
     return <div className="p-12 text-center text-slate-400">Loading waste log...</div>;
   }
 
@@ -2704,7 +2754,9 @@ function WasteTab({ stockItems, onLogWaste }: { stockItems: StockItem[]; onLogWa
       </div>
 
       {/* Table or Empty State */}
-      {filteredEntries.length === 0 ? (
+      {loading ? (
+        <div className="p-8 text-center text-slate-400">Loading...</div>
+      ) : displayedEntries.length === 0 ? (
         <div className="p-12 text-center bg-slate-800 rounded-xl">
           <div className="text-6xl mb-4">🗑️</div>
           <h3 className="text-xl font-medium text-white">No waste recorded</h3>
@@ -2729,7 +2781,7 @@ function WasteTab({ stockItems, onLogWaste }: { stockItems: StockItem[]; onLogWa
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700">
-              {filteredEntries.map(e => (
+              {displayedEntries.map(e => (
                 <tr key={e.id} className="hover:bg-slate-750">
                   <td className="px-4 py-3 text-white font-medium">{e.itemName}</td>
                   <td className="px-4 py-3 text-red-400">-{e.quantity} {e.unit}</td>
@@ -2745,6 +2797,15 @@ function WasteTab({ stockItems, onLogWaste }: { stockItems: StockItem[]; onLogWa
             </tbody>
           </table>
         </div>
+      )}
+
+      {wasteData && (
+        <Pagination
+          page={wasteData.page}
+          totalPages={wasteData.totalPages}
+          total={wasteData.total}
+          onPageChange={setWastePage}
+        />
       )}
     </div>
   );
