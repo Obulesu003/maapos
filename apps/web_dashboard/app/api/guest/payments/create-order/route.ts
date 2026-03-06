@@ -55,9 +55,11 @@ export async function POST(request: NextRequest) {
     const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
 
+    console.log('[GuestCreateOrder] keyId present:', !!keyId, 'keySecret present:', !!keySecret);
+
     if (!keyId || !keySecret) {
       return NextResponse.json(
-        { error: 'Payment gateway not configured' },
+        { error: `Payment gateway not configured (keyId=${!!keyId}, secret=${!!keySecret})` },
         { status: 503 }
       );
     }
@@ -86,9 +88,10 @@ export async function POST(request: NextRequest) {
 
     if (!rzpResponse.ok) {
       const errData = await rzpResponse.json().catch(() => ({}));
+      const rzpMsg = errData?.error?.description || errData?.error?.code || JSON.stringify(errData);
       console.error('[GuestCreateOrder] Razorpay error:', errData);
       return NextResponse.json(
-        { error: 'Failed to create payment order' },
+        { error: `Payment gateway error: ${rzpMsg}` },
         { status: 502 }
       );
     }
