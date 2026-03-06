@@ -4,9 +4,12 @@ import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { getProducts, updateProduct, deleteProduct, Product } from '../../../lib/api';
 import { useConfirm } from '../../../lib/confirm-context';
+import { Pagination } from '../../../components/Pagination';
 import ProductModal from './components/ProductModal';
 import ImportStockModal from './components/ImportStockModal';
 import ManageCategoriesModal from './components/ManageCategoriesModal';
+
+const PAGE_SIZE = 30;
 
 export default function MenuManagerPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -18,6 +21,7 @@ export default function MenuManagerPage() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
+  const [productPage, setProductPage] = useState(1);
   const { confirm } = useConfirm();
 
   useEffect(() => {
@@ -36,6 +40,11 @@ export default function MenuManagerPage() {
     }
   }
 
+  // Reset to page 1 when filters change
+  useEffect(() => {
+    setProductPage(1);
+  }, [searchQuery, selectedCategory]);
+
   const categories = [...new Set(products.map(p => p.categoryName).filter(Boolean))];
 
   const filteredProducts = products.filter(p => {
@@ -44,6 +53,12 @@ export default function MenuManagerPage() {
     const matchesCategory = !selectedCategory || p.categoryName === selectedCategory;
     return matchesSearch && matchesCategory;
   });
+
+  const totalProductPages = Math.ceil(filteredProducts.length / PAGE_SIZE);
+  const pagedProducts = filteredProducts.slice(
+    (productPage - 1) * PAGE_SIZE,
+    productPage * PAGE_SIZE,
+  );
 
   async function handleToggleAvailability(product: Product) {
     // Optimistic Update
@@ -163,7 +178,7 @@ export default function MenuManagerPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800">
-            {filteredProducts.map(product => (
+            {pagedProducts.map(product => (
               <tr key={product.id} className="hover:bg-slate-800/50 transition-colors">
                 <td className="p-4">
                   <div className="flex items-center gap-4">
@@ -255,6 +270,13 @@ export default function MenuManagerPage() {
         )}
       </div>
 
+      <Pagination
+        page={productPage}
+        totalPages={totalProductPages}
+        total={filteredProducts.length}
+        onPageChange={setProductPage}
+      />
+
       {/* Add/Edit Modal */}
       {(showAddForm || editingProduct) && (
         <ProductModal
@@ -292,4 +314,3 @@ export default function MenuManagerPage() {
     </div>
   );
 }
-

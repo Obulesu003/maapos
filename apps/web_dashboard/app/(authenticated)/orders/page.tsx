@@ -1,81 +1,100 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { getOrders, Order } from '../../lib/api';
+import { useState, useEffect, useCallback } from 'react';
+import { getOrdersPaged, Page, Order } from '../../lib/api';
+import { Pagination } from '../../components/Pagination';
 import ReceiptPreview from '../../components/ReceiptPreview';
 import { ReceiptData } from '../../lib/print-service';
 
+const PAGE_SIZE = 30;
+
 export default function OrderHistoryPage() {
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersPage, setOrdersPage] = useState<Page<Order> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showReceipt, setShowReceipt] = useState(false);
+  const [page, setPage] = useState(1);
 
-  useEffect(() => {
-    loadOrders();
-  }, []);
-
-  async function loadOrders() {
+  const loadOrders = useCallback(async () => {
     try {
       setIsLoading(true);
-      const data = await getOrders();
-      setOrders(data);
+      const result = await getOrdersPaged({
+        status: filterStatus ?? undefined,
+        page,
+        pageSize: PAGE_SIZE,
+      });
+      setOrdersPage(result);
     } catch (error) {
       console.error('Failed to load orders:', error);
-      // Mock data
-      setOrders([
-        {
-          id: '1',
-          orderNumber: 1001,
-          tableId: 't1',
-          orderType: 'dine_in',
-          status: 'completed',
-          items: [
-            { productId: 'p1', productName: 'Butter Chicken', quantity: 2, unitPrice: 320 },
-            { productId: 'p2', productName: 'Naan', quantity: 4, unitPrice: 40 },
-          ],
-          subtotal: 800,
-          tax: 40,
-          discount: 50,
-          total: 790,
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: '2',
-          orderNumber: 1002,
-          orderType: 'takeaway',
-          status: 'completed',
-          items: [
-            { productId: 'p3', productName: 'Biryani', quantity: 1, unitPrice: 280 },
-          ],
-          subtotal: 280,
-          tax: 14,
-          discount: 0,
-          total: 294,
-          createdAt: new Date(Date.now() - 3600000).toISOString()
-        },
-        {
-          id: '3',
-          orderNumber: 1003,
-          orderType: 'dine_in',
-          status: 'pending',
-          items: [
-            { productId: 'p4', productName: 'Paneer Tikka', quantity: 1, unitPrice: 220 },
-            { productId: 'p5', productName: 'Dal Makhani', quantity: 1, unitPrice: 180 },
-          ],
-          subtotal: 400,
-          tax: 20,
-          discount: 0,
-          total: 420,
-          createdAt: new Date(Date.now() - 1800000).toISOString()
-        },
-      ]);
+      // Mock data fallback
+      setOrdersPage({
+        items: [
+          {
+            id: '1',
+            orderNumber: 1001,
+            tableId: 't1',
+            orderType: 'dine_in',
+            status: 'completed',
+            items: [
+              { productId: 'p1', productName: 'Butter Chicken', quantity: 2, unitPrice: 320 },
+              { productId: 'p2', productName: 'Naan', quantity: 4, unitPrice: 40 },
+            ],
+            subtotal: 800,
+            tax: 40,
+            discount: 50,
+            total: 790,
+            createdAt: new Date().toISOString()
+          },
+          {
+            id: '2',
+            orderNumber: 1002,
+            orderType: 'takeaway',
+            status: 'completed',
+            items: [
+              { productId: 'p3', productName: 'Biryani', quantity: 1, unitPrice: 280 },
+            ],
+            subtotal: 280,
+            tax: 14,
+            discount: 0,
+            total: 294,
+            createdAt: new Date(Date.now() - 3600000).toISOString()
+          },
+          {
+            id: '3',
+            orderNumber: 1003,
+            orderType: 'dine_in',
+            status: 'pending',
+            items: [
+              { productId: 'p4', productName: 'Paneer Tikka', quantity: 1, unitPrice: 220 },
+              { productId: 'p5', productName: 'Dal Makhani', quantity: 1, unitPrice: 180 },
+            ],
+            subtotal: 400,
+            tax: 20,
+            discount: 0,
+            total: 420,
+            createdAt: new Date(Date.now() - 1800000).toISOString()
+          },
+        ],
+        page: 1,
+        pageSize: PAGE_SIZE,
+        total: 3,
+        totalPages: 1,
+      });
     } finally {
       setIsLoading(false);
     }
-  }
+  }, [filterStatus, page]);
+
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
+
+  // Reset to page 1 when filters change
+  useEffect(() => {
+    setPage(1);
+  }, [filterStatus, searchQuery]);
 
   function getStatusColor(status: string) {
     switch (status) {
@@ -97,12 +116,13 @@ export default function OrderHistoryPage() {
     }
   }
 
-  const filteredOrders = orders.filter(order => {
-    const matchesStatus = !filterStatus || order.status === filterStatus;
+  const allItems = ordersPage?.items ?? [];
+
+  const filteredOrders = allItems.filter(order => {
     const matchesSearch = !searchQuery ||
       order.orderNumber.toString().includes(searchQuery) ||
       order.items.some(i => i.productName.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesStatus && matchesSearch;
+    return matchesSearch;
   });
 
   const statuses = ['pending', 'preparing', 'completed', 'cancelled'];
@@ -121,7 +141,7 @@ export default function OrderHistoryPage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-3xl font-bold text-white">Order History</h1>
-          <p className="text-slate-400 mt-1">{orders.length} orders today</p>
+          <p className="text-slate-400 mt-1">{ordersPage?.total ?? 0} orders today</p>
         </div>
         <button
           onClick={loadOrders}
@@ -212,6 +232,15 @@ export default function OrderHistoryPage() {
         <div className="text-center py-12">
           <p className="text-slate-500">No orders found</p>
         </div>
+      )}
+
+      {ordersPage && ordersPage.totalPages > 1 && (
+        <Pagination
+          page={ordersPage.page}
+          totalPages={ordersPage.totalPages}
+          total={ordersPage.total}
+          onPageChange={setPage}
+        />
       )}
 
       {/* Order Detail Modal */}
