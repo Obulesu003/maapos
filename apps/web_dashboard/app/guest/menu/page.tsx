@@ -54,19 +54,6 @@ export default function GuestMenuPage() {
 
         loadData();
 
-        // Load cart count locally
-        const savedCart = localStorage.getItem('guest_cart');
-        if (savedCart) {
-            try {
-                const items = JSON.parse(savedCart);
-                if (Array.isArray(items)) {
-                    setCartCount(items.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0));
-                }
-            } catch (e) {
-                console.error("Cart parse error", e);
-            }
-        }
-
         return () => {
             isMounted = false;
         };
@@ -114,6 +101,7 @@ export default function GuestMenuPage() {
     };
 
     const handleAddToCart = (product: Product, variant: 'pack' | 'piece' = 'pack') => {
+        const minQty = product.minOrderQty || 1;
         const currentCart = [...cart];
         // Unique key: ProductID + Variant
         const existingIndex = currentCart.findIndex((item: any) =>
@@ -132,7 +120,7 @@ export default function GuestMenuPage() {
                 productName: `${product.name} (${unitName})`,
                 baseName: product.name, // Store original name
                 unitPrice: price,
-                quantity: 1,
+                quantity: minQty,
                 variant: variant,
                 isVeg: product.isVeg
             });
@@ -148,10 +136,12 @@ export default function GuestMenuPage() {
 
         if (index >= 0) {
             const newQty = currentCart[index].quantity + delta;
+            const prod = products.find(p => p.id === productId);
+            const itemMinQty = prod?.minOrderQty || 1;
             if (newQty <= 0) {
                 currentCart.splice(index, 1); // Remove if 0
             } else {
-                currentCart[index].quantity = newQty;
+                currentCart[index].quantity = Math.max(newQty, itemMinQty);
             }
             updateCart(currentCart);
         }

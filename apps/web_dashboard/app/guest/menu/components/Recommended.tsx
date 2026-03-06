@@ -5,7 +5,7 @@ import { Sparkles, Plus } from 'lucide-react';
 
 interface RecommendedProps {
     products: Product[];
-    onAdd: (product: Product) => void;
+    onAdd: (product: Product, variant: 'pack' | 'piece') => void;
 }
 
 export default function Recommended({ products, onAdd }: RecommendedProps) {
@@ -36,7 +36,7 @@ export default function Recommended({ products, onAdd }: RecommendedProps) {
                             <div className="flex items-center justify-between mt-auto">
                                 <span className="text-emerald-400 font-bold">₹{product.price}</span>
                                 <button
-                                    onClick={() => onAdd(product)}
+                                    onClick={() => onAdd(product, 'pack')}
                                     className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-white shadow-lg active:scale-95 transition-transform"
                                 >
                                     <Plus className="w-5 h-5" />

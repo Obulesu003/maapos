@@ -15,7 +15,6 @@ interface KdsSocketContextValue {
 
 const KdsSocketContext = createContext<KdsSocketContextValue | null>(null);
 
-const OUTLET_ID = '11111111-1111-1111-1111-111111111111';
 const POLL_INTERVAL = 10000; // 10s
 const CLOCK_INTERVAL = 1000;
 const SUPPRESS_DURATION = 8000; // 8s — longer to handle slow networks
@@ -51,11 +50,11 @@ function mapOrder(raw: any): KdsOrder | null {
   };
 }
 
-async function fetchActiveOrders(): Promise<KdsOrder[]> {
+async function fetchActiveOrders(outletId: string): Promise<KdsOrder[]> {
   const { data, error } = await supabase
     .from('orders')
     .select('*, order_items(*, products(kitchen_station))')
-    .eq('outlet_id', OUTLET_ID)
+    .eq('outlet_id', outletId)
     .in('status', ['pending', 'preparing', 'ready', 'active', 'in_progress'])
     .order('created_at', { ascending: true })
     .limit(100);
@@ -78,6 +77,9 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
   const [state, dispatch] = useKdsReducer();
   const [isConnected, setIsConnected] = useState(false);
   const [now, setNow] = useState(new Date());
+  const [outletId, setOutletId] = useState<string>(
+    process.env.NEXT_PUBLIC_OUTLET_ID || '11111111-1111-1111-1111-111111111111'
+  );
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const clockRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const suppressUntilRef = useRef(0);
@@ -102,7 +104,7 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
 
     fetchingRef.current = true;
     try {
-      const orders = await fetchActiveOrders();
+      const orders = await fetchActiveOrders(outletId);
       // Only dispatch if we're still outside the suppress window
       // (a local action may have happened while we were fetching)
       if (force || Date.now() >= suppressUntilRef.current) {
@@ -119,7 +121,7 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
     } finally {
       fetchingRef.current = false;
     }
-  }, [dispatch, buildSnapshot]);
+  }, [dispatch, buildSnapshot, outletId]);
 
   // Debounced version for realtime events — collapses rapid changes into one fetch
   const debouncedFetch = useCallback(() => {
@@ -128,6 +130,16 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
       safeFetchAndDispatch();
     }, 300);
   }, [safeFetchAndDispatch]);
+
+  // Fetch real outlet ID from settings API
+  useEffect(() => {
+    fetch('/api/settings/payment')
+      .then(r => r.json())
+      .then(data => {
+        if (data.outlet_id) setOutletId(data.outlet_id);
+      })
+      .catch(() => {}); // keep env fallback on error
+  }, []);
 
   // Clock tick for elapsed time displays
   useEffect(() => {
@@ -144,7 +156,7 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
     async function loadOrders() {
       dispatch({ type: 'SET_LOADING', payload: true });
       try {
-        const orders = await fetchActiveOrders();
+        const orders = await fetchActiveOrders(outletId);
         if (mounted) {
           dispatch({ type: 'SET_ORDERS', payload: orders });
           setIsConnected(true);
@@ -156,7 +168,7 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
 
     loadOrders();
     return () => { mounted = false; };
-  }, [dispatch]);
+  }, [dispatch, outletId]);
 
   // Supabase realtime subscription for order changes
   useEffect(() => {
@@ -168,7 +180,7 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
           event: '*',
           schema: 'public',
           table: 'orders',
-          filter: `outlet_id=eq.${OUTLET_ID}`,
+          filter: `outlet_id=eq.${outletId}`,
         },
         () => { debouncedFetch(); }
       )
@@ -189,7 +201,7 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
       if (debounceRef.current) clearTimeout(debounceRef.current);
       supabase.removeChannel(channel);
     };
-  }, [debouncedFetch]);
+  }, [debouncedFetch, outletId]);
 
   // Polling fallback in case realtime misses events
   useEffect(() => {

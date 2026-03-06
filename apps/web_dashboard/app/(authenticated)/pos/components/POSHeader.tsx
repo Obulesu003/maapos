@@ -1,31 +1,28 @@
 'use client';
 
-import { useState, useEffect } from 'react';
 import { Store, Utensils, ShoppingBag, Armchair, User, UserPlus, LogOut, X, Moon } from 'lucide-react';
 import type { Table, Customer } from '../../../lib/api';
+import { useCartStore } from '../../../lib/stores/cart';
 
 function NightPricingBadge() {
-  const [isNightTime, setIsNightTime] = useState(false);
-
-  useEffect(() => {
-    const checkNightTime = () => {
-      const hour = new Date().getHours();
-      setIsNightTime(hour >= 0 && hour < 6);
-    };
-    checkNightTime();
-    const interval = setInterval(checkNightTime, 60000);
-    return () => clearInterval(interval);
-  }, []);
-
-  if (!isNightTime) return null;
+  const isNightTime = useCartStore((s) => s.isNightTime);
+  const setNightTime = useCartStore((s) => s.setNightTime);
 
   return (
-    <div className="flex items-center gap-2 bg-purple-500/20 border border-purple-500/50 rounded-lg px-3 py-2 animate-pulse">
-      <Moon className="w-5 h-5 text-purple-400" />
-      <div>
-        <span className="text-purple-400 font-medium text-sm hidden sm:inline">Night Rate</span>
-      </div>
-    </div>
+    <button
+      onClick={() => setNightTime(!isNightTime)}
+      title={isNightTime ? 'Night pricing ON — click to disable' : 'Night pricing OFF — click to enable'}
+      className={`flex items-center gap-2 border rounded-lg px-3 py-1.5 transition-all ${
+        isNightTime
+          ? 'bg-purple-500/20 border-purple-500/50 animate-pulse'
+          : 'bg-slate-900/50 border-white/10 hover:border-purple-500/50 hover:bg-purple-500/10'
+      }`}
+    >
+      <Moon className={`w-4 h-4 ${isNightTime ? 'text-purple-400' : 'text-slate-400'}`} />
+      <span className={`text-xs font-medium hidden sm:inline ${isNightTime ? 'text-purple-400' : 'text-slate-500'}`}>
+        {isNightTime ? 'Night Rate' : 'Night Off'}
+      </span>
+    </button>
   );
 }
 

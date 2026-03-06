@@ -26,6 +26,7 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
     const [nightSurcharge, setNightSurcharge] = useState(product?.nightSurcharge?.toString() || '');
     const [pricePerPiece, setPricePerPiece] = useState(product?.pricePerPiece?.toString() || '');
     const [piecesPerPack, setPiecesPerPack] = useState(product?.piecesPerPack?.toString() || '20');
+    const [minOrderQty, setMinOrderQty] = useState(product?.minOrderQty?.toString() || '1');
 
     // Image State
     const [imageFile, setImageFile] = useState<File | null>(null);
@@ -79,6 +80,7 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
             if (nightSurcharge) formData.append('nightSurcharge', nightSurcharge);
             if (pricePerPiece) formData.append('pricePerPiece', pricePerPiece);
             if (piecesPerPack) formData.append('piecesPerPack', piecesPerPack);
+            formData.append('minOrderQty', minOrderQty || '1');
 
             if (imageFile) {
                 formData.append('image', imageFile);
@@ -315,6 +317,20 @@ export default function ProductModal({ product, onClose, onSuccess }: ProductMod
                                             placeholder="e.g. 20"
                                         />
                                     </div>
+                                </div>
+                                {/* Min Order Quantity */}
+                                <div>
+                                    <label className="block text-sm font-medium text-slate-400 mb-1">Min Order Qty</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        step="1"
+                                        value={minOrderQty}
+                                        onChange={(e) => setMinOrderQty(e.target.value)}
+                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                                        placeholder="1"
+                                    />
+                                    <p className="text-xs text-slate-500 mt-1">Minimum units per add-to-cart (1 = no restriction)</p>
                                 </div>
                                 <p className="text-[10px] text-indigo-400/70 mt-3 italic">
                                     Used for inventory deduction: Selling 1 loose piece will deduct 1/{piecesPerPack || 20} of a pack.

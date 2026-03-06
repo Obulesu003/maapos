@@ -15,7 +15,7 @@ export async function GET(request: Request) {
 
   if (!supabaseUrl || !supabaseAnonKey) {
     return NextResponse.json(
-      { outlet_id: null, upi_enabled: true, upi_address: '', upi_merchant_name: '', razorpay_key_id: razorpayKeyId, razorpay_enabled: !!razorpayKeyId },
+      { outlet_id: null, upi_enabled: true, upi_address: '', upi_merchant_name: '', razorpay_key_id: razorpayKeyId, razorpay_enabled: !!razorpayKeyId, whatsapp_number: process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || '' },
       { status: 200 }
     );
   }
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
 
   if (!resolvedOutletId) {
     return NextResponse.json(
-      { outlet_id: null, upi_enabled: true, upi_address: '', upi_merchant_name: '', razorpay_key_id: razorpayKeyId, razorpay_enabled: !!razorpayKeyId },
+      { outlet_id: null, upi_enabled: true, upi_address: '', upi_merchant_name: '', razorpay_key_id: razorpayKeyId, razorpay_enabled: !!razorpayKeyId, whatsapp_number: process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || '' },
       { status: 200 }
     );
   }
@@ -60,7 +60,7 @@ export async function GET(request: Request) {
   if (error || !data) {
     // Return safe defaults with the real outlet_id so callers can still create orders
     return NextResponse.json(
-      { outlet_id: resolvedOutletId, upi_enabled: true, upi_address: '', upi_merchant_name: '', razorpay_key_id: razorpayKeyId, razorpay_enabled: !!razorpayKeyId },
+      { outlet_id: resolvedOutletId, upi_enabled: true, upi_address: '', upi_merchant_name: '', razorpay_key_id: razorpayKeyId, razorpay_enabled: !!razorpayKeyId, whatsapp_number: process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || '' },
       { status: 200 }
     );
   }
@@ -73,5 +73,6 @@ export async function GET(request: Request) {
     upi_merchant_name: sanitize(data.upi_merchant_name),
     razorpay_key_id: razorpayKeyId,
     razorpay_enabled: !!razorpayKeyId,
+    whatsapp_number: process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || '',
   });
 }

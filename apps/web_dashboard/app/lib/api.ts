@@ -1952,15 +1952,14 @@ export async function deleteStockItem(id: string) {
     // 5. Delete variants (foreign key constraint)
     await supabase.from('stock_variants').delete().eq('stock_item_id', id);
 
-    // 6. Soft-delete the stock item (set is_active = false)
-    // Hard delete can silently fail due to RLS policies returning 0 rows affected
-    const { error, count } = await supabase.from('stock_items').update({ is_active: false }).eq('id', id);
+    // 6. Hard delete the stock item
+    const { error } = await supabase.from('stock_items').delete().eq('id', id);
     if (error) throw error;
 
-    // Verify it was actually updated
-    const { data: check } = await supabase.from('stock_items').select('is_active').eq('id', id).maybeSingle();
-    if (check && check.is_active !== false) {
-      throw new Error('Delete failed — item still active. Check database permissions.');
+    // Verify it was actually deleted
+    const { data: check } = await supabase.from('stock_items').select('id').eq('id', id).maybeSingle();
+    if (check) {
+      throw new Error('Delete failed — item still exists. Check database permissions.');
     }
 
     return { success: true };

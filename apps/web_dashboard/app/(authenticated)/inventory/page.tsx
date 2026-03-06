@@ -1344,18 +1344,18 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
     }
   };
   const [formData, setFormData] = useState({
-    category: 'Cigarettes',
+    category: '',
     name: '',
     itemType: '',
     sku: '',
-    unit: 'pack',
+    unit: 'pc',
     currentStock: '0',
     piecesPerPack: '20', // For cigarettes: 10 or 20 pieces per pack
-    pricePerPiece: '', // Price per single piece
-    sellPrice: '', // Price per pack (auto-calculated)
+    pricePerPiece: '', // Price per single piece (cigarettes only)
+    sellPrice: '', // Sell price
     costPrice: '',
     minStock: '5',
-    nightSurchargeRs: '2', // Fixed ₹ amount per piece at night
+    nightSurchargeRs: '0', // Fixed ₹ amount per piece at night
     imageUrl: '', // Product image
   });
   const [variants, setVariants] = useState<{ name: string; piecesPerPack: string; sellPrice: string; currentStock: string }[]>([]);
@@ -1365,15 +1365,26 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
   const [showVarietySuggestions, setShowVarietySuggestions] = useState(false);
   const [isForSale, setIsForSale] = useState(true);
 
-  // Auto-set isForSale based on category logic
+  const isCigaretteCategory = ['cigarettes', 'cigerretes', 'cigarretes', 'cigarette'].includes(formData.category?.toLowerCase() || '');
+
+  // Auto-set isForSale and default unit based on category
   useEffect(() => {
+    if (!formData.category) return;
     const catObj = categories.find(c => c.name === formData.category);
     if (catObj) {
       setIsForSale(catObj.type === 'sellable');
     } else {
-      // Fallback logic
       const isIng = ['Vegetables', 'Raw Materials', 'Packaging', 'Ingredients', 'Dairy'].includes(formData.category);
       setIsForSale(!isIng);
+    }
+    // Set sensible default unit per category
+    const cat = formData.category.toLowerCase();
+    if (cat.includes('vegetable') || cat.includes('veggie') || cat.includes('raw material')) {
+      setFormData(prev => ({ ...prev, unit: 'kg' }));
+    } else if (cat.includes('beverage') || cat.includes('cold drink') || cat.includes('drink') || cat.includes('juice') || cat.includes('water') || cat.includes('beer')) {
+      setFormData(prev => ({ ...prev, unit: 'bottle' }));
+    } else if (cat.includes('cigarette') || cat.includes('cigar')) {
+      setFormData(prev => ({ ...prev, unit: 'pack' }));
     }
   }, [formData.category, categories]);
 
@@ -1433,33 +1444,32 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
     setShowVarietySuggestions(true);
   };
 
-  // Auto-add variants for Cigarettes
+  // Auto-add variants only for Cigarettes
   useEffect(() => {
-    if (formData.category === 'Cigarettes' && variants.length === 0) {
+    if (isCigaretteCategory && variants.length === 0) {
       const perPiece = Number(formData.pricePerPiece) || 0;
       setVariants([
         { name: '10 Pack', piecesPerPack: '10', sellPrice: String(perPiece * 10), currentStock: '0' },
         { name: '20 Pack', piecesPerPack: '20', sellPrice: String(perPiece * 20), currentStock: '0' },
       ]);
+    } else if (!isCigaretteCategory) {
+      setVariants([]);
     }
   }, [formData.category]);
 
-  // Auto-calculate ALL prices when per-piece price changes
+  // Auto-calculate pack prices from per-piece price (cigarettes only)
   useEffect(() => {
+    if (!isCigaretteCategory) return;
     const perPiece = Number(formData.pricePerPiece) || 0;
     if (perPiece > 0) {
-      // Update main pack price
       const piecesInPack = Number(formData.piecesPerPack) || 20;
-      const mainPackPrice = perPiece * piecesInPack;
-      setFormData(prev => ({ ...prev, sellPrice: String(mainPackPrice) }));
-
-      // Update ALL variant prices
+      setFormData(prev => ({ ...prev, sellPrice: String(perPiece * piecesInPack) }));
       setVariants(prev => prev.map(v => ({
         ...v,
         sellPrice: String(perPiece * (Number(v.piecesPerPack) || 10))
       })));
     }
-  }, [formData.pricePerPiece, formData.piecesPerPack]);
+  }, [formData.pricePerPiece, formData.piecesPerPack, isCigaretteCategory]);
 
   const addVariant = () => {
     const perPiece = Number(formData.pricePerPiece) || 0;
@@ -1583,14 +1593,15 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
                       return;
                     }
                     setFormData({ ...formData, category: e.target.value });
-                    if (e.target.value !== 'Cigarettes') setVariants([]);
                   }}
                   className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
+                  required
                 >
                   {categoriesLoading ? (
-                    <option>Loading...</option>
+                    <option value="">Loading...</option>
                   ) : (
                     <>
+                      <option value="">— Select Category —</option>
                       {categories.map(cat => (
                         <option key={cat.id} value={cat.name}>
                           {cat.icon || ''} {cat.name}
@@ -1616,7 +1627,9 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
               </div>
             </div>
             <div className="relative">
-              <label className="block text-sm text-slate-400 mb-1">Brand / Main Name *</label>
+              <label className="block text-sm text-slate-400 mb-1">
+                {isCigaretteCategory ? 'Brand / Main Name *' : 'Item Name *'}
+              </label>
               <input
                 type="text"
                 value={formData.name}
@@ -1626,7 +1639,7 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
                 }}
                 onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                 className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500"
-                placeholder="e.g. Marlboro, Classic"
+                placeholder={isCigaretteCategory ? 'e.g. Marlboro, Classic' : 'e.g. Coca Cola, Onion, Kingfisher'}
                 required
                 autoComplete="off"
               />
@@ -1637,55 +1650,55 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
                       key={i}
                       type="button"
                       onMouseDown={(e) => {
-                        e.preventDefault(); // Prevent blur
+                        e.preventDefault();
                         handleAutoFill(product);
                       }}
                       className="w-full text-left px-4 py-2 hover:bg-slate-700 border-b border-slate-700 last:border-0"
                     >
                       <div className="font-medium text-white">{product.brand}</div>
-                      <div className="text-xs text-slate-400">
-                        {product.category}
-                      </div>
+                      <div className="text-xs text-slate-400">{product.category}</div>
                     </button>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="mt-3 relative">
-              <label className="block text-sm text-slate-400 mb-1">Type / Variety (e.g. Lights, Kings, Menthol)</label>
-              <input
-                type="text"
-                value={formData.itemType}
-                onChange={(e) => {
-                  setFormData({ ...formData, itemType: e.target.value });
-                  setShowVarietySuggestions(true);
-                }}
-                onFocus={() => setShowVarietySuggestions(true)}
-                onBlur={() => setTimeout(() => setShowVarietySuggestions(false), 200)}
-                className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5 text-sm border border-slate-600 focus:border-indigo-500 placeholder-slate-500 outline-none focus:ring-2 focus:ring-indigo-500"
-                placeholder="e.g. Gold, Red, Lights"
-                autoComplete="off"
-              />
-              {showVarietySuggestions && varietySuggestions.length > 0 && (
-                <div className="absolute z-50 w-full mt-1 bg-slate-800 border border-slate-600 rounded-lg shadow-xl max-h-48 overflow-y-auto">
-                  {varietySuggestions.map((variant, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault(); // Prevent blur
-                        setFormData(prev => ({ ...prev, itemType: variant }));
-                        setShowVarietySuggestions(false);
-                      }}
-                      className="w-full text-left px-4 py-2 hover:bg-slate-700 border-b border-slate-700 last:border-0"
-                    >
-                      <div className="text-sm text-white">{variant}</div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            {isCigaretteCategory && (
+              <div className="mt-3 relative">
+                <label className="block text-sm text-slate-400 mb-1">Type / Variety (e.g. Lights, Kings, Menthol)</label>
+                <input
+                  type="text"
+                  value={formData.itemType}
+                  onChange={(e) => {
+                    setFormData({ ...formData, itemType: e.target.value });
+                    setShowVarietySuggestions(true);
+                  }}
+                  onFocus={() => setShowVarietySuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowVarietySuggestions(false), 200)}
+                  className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5 text-sm border border-slate-600 focus:border-indigo-500 placeholder-slate-500 outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="e.g. Gold, Red, Lights"
+                  autoComplete="off"
+                />
+                {showVarietySuggestions && varietySuggestions.length > 0 && (
+                  <div className="absolute z-50 w-full mt-1 bg-slate-800 border border-slate-600 rounded-lg shadow-xl max-h-48 overflow-y-auto">
+                    {varietySuggestions.map((variant, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setFormData(prev => ({ ...prev, itemType: variant }));
+                          setShowVarietySuggestions(false);
+                        }}
+                        className="w-full text-left px-4 py-2 hover:bg-slate-700 border-b border-slate-700 last:border-0"
+                      >
+                        <div className="text-sm text-white">{variant}</div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Row 2: Initial Stock (HIGHLIGHTED) */}
@@ -1703,19 +1716,25 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
               <select
                 value={formData.unit}
                 onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                className="w-32 bg-slate-700 text-white rounded-lg px-3 py-2.5"
+                className="w-36 bg-slate-700 text-white rounded-lg px-3 py-2.5"
               >
                 <option value="pc">Pieces</option>
                 <option value="pack">Packs</option>
+                <option value="bottle">Bottles</option>
+                <option value="can">Cans</option>
                 <option value="kg">Kg</option>
+                <option value="g">Grams</option>
                 <option value="L">Litres</option>
+                <option value="ml">ml</option>
+                <option value="bunch">Bunch</option>
                 <option value="cup">Cups</option>
+                <option value="box">Box</option>
               </select>
             </div>
           </div>
 
-          {/* Row 3: SKU + Min Stock + Pcs per Pack */}
-          <div className="grid grid-cols-3 gap-4">
+          {/* Row 3: SKU + Min Stock + Pcs per Pack (cigarettes only) */}
+          <div className={`grid gap-4 ${isCigaretteCategory ? 'grid-cols-3' : 'grid-cols-2'}`}>
             <div>
               <label className="block text-sm text-slate-400 mb-1">SKU (Optional)</label>
               <input
@@ -1723,7 +1742,7 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
                 value={formData.sku}
                 onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
                 className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
-                placeholder="MAR-GOLD-01"
+                placeholder="ITEM-001"
               />
             </div>
             <div>
@@ -1736,61 +1755,76 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
                 placeholder="5"
               />
             </div>
-            {/* Only show Pieces Per Pack if NO variants - variants have their own pcs/pack */}
-            {variants.filter(v => v.name).length === 0 ? (
-              <div>
-                <label className="block text-sm text-slate-400 mb-1">Pieces Per Pack</label>
-                <input
-                  type="number"
-                  value={formData.piecesPerPack}
-                  onChange={(e) => setFormData({ ...formData, piecesPerPack: e.target.value })}
-                  className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5 border border-indigo-500/30"
-                  placeholder="20"
-                />
-              </div>
-            ) : (
-              <div>
-                <label className="block text-sm text-slate-400 mb-1">Pieces Per Pack</label>
-                <div className="bg-slate-800 text-slate-500 rounded-lg px-3 py-2.5 text-sm italic">
-                  From variants ✓
+            {isCigaretteCategory && (
+              variants.filter(v => v.name).length === 0 ? (
+                <div>
+                  <label className="block text-sm text-slate-400 mb-1">Pieces Per Pack</label>
+                  <input
+                    type="number"
+                    value={formData.piecesPerPack}
+                    onChange={(e) => setFormData({ ...formData, piecesPerPack: e.target.value })}
+                    className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5 border border-indigo-500/30"
+                    placeholder="20"
+                  />
                 </div>
-              </div>
+              ) : (
+                <div>
+                  <label className="block text-sm text-slate-400 mb-1">Pieces Per Pack</label>
+                  <div className="bg-slate-800 text-slate-500 rounded-lg px-3 py-2.5 text-sm italic">
+                    From variants ✓
+                  </div>
+                </div>
+              )
             )}
           </div>
 
-          {/* Row 4: Per Piece Pricing (HIGHLIGHTED) */}
-          {/* Row 4: Per Piece Pricing (Hidden if not for sale) */}
+          {/* Row 4: Pricing */}
           {isForSale && (
-            <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-4">
-              <label className="block text-sm text-indigo-400 mb-2 font-medium">💰 Price Per Piece (₹) *</label>
-              <div className="flex gap-4 items-end">
-                <input
-                  type="number"
-                  value={formData.pricePerPiece}
-                  onChange={(e) => setFormData({ ...formData, pricePerPiece: e.target.value })}
-                  className="flex-1 bg-slate-700 text-white rounded-lg px-3 py-2.5 text-xl font-bold"
-                  placeholder="22"
-                />
-                <div className="text-sm text-slate-400 pb-2">
-                  Pack ({formData.piecesPerPack}pc): <span className="text-white font-medium">₹{formData.sellPrice || '-'}</span>
+            isCigaretteCategory ? (
+              <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-4">
+                <label className="block text-sm text-indigo-400 mb-2 font-medium">💰 Price Per Piece (₹) *</label>
+                <div className="flex gap-4 items-end">
+                  <input
+                    type="number"
+                    value={formData.pricePerPiece}
+                    onChange={(e) => setFormData({ ...formData, pricePerPiece: e.target.value })}
+                    className="flex-1 bg-slate-700 text-white rounded-lg px-3 py-2.5 text-xl font-bold"
+                    placeholder="22"
+                  />
+                  <div className="text-sm text-slate-400 pb-2">
+                    Pack ({formData.piecesPerPack}pc): <span className="text-white font-medium">₹{formData.sellPrice || '-'}</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-4">
+                <label className="block text-sm text-indigo-400 mb-2 font-medium">💰 Sell Price (₹) *</label>
+                <input
+                  type="number"
+                  value={formData.sellPrice}
+                  onChange={(e) => setFormData({ ...formData, sellPrice: e.target.value })}
+                  className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5 text-xl font-bold"
+                  placeholder="e.g. 60"
+                />
+              </div>
+            )
           )}
 
-          {/* Row 5: Cost + Night Surcharge */}
-          <div className="grid grid-cols-3 gap-4">
+          {/* Row 5: Cost + Night Surcharge (cigarettes only) */}
+          <div className={`grid gap-4 ${isCigaretteCategory && isForSale ? 'grid-cols-3' : 'grid-cols-2'}`}>
             <div>
-              <label className="block text-sm text-slate-400 mb-1">Cost per Pack (₹)</label>
+              <label className="block text-sm text-slate-400 mb-1">
+                {isCigaretteCategory ? 'Cost per Pack (₹)' : 'Cost Price (₹)'}
+              </label>
               <input
                 type="number"
                 value={formData.costPrice}
                 onChange={(e) => setFormData({ ...formData, costPrice: e.target.value })}
                 className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
-                placeholder="180"
+                placeholder={isCigaretteCategory ? '180' : '40'}
               />
             </div>
-            {isForSale && (
+            {isCigaretteCategory && isForSale && (
               <div>
                 <label className="block text-sm text-slate-400 mb-1">Night Extra (₹/piece)</label>
                 <input
@@ -1813,13 +1847,14 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
           </div>
 
           {/* Variants Section */}
-          {/* Variants Section */}
           {isForSale && (
             <div className="border border-slate-600 rounded-xl p-4 mt-4">
               <div className="flex justify-between items-center mb-3">
                 <div>
                   <h3 className="text-white font-medium">Variants</h3>
-                  <p className="text-xs text-slate-500">For pack sizes (10pc, 20pc)</p>
+                  <p className="text-xs text-slate-500">
+                    {isCigaretteCategory ? 'For pack sizes (10pc, 20pc)' : 'Optional: sizes, volumes, or pack options'}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -1935,19 +1970,32 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
     }
   };
 
+  const isCigCategory = (cat: string) =>
+    ['cigarettes', 'cigerretes', 'cigarretes', 'cigarette'].includes(cat?.toLowerCase() || '');
+
+  // For cigarettes: try to split "Marlboro Gold" → name="Marlboro", itemType="Gold"
+  // For other items: use the full name as-is, no splitting
+  const isItemCig = isCigCategory(item.category);
+  const extractedBrand = isItemCig
+    ? item.name.replace(/ (Lights|Kings|Menthol|Compact|Regular|Milds|Red|Gold|Small|Hard|Soft|10s|20s)$/i, '')
+    : item.name;
+  const extractedType = isItemCig
+    ? (item.name.match(/(Lights|Kings|Menthol|Compact|Regular|Milds|Red|Gold|Small|Hard|Soft|10s|20s)$/i)?.[0] || '')
+    : '';
+
   const [formData, setFormData] = useState({
     category: item.category,
-    name: item.name.replace(/ (Lights|Kings|Menthol|Compact|Regular|Milds|Red|Gold|Small|Hard|Soft|10s|20s)$/i, ''), // Try to extract brand
-    itemType: item.name.match(/(Lights|Kings|Menthol|Compact|Regular|Milds|Red|Gold|Small|Hard|Soft|10s|20s)$/i)?.[0] || '',
+    name: extractedBrand,
+    itemType: extractedType,
     sku: item.sku || '',
-    unit: item.unit || 'pack',
+    unit: item.unit || 'pc',
     piecesPerPack: String(item.piecesPerPack || 20),
     pricePerPiece: String(item.pricePerPiece || ''),
     sellPrice: String(item.sellPrice),
     costPrice: String(item.costPrice),
     minStock: String(item.minStock),
     currentStock: String(item.currentStock),
-    nightSurchargeRs: String(item.nightSurchargePct || 0), // Mapping nightSurchargePct to Rs in UI
+    nightSurchargeRs: String(item.nightSurchargePct || 0),
   });
 
   const [variants, setVariants] = useState<{ id?: string; name: string; piecesPerPack: string; sellPrice: string; currentStock: string }[]>(
@@ -1963,13 +2011,21 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
   const [loading, setLoading] = useState(false);
   const [isForSale, setIsForSale] = useState(true);
 
-  useEffect(() => {
-    const isIng = ['Vegetables', 'Raw Materials', 'Packaging', 'Ingredients', 'Dairy'].includes(formData.category);
-    setIsForSale(!isIng);
-  }, [formData.category]);
+  const isCigaretteCategory = isCigCategory(formData.category);
 
-  // Auto-calculate prices when per-piece price changes
   useEffect(() => {
+    const catObj = categories.find(c => c.name === formData.category);
+    if (catObj) {
+      setIsForSale(catObj.type === 'sellable');
+    } else {
+      const isIng = ['Vegetables', 'Raw Materials', 'Packaging', 'Ingredients', 'Dairy'].includes(formData.category);
+      setIsForSale(!isIng);
+    }
+  }, [formData.category, categories]);
+
+  // Auto-calculate pack prices from per-piece price (cigarettes only)
+  useEffect(() => {
+    if (!isCigaretteCategory) return;
     const perPiece = Number(formData.pricePerPiece) || 0;
     if (perPiece > 0) {
       const piecesInPack = Number(formData.piecesPerPack) || 20;
@@ -1979,7 +2035,7 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
         sellPrice: String(perPiece * (Number(v.piecesPerPack) || 10))
       })));
     }
-  }, [formData.pricePerPiece, formData.piecesPerPack]);
+  }, [formData.pricePerPiece, formData.piecesPerPack, isCigaretteCategory]);
 
   const addVariant = () => {
     const perPiece = Number(formData.pricePerPiece) || 0;
@@ -2045,6 +2101,7 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {/* Row 1: Category + Name */}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm text-slate-400 mb-1">Category *</label>
@@ -2061,7 +2118,9 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
               </select>
             </div>
             <div>
-              <label className="block text-sm text-slate-400 mb-1">Brand Name *</label>
+              <label className="block text-sm text-slate-400 mb-1">
+                {isCigaretteCategory ? 'Brand Name *' : 'Item Name *'}
+              </label>
               <input
                 type="text"
                 value={formData.name}
@@ -2070,16 +2129,18 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
                 required
               />
             </div>
-            <div>
-              <label className="block text-sm text-slate-400 mb-1">Variant/Type (Optional)</label>
-              <input
-                type="text"
-                value={formData.itemType}
-                onChange={(e) => setFormData({ ...formData, itemType: e.target.value })}
-                className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
-                placeholder="Lights, Kings, etc."
-              />
-            </div>
+            {isCigaretteCategory && (
+              <div>
+                <label className="block text-sm text-slate-400 mb-1">Variety/Type</label>
+                <input
+                  type="text"
+                  value={formData.itemType}
+                  onChange={(e) => setFormData({ ...formData, itemType: e.target.value })}
+                  className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
+                  placeholder="Lights, Kings, Gold..."
+                />
+              </div>
+            )}
             <div>
               <label className="block text-sm text-slate-400 mb-1">SKU</label>
               <input
@@ -2091,7 +2152,8 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          {/* Row 2: Unit + Stock + Min Alert + Pieces Per Pack (cigarettes only) */}
+          <div className={`grid gap-4 ${isCigaretteCategory ? 'grid-cols-4' : 'grid-cols-3'}`}>
             <div>
               <label className="block text-sm text-slate-400 mb-1">Unit</label>
               <select
@@ -2099,11 +2161,27 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
                 onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
                 className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
               >
-                <option value="pc">Piece</option>
-                <option value="pack">Pack</option>
-                <option value="kg">kg</option>
-                <option value="L">L</option>
+                <option value="pc">Pieces</option>
+                <option value="pack">Packs</option>
+                <option value="bottle">Bottles</option>
+                <option value="can">Cans</option>
+                <option value="kg">Kg</option>
+                <option value="g">Grams</option>
+                <option value="L">Litres</option>
+                <option value="ml">ml</option>
+                <option value="bunch">Bunch</option>
+                <option value="cup">Cups</option>
+                <option value="box">Box</option>
               </select>
+            </div>
+            <div>
+              <label className="block text-sm text-slate-400 mb-1">Current Stock</label>
+              <input
+                type="number"
+                value={formData.currentStock}
+                onChange={(e) => setFormData({ ...formData, currentStock: e.target.value })}
+                className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
+              />
             </div>
             <div>
               <label className="block text-sm text-slate-400 mb-1">Min Stock Alert</label>
@@ -2114,36 +2192,52 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
                 className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
               />
             </div>
-            <div>
-              <label className="block text-sm text-slate-400 mb-1">Pieces Per Pack</label>
-              <input
-                type="number"
-                value={formData.piecesPerPack}
-                onChange={(e) => setFormData({ ...formData, piecesPerPack: e.target.value })}
-                className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
-              />
-            </div>
-          </div>
-
-          {isForSale && (
-            <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-4">
-              <label className="block text-sm text-indigo-400 mb-2 font-medium">💰 Price Per Piece (₹) *</label>
-              <div className="flex gap-4 items-end">
+            {isCigaretteCategory && (
+              <div>
+                <label className="block text-sm text-slate-400 mb-1">Pieces Per Pack</label>
                 <input
                   type="number"
-                  value={formData.pricePerPiece}
-                  onChange={(e) => setFormData({ ...formData, pricePerPiece: e.target.value })}
-                  className="flex-1 bg-slate-700 text-white rounded-lg px-3 py-2.5 text-xl font-bold"
-                  placeholder="22"
+                  value={formData.piecesPerPack}
+                  onChange={(e) => setFormData({ ...formData, piecesPerPack: e.target.value })}
+                  className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
                 />
-                <div className="text-sm text-slate-400 pb-2">
-                  Pack ({formData.piecesPerPack}pc): <span className="text-white font-medium">₹{formData.sellPrice || '-'}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Row 3: Pricing */}
+          {isForSale && (
+            isCigaretteCategory ? (
+              <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-4">
+                <label className="block text-sm text-indigo-400 mb-2 font-medium">💰 Price Per Piece (₹)</label>
+                <div className="flex gap-4 items-end">
+                  <input
+                    type="number"
+                    value={formData.pricePerPiece}
+                    onChange={(e) => setFormData({ ...formData, pricePerPiece: e.target.value })}
+                    className="flex-1 bg-slate-700 text-white rounded-lg px-3 py-2.5 text-xl font-bold"
+                    placeholder="22"
+                  />
+                  <div className="text-sm text-slate-400 pb-2">
+                    Pack ({formData.piecesPerPack}pc): <span className="text-white font-medium">₹{formData.sellPrice || '-'}</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-4">
+                <label className="block text-sm text-indigo-400 mb-2 font-medium">💰 Sell Price (₹)</label>
+                <input
+                  type="number"
+                  value={formData.sellPrice}
+                  onChange={(e) => setFormData({ ...formData, sellPrice: e.target.value })}
+                  className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5 text-xl font-bold"
+                />
+              </div>
+            )
           )}
 
-          <div className="grid grid-cols-3 gap-4">
+          {/* Row 4: Cost + Night Surcharge (cigarettes only) */}
+          <div className={`grid gap-4 ${isCigaretteCategory && isForSale ? 'grid-cols-3' : 'grid-cols-2'}`}>
             <div>
               <label className="block text-sm text-slate-400 mb-1">Cost Price (₹)</label>
               <input
@@ -2153,30 +2247,36 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
                 className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
               />
             </div>
-            <div>
-              <label className="block text-sm text-slate-400 mb-1">Sell Price (₹)</label>
-              <input
-                type="number"
-                value={formData.sellPrice}
-                onChange={(e) => setFormData({ ...formData, sellPrice: e.target.value })}
-                className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
-              />
-            </div>
-            <div>
-              <label className="block text-sm text-slate-400 mb-1">Night Extra (₹/pc)</label>
-              <input
-                type="number"
-                value={formData.nightSurchargeRs}
-                onChange={(e) => setFormData({ ...formData, nightSurchargeRs: e.target.value })}
-                className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
-              />
+            {isCigaretteCategory && isForSale && (
+              <div>
+                <label className="block text-sm text-slate-400 mb-1">Night Extra (₹/pc)</label>
+                <input
+                  type="number"
+                  value={formData.nightSurchargeRs}
+                  onChange={(e) => setFormData({ ...formData, nightSurchargeRs: e.target.value })}
+                  className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5"
+                />
+              </div>
+            )}
+            <div className="flex items-end">
+              {margin !== null && (
+                <div className={`w-full rounded-lg px-3 py-2.5 text-center ${margin >= 30 ? 'bg-green-500/20 text-green-400' : margin >= 15 ? 'bg-amber-500/20 text-amber-400' : 'bg-red-500/20 text-red-400'}`}>
+                  {margin}% margin
+                </div>
+              )}
             </div>
           </div>
 
+          {/* Variants (cigarettes always show; others optional) */}
           {isForSale && (
             <div className="border border-slate-600 rounded-xl p-4">
               <div className="flex justify-between items-center mb-3">
-                <h3 className="text-white font-medium">Variants</h3>
+                <div>
+                  <h3 className="text-white font-medium">Variants</h3>
+                  <p className="text-xs text-slate-500">
+                    {isCigaretteCategory ? 'Pack sizes (10pc, 20pc)' : 'Optional: sizes or pack options'}
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={addVariant}
@@ -2189,9 +2289,9 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
               {variants.length > 0 && (
                 <div className="grid grid-cols-5 gap-2 px-2 pb-2 text-[10px] uppercase font-bold text-slate-500">
                   <div className="col-span-1">Name</div>
-                  <div>Pcs/Pack</div>
+                  <div>Qty/Pack</div>
                   <div>Price (₹)</div>
-                  <div>Stock (Qty)</div>
+                  <div>Stock</div>
                   <div></div>
                 </div>
               )}
@@ -2209,7 +2309,7 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
                     value={v.piecesPerPack}
                     onChange={(e) => updateVariant(idx, 'piecesPerPack', e.target.value)}
                     className="bg-slate-700 text-white rounded px-2 py-1 text-sm"
-                    placeholder="Qty/Pack"
+                    placeholder="Qty"
                   />
                   <input
                     type="number"

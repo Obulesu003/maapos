@@ -1,3 +1,5 @@
+'use client';
+
 import { Product } from '../../../lib/api';
 import { Plus, Minus, Leaf, Drumstick, Salad } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';

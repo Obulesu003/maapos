@@ -81,11 +81,19 @@ export default function POSPage() {
   useEffect(() => {
     loadData();
 
+    const NIGHT_START = parseInt(process.env.NEXT_PUBLIC_NIGHT_START_HOUR || '0', 10);
+    const NIGHT_END = parseInt(process.env.NEXT_PUBLIC_NIGHT_END_HOUR || '6', 10);
+
     const checkNight = () => {
       const h = new Date().getHours();
-      setNightTime(h >= 0 && h < 6);
+      // Handle wrap-around midnight: e.g. start=22, end=6 means h>=22 OR h<6
+      const isNight = NIGHT_START < NIGHT_END
+        ? h >= NIGHT_START && h < NIGHT_END
+        : h >= NIGHT_START || h < NIGHT_END;
+      setNightTime(isNight);
     };
     checkNight();
+    const nightInterval = setInterval(checkNight, 60_000);
 
     const channel = supabase
       .channel('pos-realtime')
@@ -114,6 +122,7 @@ export default function POSPage() {
       .subscribe();
 
     return () => {
+      clearInterval(nightInterval);
       supabase.removeChannel(channel);
       supabase.removeChannel(kdsChannel);
     };
@@ -202,13 +211,21 @@ export default function POSPage() {
     }
     selectedModifiers.forEach(m => unitPrice += m.price);
 
+    // Enforce minimum order quantity
+    const minQty = product.minOrderQty || 1;
+    let effectiveQty = quantity;
+    if (effectiveQty < minQty) {
+      showToast('info', `Minimum order for ${product.name} is ${minQty} unit${minQty > 1 ? 's' : ''}`, 3000);
+      effectiveQty = minQty;
+    }
+
     const categoryName = categories.find(c => c.id === product.categoryId)?.name;
 
     addItem({
       id: crypto.randomUUID(),
       productId: product.id,
       productName: unitName && unitName !== 'Pack' && unitName !== 'Piece' ? `${product.name} - ${unitName}` : (unitName ? `${product.name} (${unitName})` : product.name),
-      quantity,
+      quantity: effectiveQty,
       unitPrice,
       saleUnit: defaultUnit as 'pack' | 'piece',
       unitName,
@@ -288,9 +305,7 @@ export default function POSPage() {
         if ((item as any).nightSurcharge) {
           itemSurge += ((item as any).nightSurcharge * item.quantity);
         }
-        if (!isCigarette) {
-          itemSurge += (item.unitPrice * item.quantity * 0.20);
-        }
+        // Night surcharge applies per-product via nightSurcharge field only.
         return sum + itemSurge;
       }, 0);
     }

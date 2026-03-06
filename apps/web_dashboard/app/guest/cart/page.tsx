@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { createGuestOrder, getGuestByPhone, GuestProfile, CreateGuestOrderRequest } from '../../lib/api';
 import { useRazorpay } from '../hooks/useRazorpay';
+import { generateWhatsAppMessage, openWhatsApp } from '../../lib/whatsapp_utils';
 
 export default function GuestCartPage() {
   const router = useRouter();
@@ -21,6 +22,7 @@ export default function GuestCartPage() {
   const [error, setError] = useState<string | null>(null);
   const [razorpayEnabled, setRazorpayEnabled] = useState(false);
   const [outletId, setOutletId] = useState<string | null>(null);
+  const [notifyContacts, setNotifyContacts] = useState<{ name: string; phone: string }[]>([]);
 
   // Derived total — reactive to cart changes
   const cartTotal = cart.reduce((sum, i) => sum + (i.unitPrice * i.quantity), 0);
@@ -45,6 +47,28 @@ export default function GuestCartPage() {
         if (data.outlet_id) setOutletId(data.outlet_id);
       })
       .catch(() => {});
+
+    // Fetch notification contacts list
+    fetch('/api/settings/notification-contacts')
+      .then(r => r.json())
+      .then(data => {
+        if (data.contacts && data.contacts.length > 0) {
+          setNotifyContacts(data.contacts);
+        } else {
+          // Fallback: use single env-var number if no contacts configured
+          const envPhone = process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || '';
+          if (envPhone) {
+            setNotifyContacts([{ name: 'Restaurant', phone: envPhone }]);
+          }
+        }
+      })
+      .catch(() => {
+        // Fallback on network error
+        const envPhone = process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || '';
+        if (envPhone) {
+          setNotifyContacts([{ name: 'Restaurant', phone: envPhone }]);
+        }
+      });
   }, []);
 
   const handlePhoneBlur = async () => {
@@ -107,6 +131,28 @@ export default function GuestCartPage() {
     localStorage.removeItem('guest_cart');
   };
 
+  const notifyAllContacts = (paymentLabel: string, razorpayPaymentId?: string) => {
+    if (notifyContacts.length === 0) return;
+    try {
+      const orderDetails = {
+        orderId: `GUEST-${Date.now().toString().slice(-6)}`,
+        items: cart.map(i => ({ name: i.productName, quantity: i.quantity, price: i.unitPrice })),
+        total: cartTotal,
+        customer: details,
+        paymentMethod: paymentLabel as 'Cash' | 'Online (Paytm)',
+      };
+      const msg = generateWhatsAppMessage(orderDetails);
+      // Open WhatsApp for each contact with 800ms stagger to avoid popup blocking
+      notifyContacts.forEach((contact, index) => {
+        setTimeout(() => {
+          openWhatsApp(contact.phone, msg);
+        }, index * 800);
+      });
+    } catch (e) {
+      console.warn('WhatsApp notify failed', e);
+    }
+  };
+
   const handleCashSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) return;
@@ -114,6 +160,7 @@ export default function GuestCartPage() {
     setError(null);
     try {
       await submitOrder('pending');
+      notifyAllContacts('Cash');
       alert('Order Placed Successfully!');
       router.back();
     } catch (err) {
@@ -142,6 +189,7 @@ export default function GuestCartPage() {
       onSuccess: async (paymentData) => {
         try {
           await submitOrder('completed', paymentData.razorpay_payment_id);
+          notifyAllContacts('Online (Paytm)', paymentData.razorpay_payment_id);
           alert('Payment successful! Order placed.');
           router.back();
         } catch (err) {

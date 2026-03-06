@@ -23,6 +23,7 @@ import KdsTvLayout from '../components/kds/KdsTvLayout';
 import KdsTabletLayout from '../components/kds/KdsTabletLayout';
 import KdsExpoLayout from '../components/kds/KdsExpoLayout';
 import { useKdsVoice } from '../lib/useKdsVoice';
+import { useNotifications } from '../lib/notification-context';
 import KdsPrintSlip from '../components/kds/KdsPrintSlip';
 import { isNativePlatform } from '@/app/lib/printer';
 import { useOutletSettings } from '../lib/useOutletSettings';
@@ -43,6 +44,7 @@ function KdsPageContent() {
   // Voice Callouts
   const [isSoundEnabled, setIsSoundEnabled] = useState(true);
   const { announce } = useKdsVoice(isSoundEnabled);
+  const { showNotification } = useNotifications();
   const prevOrderCount = useRef(0);
 
   // Layout / Responsive
@@ -58,13 +60,19 @@ function KdsPageContent() {
     const count = state.orders.length;
     if (count > prevOrderCount.current && prevOrderCount.current > 0) {
       announce('New Order Arrived');
+      // Browser notification + sound from NotificationProvider
+      showNotification(
+        '🍽️ New Order',
+        `${count - prevOrderCount.current} new order${count - prevOrderCount.current > 1 ? 's' : ''} received`,
+        'new_order'
+      );
     }
     prevOrderCount.current = count;
-  }, [state.orders, announce]);
+  }, [state.orders, announce, showNotification]);
 
   // Load initial stations and check authentication
   useEffect(() => {
-    getStations('11111111-1111-1111-1111-111111111111')
+    getStations(process.env.NEXT_PUBLIC_OUTLET_ID || '11111111-1111-1111-1111-111111111111')
       .then(setStations)
       .catch(console.error);
 
