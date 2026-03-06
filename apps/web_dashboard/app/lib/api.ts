@@ -593,6 +593,7 @@ export async function getCategories() {
 }
 
 export async function createCategory(name: string) {
+  await ensureSession();
   const { data, error } = await supabase.from('categories').insert({ name, sort_order: 99 }).select().single();
   if (error) throw error;
   return { success: true, category: data };
@@ -608,6 +609,7 @@ export async function updateCategory(id: string, data: {
   defaultPosMinQty?: number;
   defaultPosMaxQty?: number | null;
 }) {
+  await ensureSession();
   const updates: any = {};
   if (data.name) updates.name = data.name;
   if (data.sortOrder !== undefined) updates.sort_order = data.sortOrder;

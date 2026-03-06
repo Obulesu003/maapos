@@ -257,10 +257,14 @@ export default function SettingsPage() {
       try {
         await updateCategory(categoryId, { nightSurchargePct: pct });
         setCategories(prev => prev.map(c => c.id === categoryId ? { ...c, nightSurchargePct: pct } : c));
-      } catch { failed++; }
+      } catch (err: any) {
+        console.error('[saveAllNightPct] failed for', categoryId, err?.message);
+        failed++;
+      }
     }));
     setIsSavingCategoryPct({});
-    if (failed > 0) alert(`${failed} categories failed to save. Please try again.`);
+    if (failed > 0) alert(`${failed} categories failed to save. Check browser console for details.`);
+    else alert('Night surcharge saved for all categories!');
   }
 
   async function handleSaveAllCategoryQty() {
