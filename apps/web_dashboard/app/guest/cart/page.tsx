@@ -4,9 +4,9 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ShoppingBag, ChevronLeft, Loader2, CheckCircle,
-  CreditCard, Banknote, AlertCircle
+  CreditCard, AlertCircle, UserCheck
 } from 'lucide-react';
-import { createGuestOrder, getGuestByPhone, GuestProfile, CreateGuestOrderRequest } from '../../lib/api';
+import { createGuestOrder, GuestProfile, CreateGuestOrderRequest } from '../../lib/api';
 import { useRazorpay } from '../hooks/useRazorpay';
 import { generateWhatsAppMessage, openWhatsApp } from '../../lib/whatsapp_utils';
 
@@ -16,11 +16,10 @@ export default function GuestCartPage() {
 
   const [cart, setCart] = useState<any[]>([]);
   const [details, setDetails] = useState({ name: '', phone: '', address: '' });
-  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Razorpay'>('Cash');
   const [isLoading, setIsLoading] = useState(false);
   const [isFetchingGuest, setIsFetchingGuest] = useState(false);
+  const [autoFilled, setAutoFilled] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [razorpayEnabled, setRazorpayEnabled] = useState(false);
   const [outletId, setOutletId] = useState<string | null>(null);
   const [notifyContacts, setNotifyContacts] = useState<{ name: string; phone: string }[]>([]);
 
@@ -39,11 +38,10 @@ export default function GuestCartPage() {
       }
     }
 
-    // Fetch payment settings — also retrieves the real outlet UUID from the server
+    // Fetch payment settings — retrieves the real outlet UUID from the server
     fetch('/api/settings/payment')
       .then(r => r.json())
       .then(data => {
-        setRazorpayEnabled(!!(data.razorpay_enabled && data.razorpay_key_id));
         if (data.outlet_id) setOutletId(data.outlet_id);
       })
       .catch(() => {});
@@ -72,16 +70,18 @@ export default function GuestCartPage() {
   }, []);
 
   const handlePhoneBlur = async () => {
-    if (details.phone.length < 10) return;
+    if (details.phone.replace(/\D/g, '').length < 10) return;
     setIsFetchingGuest(true);
+    setAutoFilled(false);
     try {
-      const guest = await getGuestByPhone(details.phone);
-      if (guest) {
-        setDetails(prev => ({
-          ...prev,
-          name: guest.name || prev.name,
-          address: guest.address || prev.address,
-        }));
+      // Lookup in both customers (POS) and guest_profiles via secure server route
+      const res = await fetch(`/api/guest/customer-lookup?phone=${encodeURIComponent(details.phone)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.name) {
+          setDetails(prev => ({ ...prev, name: data.name }));
+          setAutoFilled(true);
+        }
       }
     } catch (err) {
       console.error('Auto-fill failed', err);
@@ -109,14 +109,14 @@ export default function GuestCartPage() {
     ].filter(Boolean).join(' | ') || undefined;
 
     const orderRequest: CreateGuestOrderRequest = {
-      outletId,                   // real UUID from settings API
-      staffId: null,              // no staff for guest orders (nullable FK)
+      outletId,
+      staffId: null,
       orderType: 'takeaway',
       items: mappedItems,
       total: cartTotal,
       guestPhone: details.phone,
       paymentStatus,
-      paymentMethod: paymentMethod === 'Razorpay' ? 'online' : 'cash',
+      paymentMethod: 'online',
       transactionId: razorpayPaymentId,
       notes: notesValue,
     };
@@ -153,25 +153,8 @@ export default function GuestCartPage() {
     }
   };
 
-  const handleCashSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (cart.length === 0) return;
-    setIsLoading(true);
-    setError(null);
-    try {
-      await submitOrder('pending');
-      notifyAllContacts('Cash');
-      alert('Order Placed Successfully!');
-      router.back();
-    } catch (err) {
-      console.error('Order failed', err);
-      setError('Failed to place order. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleRazorpaySubmit = () => {
+  const handleRazorpaySubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!details.name || !details.phone) {
       setError('Please enter your Name and Phone number first.');
       return;
@@ -263,7 +246,7 @@ export default function GuestCartPage() {
       {/* Guest Details Form */}
       <div className="bg-slate-900/50 p-4 rounded-xl border border-white/5 space-y-4">
         <h3 className="font-bold text-sm text-slate-400 uppercase tracking-wider mb-2">Your Details</h3>
-        <form id="order-form" onSubmit={handleCashSubmit} className="space-y-3">
+        <form id="order-form" onSubmit={handleRazorpaySubmit} className="space-y-3">
           <div>
             <label className="text-xs text-slate-500 block mb-1">Mobile Number</label>
             <div className="relative">
@@ -271,22 +254,31 @@ export default function GuestCartPage() {
                 type="tel"
                 required
                 value={details.phone}
-                onChange={e => setDetails({ ...details, phone: e.target.value })}
+                onChange={e => { setDetails({ ...details, phone: e.target.value }); setAutoFilled(false); }}
                 onBlur={handlePhoneBlur}
                 className="w-full bg-slate-800 border border-white/10 rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                placeholder="Enter 10 digit number"
+                placeholder="Enter 10 digit mobile number"
               />
-              {isFetchingGuest && <Loader2 className="absolute right-3 top-3 w-4 h-4 animate-spin text-indigo-400" />}
+              {isFetchingGuest && <Loader2 className="absolute right-3 top-3.5 w-4 h-4 animate-spin text-indigo-400" />}
             </div>
           </div>
           <div>
-            <label className="text-xs text-slate-500 block mb-1">Full Name</label>
+            <label className="text-xs text-slate-500 block mb-1">
+              Full Name
+              {autoFilled && (
+                <span className="ml-2 text-emerald-400 inline-flex items-center gap-1">
+                  <UserCheck className="w-3 h-3" /> Auto-filled from your account
+                </span>
+              )}
+            </label>
             <input
               type="text"
               required
               value={details.name}
-              onChange={e => setDetails({ ...details, name: e.target.value })}
-              className="w-full bg-slate-800 border border-white/10 rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+              onChange={e => { setDetails({ ...details, name: e.target.value }); setAutoFilled(false); }}
+              className={`w-full bg-slate-800 border rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-colors ${
+                autoFilled ? 'border-emerald-500/50' : 'border-white/10'
+              }`}
               placeholder="Your Name"
             />
           </div>
@@ -303,67 +295,22 @@ export default function GuestCartPage() {
         </form>
       </div>
 
-      {/* Payment Method */}
-      <div className="bg-slate-900/50 p-4 rounded-xl border border-white/5 space-y-4">
-        <h3 className="font-bold text-sm text-slate-400 uppercase tracking-wider mb-2">Payment Method</h3>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setPaymentMethod('Cash')}
-            className={`flex-1 p-3 rounded-lg border flex items-center justify-center gap-2 transition-colors ${
-              paymentMethod === 'Cash'
-                ? 'bg-emerald-600/20 border-emerald-500 text-emerald-400'
-                : 'bg-slate-800 border-white/5 text-slate-400 hover:bg-slate-700'
-            }`}
-          >
-            <Banknote className="w-5 h-5" />
-            <span>Cash</span>
-          </button>
-          {razorpayEnabled && (
-            <button
-              type="button"
-              onClick={() => setPaymentMethod('Razorpay')}
-              className={`flex-1 p-3 rounded-lg border flex items-center justify-center gap-2 transition-colors ${
-                paymentMethod === 'Razorpay'
-                  ? 'bg-indigo-600/20 border-indigo-500 text-indigo-400'
-                  : 'bg-slate-800 border-white/5 text-slate-400 hover:bg-slate-700'
-              }`}
-            >
-              <CreditCard className="w-5 h-5" />
-              <span>Pay Online</span>
-            </button>
-          )}
-        </div>
-
-        {paymentMethod === 'Razorpay' && razorpayEnabled && (
-          <div className="bg-indigo-900/20 p-3 rounded-lg border border-indigo-500/30 text-sm text-indigo-300">
-            Pay securely via UPI, Cards, or Net Banking using Razorpay.
-          </div>
-        )}
+      {/* Payment — Razorpay only */}
+      <div className="bg-indigo-900/20 p-3 rounded-xl border border-indigo-500/30 text-sm text-indigo-300 flex items-center gap-2">
+        <CreditCard className="w-4 h-4 shrink-0" />
+        Pay securely via UPI, Cards, or Net Banking
       </div>
 
-      {/* Submit / Pay Button */}
-      {paymentMethod === 'Cash' ? (
-        <button
-          type="submit"
-          form="order-form"
-          disabled={isLoading}
-          className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-bold py-4 rounded-xl shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all active:scale-95"
-        >
-          {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle className="w-5 h-5" />}
-          {isLoading ? 'Placing Order...' : `Place Order • ₹${cartTotal}`}
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={handleRazorpaySubmit}
-          disabled={isLoading || !razorpayLoaded}
-          className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-bold py-4 rounded-xl shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 transition-all active:scale-95"
-        >
-          {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <CreditCard className="w-5 h-5" />}
-          {isLoading ? 'Processing...' : !razorpayLoaded ? 'Loading...' : `Pay ₹${cartTotal} via Razorpay`}
-        </button>
-      )}
+      {/* Pay Button */}
+      <button
+        type="submit"
+        form="order-form"
+        disabled={isLoading || !razorpayLoaded}
+        className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-bold py-4 rounded-xl shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 transition-all active:scale-95"
+      >
+        {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <CreditCard className="w-5 h-5" />}
+        {isLoading ? 'Processing...' : !razorpayLoaded ? 'Loading payment...' : `Pay ₹${cartTotal} Online`}
+      </button>
     </div>
   );
 }
