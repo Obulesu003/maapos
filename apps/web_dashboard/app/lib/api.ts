@@ -11,13 +11,14 @@
 import { supabase } from './supabaseClient';
 
 // Ensure a valid Supabase auth session exists before making RLS-protected queries.
-// If the session is missing or expired, attempt to refresh it.
+// If the session is missing or expired, attempt to refresh it; throws if unrecoverable.
 async function ensureSession(): Promise<void> {
   const { data } = await supabase.auth.getSession();
   if (!data?.session) {
     const { error } = await supabase.auth.refreshSession();
     if (error) {
-      console.warn('[ensureSession] No valid session:', error.message);
+      console.warn('[ensureSession] Session expired, refresh failed:', error.message);
+      throw new Error('Session expired. Please log in again.');
     }
   }
 }
@@ -1556,10 +1557,11 @@ export async function getShiftHistory(outletId: string) {
 // ==========================================
 
 export async function getStockItems() {
+  await ensureSession();
   const { data, error } = await supabase
     .from('stock_items')
     .select('*, variants:stock_variants(*)')
-    .eq('is_active', true) // Filter soft-deleted items
+    .eq('is_active', true)
     .order('name');
   if (error) throw error;
 

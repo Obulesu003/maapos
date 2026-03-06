@@ -4,26 +4,43 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
 if (!supabaseUrl || !supabaseAnonKey) {
-    console.warn('Missing Supabase environment variables. Please check .env.local');
+  console.warn('Missing Supabase environment variables. Please check .env.local');
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: true,
+  },
+});
 
-// Restore session on page load — ensures RLS-protected queries work immediately
+// On page load — if session is expired, try to refresh; if that fails, redirect to login
 if (typeof window !== 'undefined') {
-  supabase.auth.getSession().then(({ data }) => {
+  supabase.auth.getSession().then(async ({ data }) => {
     if (!data?.session) {
-      supabase.auth.refreshSession();
+      const { error } = await supabase.auth.refreshSession();
+      if (error) {
+        console.warn('[supabase] Session expired and refresh failed — redirecting to login');
+        if (!window.location.pathname.startsWith('/login')) {
+          window.location.href = '/login';
+        }
+      }
     }
   });
-}
 
-// Keep localStorage token in sync when Supabase auto-refreshes the session
-if (typeof window !== 'undefined') {
-  supabase.auth.onAuthStateChange((_event, session) => {
+  // Keep localStorage token in sync when Supabase auto-refreshes the session
+  supabase.auth.onAuthStateChange((event, session) => {
     if (session?.access_token) {
       localStorage.setItem('maa_token', session.access_token);
       localStorage.setItem('sb-access-token', session.access_token);
+    }
+    if (event === 'TOKEN_REFRESHED') {
+      console.log('[supabase] Token refreshed successfully');
+    }
+    if (event === 'SIGNED_OUT') {
+      localStorage.removeItem('maa_token');
+      localStorage.removeItem('sb-access-token');
     }
   });
 }

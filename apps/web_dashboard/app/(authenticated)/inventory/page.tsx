@@ -68,9 +68,15 @@ export default function InventoryPage() {
       setLoading(true);
       const data = await api.getStockItems();
       setStockItems(data);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load stock items:', err);
-      error('Failed to load stock items');
+      const msg = err?.message || '';
+      if (msg.toLowerCase().includes('session expired') || msg.toLowerCase().includes('jwt')) {
+        error('Session expired. Redirecting to login...');
+        setTimeout(() => { window.location.href = '/login'; }, 1500);
+      } else {
+        error('Failed to load stock items');
+      }
     } finally {
       setLoading(false);
     }
