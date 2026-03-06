@@ -56,6 +56,7 @@ export default function InventoryPage() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showBillUploadModal, setShowBillUploadModal] = useState(false);
+  const [showWasteModal, setShowWasteModal] = useState(false);
   const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -225,6 +226,12 @@ export default function InventoryPage() {
               className="px-4 py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-600 flex items-center gap-2"
             >
               📤 Export
+            </button>
+            <button
+              onClick={() => setShowWasteModal(true)}
+              className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 flex items-center gap-2"
+            >
+              🗑️ Log Waste
             </button>
             <button
               onClick={() => setShowAddModal(true)}
@@ -568,6 +575,14 @@ export default function InventoryPage() {
           categories={Array.from(new Set(stockItems.map(i => i.category))).filter(Boolean)}
           onClose={() => setShowBillUploadModal(false)}
           onSuccess={() => { setShowBillUploadModal(false); fetchStockItems(); }}
+        />
+      )}
+
+      {showWasteModal && (
+        <WasteLogModal
+          items={stockItems}
+          onClose={() => setShowWasteModal(false)}
+          onSuccess={() => { setShowWasteModal(false); fetchStockItems(); }}
         />
       )}
     </div>
