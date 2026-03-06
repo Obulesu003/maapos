@@ -2038,9 +2038,11 @@ export async function deleteStockItem(id: string) {
     throw err;
   }
 }
-export async function logWastage(data: { stockItemId: string, quantity: number, reason: string, staffId?: string }) {
+export async function logWastage(data: { stockItemId: string, quantity: number, reason: string, staffId?: string, outletId?: string }) {
+  await ensureSession();
   const { error } = await supabase.from('inventory_transactions').insert({
     stock_item_id: data.stockItemId,
+    outlet_id: data.outletId || null,
     type: 'wastage',
     quantity: -data.quantity, // deduction
     notes: data.reason,
