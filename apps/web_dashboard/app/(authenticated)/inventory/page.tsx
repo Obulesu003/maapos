@@ -2567,6 +2567,173 @@ function ImportModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
 }
 
 // ====================
+// WASTE TAB
+// ====================
+
+const WASTE_REASONS_FILTER = ['Expired', 'Damaged', 'Spilled', 'Quality Issue', 'Overproduction', 'Other'];
+
+function WasteTab({ stockItems }: { stockItems: StockItem[] }) {
+  const [entries, setEntries] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [dateFilter, setDateFilter] = useState<'today' | 'week' | 'month' | 'all'>('month');
+  const [reasonFilter, setReasonFilter] = useState<string>('all');
+
+  useEffect(() => {
+    loadWasteLog();
+  }, []);
+
+  const loadWasteLog = async () => {
+    try {
+      const data = await api.getWastageLog();
+      setEntries(data);
+    } catch (err) {
+      console.error('Failed to load waste log', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const costMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    stockItems.forEach(i => { map[i.id] = i.costPrice || 0; });
+    return map;
+  }, [stockItems]);
+
+  const filteredEntries = useMemo(() => {
+    const now = new Date();
+    return entries.filter(e => {
+      const entryDate = new Date(e.date);
+      let matchesDate = true;
+      if (dateFilter === 'today') {
+        matchesDate = entryDate.toDateString() === now.toDateString();
+      } else if (dateFilter === 'week') {
+        const sevenDaysAgo = new Date(now);
+        sevenDaysAgo.setDate(now.getDate() - 7);
+        matchesDate = entryDate >= sevenDaysAgo;
+      } else if (dateFilter === 'month') {
+        matchesDate = entryDate.getMonth() === now.getMonth() && entryDate.getFullYear() === now.getFullYear();
+      }
+      const matchesReason = reasonFilter === 'all' || e.reason.toLowerCase().includes(reasonFilter.toLowerCase());
+      return matchesDate && matchesReason;
+    });
+  }, [entries, dateFilter, reasonFilter]);
+
+  const totalWasteValue = useMemo(() => {
+    return filteredEntries.reduce((sum, e) => sum + e.quantity * (costMap[e.stockItemId] || 0), 0);
+  }, [filteredEntries, costMap]);
+
+  const topWastedItem = useMemo(() => {
+    const grouped: Record<string, number> = {};
+    filteredEntries.forEach(e => {
+      grouped[e.itemName] = (grouped[e.itemName] || 0) + e.quantity;
+    });
+    const sorted = Object.entries(grouped).sort((a, b) => b[1] - a[1]);
+    return sorted.length > 0 ? sorted[0][0] : null;
+  }, [filteredEntries]);
+
+  const thisWeekCount = useMemo(() => {
+    const now = new Date();
+    const sevenDaysAgo = new Date(now);
+    sevenDaysAgo.setDate(now.getDate() - 7);
+    return entries.filter(e => new Date(e.date) >= sevenDaysAgo).length;
+  }, [entries]);
+
+  if (loading) {
+    return <div className="p-12 text-center text-slate-400">Loading waste log...</div>;
+  }
+
+  return (
+    <div>
+      {/* Summary Cards */}
+      <div className="grid grid-cols-3 gap-4 mb-6">
+        <div className="bg-orange-500/10 border border-orange-500/30 rounded-xl p-4">
+          <p className="text-orange-400 text-xs font-medium uppercase">This Month Waste Value</p>
+          <p className="text-2xl font-bold text-white mt-1">₹{totalWasteValue.toFixed(0)}</p>
+        </div>
+        <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4">
+          <p className="text-red-400 text-xs font-medium uppercase">Top Wasted Item</p>
+          <p className="text-xl font-bold text-white mt-1 truncate">{topWastedItem || '—'}</p>
+        </div>
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4">
+          <p className="text-amber-400 text-xs font-medium uppercase">This Week</p>
+          <p className="text-2xl font-bold text-white mt-1">{thisWeekCount} entries</p>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="flex items-center gap-4 mb-6">
+        {/* Date Filter */}
+        <div className="flex gap-2">
+          {(['today', 'week', 'month', 'all'] as const).map(f => (
+            <button
+              key={f}
+              onClick={() => setDateFilter(f)}
+              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
+                dateFilter === f
+                  ? 'bg-orange-600 text-white'
+                  : 'bg-slate-800 text-slate-400 hover:text-white'
+              }`}
+            >
+              {f === 'today' ? 'Today' : f === 'week' ? 'Week' : f === 'month' ? 'Month' : 'All'}
+            </button>
+          ))}
+        </div>
+
+        {/* Reason Filter */}
+        <select
+          value={reasonFilter}
+          onChange={e => setReasonFilter(e.target.value)}
+          className="bg-slate-800 border border-slate-700 text-slate-300 rounded-lg px-3 py-1.5 text-sm focus:border-orange-500 focus:outline-none"
+        >
+          <option value="all">All Reasons</option>
+          {WASTE_REASONS_FILTER.map(r => (
+            <option key={r} value={r}>{r}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Table or Empty State */}
+      {filteredEntries.length === 0 ? (
+        <div className="p-12 text-center bg-slate-800 rounded-xl">
+          <div className="text-6xl mb-4">🗑️</div>
+          <h3 className="text-xl font-medium text-white">No waste recorded</h3>
+          <p className="text-slate-400">Use &apos;Log Waste&apos; to record spoiled or damaged items</p>
+        </div>
+      ) : (
+        <div className="bg-slate-800 rounded-xl overflow-hidden">
+          <table className="w-full">
+            <thead className="bg-slate-700">
+              <tr>
+                <th className="px-4 py-3 text-left text-slate-400 text-sm">Item</th>
+                <th className="px-4 py-3 text-left text-slate-400 text-sm">Qty</th>
+                <th className="px-4 py-3 text-left text-slate-400 text-sm">Reason</th>
+                <th className="px-4 py-3 text-left text-slate-400 text-sm">Date</th>
+                <th className="px-4 py-3 text-right text-slate-400 text-sm">Est. Cost</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-700">
+              {filteredEntries.map(e => (
+                <tr key={e.id} className="hover:bg-slate-750">
+                  <td className="px-4 py-3 text-white font-medium">{e.itemName}</td>
+                  <td className="px-4 py-3 text-red-400">-{e.quantity} {e.unit}</td>
+                  <td className="px-4 py-3 text-slate-300 text-sm">{e.reason}</td>
+                  <td className="px-4 py-3 text-slate-400 text-sm">
+                    {new Date(e.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  </td>
+                  <td className="px-4 py-3 text-right text-orange-400 text-sm">
+                    {costMap[e.stockItemId] ? `₹${(e.quantity * costMap[e.stockItemId]).toFixed(0)}` : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ====================
 // STOCK HISTORY TAB
 // ====================
 
