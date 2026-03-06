@@ -86,6 +86,7 @@ export async function getProducts() {
     pricePerPiece: p.price_per_piece || 0,
     piecesPerPack: p.pieces_per_pack || 1,
     nightSurcharge: parseFloat(p.night_surcharge_rs || '0'),
+    minOrderQty: p.min_order_qty || 1,
     packVariations: p.pack_variations || [],
     modifiers: [],
   })) as Product[];
@@ -157,6 +158,7 @@ export async function createProduct(data: Partial<Product> | FormData) {
       price_per_piece: data.get('pricePerPiece') ? parseFloat(data.get('pricePerPiece') as string) : null,
       pieces_per_pack: data.get('piecesPerPack') ? parseInt(data.get('piecesPerPack') as string) : 1,
       night_surcharge_rs: data.get('nightSurcharge') ? parseFloat(data.get('nightSurcharge') as string) : 0,
+      min_order_qty: data.has('minOrderQty') ? parseInt(data.get('minOrderQty') as string) : 1,
       pack_variations: data.has('packVariations') ? JSON.parse(data.get('packVariations') as string) : undefined
     };
   } else {
@@ -171,7 +173,8 @@ export async function createProduct(data: Partial<Product> | FormData) {
       image_url: p.imageUrl,
       price_per_piece: p.pricePerPiece,
       pieces_per_pack: p.piecesPerPack,
-      night_surcharge_rs: p.nightSurcharge
+      night_surcharge_rs: p.nightSurcharge,
+      min_order_qty: p.minOrderQty ?? 1
     };
   }
   // Check for duplicates
@@ -226,6 +229,7 @@ export async function updateProduct(id: string, data: Partial<Product> | FormDat
     if (data.pricePerPiece !== undefined) updates.price_per_piece = data.pricePerPiece;
     if (data.piecesPerPack !== undefined) updates.pieces_per_pack = data.piecesPerPack;
     if (data.nightSurcharge !== undefined) updates.night_surcharge_rs = data.nightSurcharge;
+    if (data.minOrderQty !== undefined) updates.min_order_qty = data.minOrderQty;
   } else {
     // Handle FormData update
     if (data.has('name')) updates.name = data.get('name');
@@ -238,6 +242,7 @@ export async function updateProduct(id: string, data: Partial<Product> | FormDat
     if (data.has('pricePerPiece')) updates.price_per_piece = parseFloat(data.get('pricePerPiece') as string);
     if (data.has('piecesPerPack')) updates.pieces_per_pack = parseInt(data.get('piecesPerPack') as string);
     if (data.has('nightSurcharge')) updates.night_surcharge_rs = parseFloat(data.get('nightSurcharge') as string);
+    if (data.has('minOrderQty')) updates.min_order_qty = parseInt(data.get('minOrderQty') as string);
     if (data.has('packVariations')) updates.pack_variations = JSON.parse(data.get('packVariations') as string);
 
     // Handle image: file upload takes priority over URL
@@ -2417,6 +2422,7 @@ export interface Product {
   pricePerPiece?: number;
   piecesPerPack?: number;
   nightSurcharge?: number;
+  minOrderQty?: number; // Minimum quantity per add-to-cart action (default 1)
   packVariations?: { name: string; price: number; piecesPerPack: number }[];
 }
 
