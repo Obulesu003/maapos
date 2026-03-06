@@ -19,15 +19,21 @@ export default function LoginPage() {
     setError('');
 
     try {
-      // Use the new Supabase-backed API login function
+      // Fetch the real outlet ID first — never use the hardcoded placeholder
+      let outletId = '';
+      try {
+        const settingsRes = await fetch('/api/settings/payment');
+        const settings = await settingsRes.json();
+        outletId = settings.outlet_id || '';
+      } catch (_) {
+        // Non-fatal — Edge Function may not filter by outlet
+      }
+
       const { login } = await import('../lib/api');
-      const res = await login(phone, pin, '11111111-1111-1111-1111-111111111111');
+      const res = await login(phone, pin, outletId);
 
       if (res.success) {
-        // Force refresh to ensure cookies/auth headers are picked up by Server Components/Middleware immediately
         router.refresh();
-
-        // Redirect based on role
         if (res.user.role === 'waiter' || res.user.role === 'captain') {
           router.push('/pos');
         } else {
