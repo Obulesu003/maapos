@@ -1,111 +1,62 @@
-/**
- * POST /api/guest/payments/create-order
- *
- * Public endpoint — no auth required (guests are unauthenticated).
- * Creates a Razorpay order for guest checkout.
- *
- * Body: { amount: number (INR), guestName: string, guestPhone: string }
- * Returns: { razorpayOrderId, amount, currency, keyId }
- */
+import { NextRequest } from 'next/server';
+import { getRazorpayConfig, razorpayAuthHeader, errorResponse, jsonResponse } from '../../../payments/_helpers';
+import { checkRateLimit } from '../../../payments/_rate-limit';
 
-import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
-
-// Simple in-memory rate limiter (per IP, 10 requests per minute)
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const entry = rateLimitMap.get(ip);
-  if (!entry || now > entry.resetAt) {
-    rateLimitMap.set(ip, { count: 1, resetAt: now + 60_000 });
-    return false; // not limited
-  }
-  if (entry.count >= 10) return true; // limited
-  entry.count++;
-  return false;
-}
-
-function getClientIp(request: NextRequest): string {
-  return (
-    request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
-    request.headers.get('x-real-ip') ||
-    'unknown'
-  );
-}
-
-export async function POST(request: NextRequest) {
+export const POST = async (request: NextRequest) => {
   try {
-    const ip = getClientIp(request);
-    if (checkRateLimit(ip)) {
-      return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
-    }
+    const rateLimited = checkRateLimit(request, 'guest-create-order', { limit: 5, windowSeconds: 60 });
+    if (rateLimited) return rateLimited;
 
     const body = await request.json();
-    const { amount, guestName, guestPhone } = body;
+    const { amount, guestPhone, guestName, outletId } = body;
 
     // Validate
     if (!amount || typeof amount !== 'number' || amount <= 0 || amount > 100000) {
-      return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
+      return errorResponse('Invalid amount. Must be between 1 and 100000 INR.');
     }
-    if (!guestPhone || typeof guestPhone !== 'string') {
-      return NextResponse.json({ error: 'Guest phone required' }, { status: 400 });
+    if (!guestPhone || !/^\d{10}$/.test(String(guestPhone))) {
+      return errorResponse('guestPhone required (10 digits).');
     }
-
-    const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-
-    console.log('[GuestCreateOrder] keyId present:', !!keyId, 'keySecret present:', !!keySecret);
-
-    if (!keyId || !keySecret) {
-      return NextResponse.json(
-        { error: `Payment gateway not configured (keyId=${!!keyId}, secret=${!!keySecret})` },
-        { status: 503 }
-      );
+    if (!guestName || String(guestName).trim().length === 0) {
+      return errorResponse('guestName required.');
+    }
+    if (!outletId || String(outletId).trim().length === 0) {
+      return errorResponse('outletId required.');
     }
 
-    // Amount in paisa
+    const { keyId, keySecret } = getRazorpayConfig();
     const amountInPaisa = Math.round(amount * 100);
-
-    const authHeader = 'Basic ' + Buffer.from(`${keyId}:${keySecret}`).toString('base64');
 
     const rzpResponse = await fetch('https://api.razorpay.com/v1/orders', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: authHeader,
+        'Authorization': razorpayAuthHeader(keyId, keySecret),
       },
       body: JSON.stringify({
         amount: amountInPaisa,
         currency: 'INR',
         receipt: `guest_${Date.now()}`,
-        notes: {
-          guest_name: guestName || 'Guest',
-          guest_phone: guestPhone,
-        },
+        notes: { guestName, guestPhone, outletId },
       }),
     });
 
     if (!rzpResponse.ok) {
       const errData = await rzpResponse.json().catch(() => ({}));
-      const rzpMsg = errData?.error?.description || errData?.error?.code || JSON.stringify(errData);
       console.error('[GuestCreateOrder] Razorpay error:', errData);
-      return NextResponse.json(
-        { error: `Payment gateway error: ${rzpMsg}` },
-        { status: 502 }
-      );
+      return errorResponse('Failed to create payment order', 502);
     }
 
     const rzpOrder = await rzpResponse.json();
 
-    return NextResponse.json({
+    return jsonResponse({
       razorpayOrderId: rzpOrder.id,
       amount,
       currency: 'INR',
-      keyId,
+      keyId,  // Safe to return — this is the PUBLIC key (NEXT_PUBLIC_RAZORPAY_KEY_ID)
     });
-  } catch (err: any) {
-    console.error('[GuestCreateOrder] Error:', err);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  } catch (err: unknown) {
+    console.error('[GuestCreateOrder] Unexpected error:', err);
+    return errorResponse('Internal server error', 500);
   }
-}
+};
