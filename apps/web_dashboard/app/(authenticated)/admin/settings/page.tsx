@@ -54,6 +54,12 @@ export default function SettingsPage() {
   });
   const [isSavingPayment, setIsSavingPayment] = useState(false);
 
+  // Notification contacts state
+  const [notifyContacts, setNotifyContacts] = useState<{ id: string; name: string; phone: string; is_active: boolean }[]>([]);
+  const [newContactName, setNewContactName] = useState('');
+  const [newContactPhone, setNewContactPhone] = useState('');
+  const [isSavingContact, setIsSavingContact] = useState(false);
+
   useEffect(() => {
     loadSettings();
   }, []);
@@ -80,6 +86,14 @@ export default function SettingsPage() {
     } catch (e) {
       console.error('Failed to load payment settings', e);
     }
+
+    // Load notification contacts
+    const { data: contacts } = await supabase
+      .from('notification_contacts')
+      .select('id, name, phone, is_active')
+      .eq('outlet_id', outletId)
+      .order('created_at', { ascending: true });
+    setNotifyContacts(contacts || []);
   }
 
   async function handleSave() {
@@ -143,6 +157,45 @@ export default function SettingsPage() {
     } finally {
       setIsSavingPayment(false);
     }
+  }
+
+  async function handleAddContact() {
+    const cleanPhone = newContactPhone.replace(/\D/g, '');
+    if (!newContactName.trim() || cleanPhone.length < 10) {
+      alert('Please enter a valid name and phone number (min 10 digits).');
+      return;
+    }
+    setIsSavingContact(true);
+    try {
+      const userStr = localStorage.getItem('maa_user');
+      const user = userStr ? JSON.parse(userStr) : {};
+      const outletId = user.outletId || '';
+      const { data, error } = await supabase
+        .from('notification_contacts')
+        .insert({ outlet_id: outletId, name: newContactName.trim(), phone: cleanPhone })
+        .select('id, name, phone, is_active')
+        .single();
+      if (error) throw error;
+      setNotifyContacts(prev => [...prev, data]);
+      setNewContactName('');
+      setNewContactPhone('');
+    } catch (err) {
+      console.error('Failed to add contact', err);
+      alert('Failed to add contact. Please try again.');
+    } finally {
+      setIsSavingContact(false);
+    }
+  }
+
+  async function handleToggleContact(id: string, current: boolean) {
+    await supabase.from('notification_contacts').update({ is_active: !current }).eq('id', id);
+    setNotifyContacts(prev => prev.map(c => c.id === id ? { ...c, is_active: !current } : c));
+  }
+
+  async function handleDeleteContact(id: string) {
+    if (!confirm('Remove this contact?')) return;
+    await supabase.from('notification_contacts').delete().eq('id', id);
+    setNotifyContacts(prev => prev.filter(c => c.id !== id));
   }
 
   const tabs = [
@@ -499,6 +552,68 @@ export default function SettingsPage() {
                 </div>
                 <button className="px-4 py-2 bg-slate-700 rounded-lg text-white hover:bg-slate-600">
                   Connect
+                </button>
+              </div>
+            </div>
+
+            {/* WhatsApp Notification Contacts */}
+            <div className="border-t border-slate-800 pt-6">
+              <h3 className="text-md font-bold text-white mb-1">WhatsApp Notifications</h3>
+              <p className="text-sm text-slate-500 mb-4">Numbers notified when a guest places an order. Opens WhatsApp automatically.</p>
+
+              {/* Existing contacts list */}
+              <div className="space-y-2 mb-4">
+                {notifyContacts.length === 0 && (
+                  <p className="text-sm text-slate-500 italic">No contacts yet. Add one below.</p>
+                )}
+                {notifyContacts.map(contact => (
+                  <div key={contact.id} className="flex items-center justify-between bg-slate-800 rounded-lg px-4 py-3">
+                    <div>
+                      <p className="text-white font-medium text-sm">{contact.name}</p>
+                      <p className="text-slate-400 text-xs">+{contact.phone}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {/* Active toggle */}
+                      <button
+                        onClick={() => handleToggleContact(contact.id, contact.is_active)}
+                        className={`w-10 h-5 rounded-full transition-all ${contact.is_active ? 'bg-emerald-500' : 'bg-slate-600'}`}
+                      >
+                        <div className={`w-4 h-4 bg-white rounded-full transition-transform mx-0.5 ${contact.is_active ? 'translate-x-5' : 'translate-x-0'}`} />
+                      </button>
+                      {/* Delete */}
+                      <button
+                        onClick={() => handleDeleteContact(contact.id)}
+                        className="text-slate-500 hover:text-rose-400 text-xs transition-colors"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Add new contact form */}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Name (e.g. Owner)"
+                  value={newContactName}
+                  onChange={e => setNewContactName(e.target.value)}
+                  className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <input
+                  type="tel"
+                  placeholder="Phone (with country code)"
+                  value={newContactPhone}
+                  onChange={e => setNewContactPhone(e.target.value)}
+                  className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <button
+                  onClick={handleAddContact}
+                  disabled={isSavingContact}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors"
+                >
+                  {isSavingContact ? '...' : 'Add'}
                 </button>
               </div>
             </div>
