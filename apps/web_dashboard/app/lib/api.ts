@@ -2176,6 +2176,52 @@ export async function getWastageLog() {
     unit: t.stock_items?.unit
   })) as WastageLog[];
 }
+export async function getWastageLogPaged(filters?: {
+  startDate?: string;
+  endDate?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<Page<WastageLog>> {
+  const page = filters?.page ?? 1;
+  const pageSize = filters?.pageSize ?? 30;
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let q = supabase
+    .from('inventory_transactions')
+    .select('*, stock_items(name, unit)', { count: 'exact' })
+    .eq('type', 'wastage')
+    .order('created_at', { ascending: false })
+    .range(from, to);
+
+  if (filters?.startDate) {
+    q = q.gte('created_at', filters.startDate);
+  }
+  if (filters?.endDate) {
+    q = q.lte('created_at', filters.endDate);
+  }
+
+  const { data, error, count } = await q;
+  if (error) throw error;
+
+  const total = count ?? 0;
+  return {
+    items: (data ?? []).map((t: any) => ({
+      id: t.id,
+      stockItemId: t.stock_item_id,
+      itemName: t.stock_items?.name || 'Unknown',
+      quantity: Math.abs(t.quantity),
+      reason: t.notes,
+      date: t.created_at,
+      unit: t.stock_items?.unit
+    })) as WastageLog[],
+    total,
+    page,
+    pageSize,
+    totalPages: Math.ceil(total / pageSize),
+  };
+}
+
 export async function getPurchaseOrders() {
   const { data, error } = await supabase
     .from('purchase_orders')
@@ -2521,6 +2567,54 @@ export async function getCustomers(query?: string) {
   }
 
   return mappedCustomers;
+}
+
+export async function getCustomersPaged(filters?: {
+  query?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<Page<Customer>> {
+  await ensureSession();
+  const page = filters?.page ?? 1;
+  const pageSize = filters?.pageSize ?? 30;
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let q = supabase
+    .from('customers')
+    .select('*', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .range(from, to);
+
+  if (filters?.query) {
+    q = q.or(`name.ilike.%${filters.query}%,phone.ilike.%${filters.query}%`);
+  }
+
+  const { data, error, count } = await q;
+  if (error) {
+    console.error('Failed to fetch customers (paged):', error);
+    throw error;
+  }
+
+  const total = count ?? 0;
+  return {
+    items: (data ?? []).map((c: any) => ({
+      id: c.id,
+      name: c.name || 'Unknown',
+      phone: c.phone,
+      email: c.email,
+      loyaltyPoints: c.loyalty_points || 0,
+      totalOrders: c.total_visits || 0,
+      totalSpent: parseFloat(c.total_spent || '0'),
+      lastOrderDate: c.last_visit,
+      tier: c.tier || 'Bronze',
+      outletId: c.outlet_id
+    })) as Customer[],
+    total,
+    page,
+    pageSize,
+    totalPages: Math.ceil(total / pageSize),
+  };
 }
 
 export async function saveCustomer(customer: Partial<Customer>) {
