@@ -1594,6 +1594,7 @@ export async function getStockItems() {
 // Legacy getInventoryReport removed - replaced by Supabase implementation below
 
 export async function createStockItem(data: CreateStockItemRequest) {
+  await ensureSession();
   const dbData = {
     name: data.name,
     category: data.category,
@@ -1844,6 +1845,7 @@ export async function restockItem(data: { stockItemId: string, variantId?: strin
 }
 
 export async function updateStockItem(id: string, data: any) {
+  await ensureSession();
   const dbData = {
     name: data.name,
     category: data.category,
@@ -1914,6 +1916,7 @@ export async function updateStockItem(id: string, data: any) {
   return { success: true };
 }
 export async function deleteStockItem(id: string) {
+  await ensureSession();
   try {
     // 1. Get the item details first (need the name for name-based cleanup)
     const { data: item } = await supabase.from('stock_items').select('name').eq('id', id).single();
