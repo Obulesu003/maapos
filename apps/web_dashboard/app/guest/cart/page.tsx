@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  ShoppingBag, ChevronLeft, Loader2, CreditCard, Banknote, MessageCircle, UserCheck, AlertCircle
+  ShoppingBag, ChevronLeft, Loader2, CreditCard, Banknote, MessageCircle, UserCheck, AlertCircle,
+  Minus, Plus, Trash2
 } from 'lucide-react';
 import { createGuestOrder, getGuestByPhone, CreateGuestOrderRequest, GuestProfile } from '../../lib/api';
 import { generateWhatsAppMessage, openWhatsApp, OrderDetails } from '../../lib/whatsapp_utils';
@@ -70,6 +71,29 @@ export default function GuestCartPage() {
         if (envNumber) setNotifyContacts([{ name: 'Restaurant', phone: envNumber }]);
       });
   }, []);
+
+  const updateCart = (newCart: any[]) => {
+    setCart(newCart);
+    localStorage.setItem('guest_cart', JSON.stringify(newCart));
+  };
+
+  const handleUpdateQuantity = (index: number, delta: number) => {
+    const current = [...cart];
+    const newQty = current[index].quantity + delta;
+    if (newQty <= 0) {
+      current.splice(index, 1);
+    } else {
+      current[index] = { ...current[index], quantity: newQty };
+    }
+    updateCart(current);
+    if (current.length === 0) router.back();
+  };
+
+  const handleRemove = (index: number) => {
+    const updated = cart.filter((_, i) => i !== index);
+    updateCart(updated);
+    if (updated.length === 0) router.back();
+  };
 
   const handlePhoneBlur = async () => {
     if (details.phone.replace(/\D/g, '').length < 10) return;
@@ -231,12 +255,43 @@ export default function GuestCartPage() {
       {/* Cart Items */}
       <div className="space-y-3">
         {cart.map((item, idx) => (
-          <div key={idx} className="bg-slate-900/50 p-3 rounded-xl flex justify-between items-center border border-white/5">
-            <div>
-              <p className="font-medium">{item.productName || item.name}</p>
-              <p className="text-xs text-slate-400">Qty: {item.quantity}</p>
+          <div key={idx} className="bg-slate-900/50 p-3 rounded-xl border border-white/5">
+            <div className="flex justify-between items-start gap-2">
+              <div className="flex-1 min-w-0">
+                <p className="font-medium text-sm truncate">{item.productName || item.name}</p>
+                <p className="text-xs text-slate-400 mt-0.5">₹{item.unitPrice} each</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleRemove(idx)}
+                className="p-1.5 text-rose-400 hover:bg-rose-400/10 rounded-lg shrink-0"
+                aria-label="Remove item"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
             </div>
-            <p className="font-bold">₹{item.unitPrice * item.quantity}</p>
+            <div className="flex items-center justify-between mt-2">
+              <div className="flex items-center gap-2 bg-slate-800 rounded-lg p-1">
+                <button
+                  type="button"
+                  onClick={() => handleUpdateQuantity(idx, -1)}
+                  className="p-1 hover:bg-white/10 rounded text-slate-300"
+                  aria-label="Decrease quantity"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <span className="text-sm font-bold w-8 text-center">{item.quantity}</span>
+                <button
+                  type="button"
+                  onClick={() => handleUpdateQuantity(idx, 1)}
+                  className="p-1 hover:bg-white/10 rounded text-slate-300"
+                  aria-label="Increase quantity"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="font-bold">₹{item.unitPrice * item.quantity}</p>
+            </div>
           </div>
         ))}
         <div className="flex justify-between items-center pt-2 px-2">
