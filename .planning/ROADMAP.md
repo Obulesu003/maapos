@@ -23,7 +23,7 @@ Plans:
 
 Plans:
 - [x] 02-01-PLAN.md — DB migration + api.ts mapping for min_order_qty field
-- [ ] 02-02-PLAN.md — ProductModal UI field + POS and guest checkout enforcement
+- [x] 02-02-PLAN.md — ProductModal UI field + POS and guest checkout enforcement
 - [x] 02-03-PLAN.md — Night pricing fixes: interval re-check, manual toggle, remove 20% surcharge, configurable hours, store-connected badge
 
 ## Phase 3: Multi-Number WhatsApp Notification System
