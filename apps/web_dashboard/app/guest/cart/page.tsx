@@ -3,10 +3,9 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  ShoppingBag, ChevronLeft, Loader2, CreditCard, Banknote, MessageCircle, UserCheck, AlertCircle,
+  ShoppingBag, ChevronLeft, Loader2, CreditCard, UserCheck, AlertCircle,
   Minus, Plus, Trash2
 } from 'lucide-react';
-import { createGuestOrder, getGuestByPhone, CreateGuestOrderRequest, GuestProfile } from '../../lib/api';
 import { generateWhatsAppMessage, openWhatsApp, OrderDetails } from '../../lib/whatsapp_utils';
 import { useRazorpay } from '../hooks/useRazorpay';
 
@@ -16,20 +15,17 @@ export default function GuestCartPage() {
   const [cart, setCart] = useState<any[]>([]);
   const [outletId, setOutletId] = useState<string>('default');
   const [details, setDetails] = useState({ name: '', phone: '', address: '' });
-  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Razorpay'>('Cash');
   const [isLoading, setIsLoading] = useState(false);
   const [isRazorpayLoading, setIsRazorpayLoading] = useState(false);
   const [isFetchingGuest, setIsFetchingGuest] = useState(false);
   const [autoFilled, setAutoFilled] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [notifyContacts, setNotifyContacts] = useState<{ name: string; phone: string }[]>([]);
-  const [razorpayEnabled, setRazorpayEnabled] = useState(false);
   const [isNightTime, setIsNightTime] = useState(false);
   const [guestCategories, setGuestCategories] = useState<any[]>([]);
 
   const { isLoaded: razorpayScriptLoaded, isOpening, openRazorpay } = useRazorpay();
 
-  // Derived total — reactive to cart changes (BUG-8 fix: not state)
   const cartSubtotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
   const nightSurchargeAmount = isNightTime
     ? cart.reduce((sum, item) => {
@@ -41,7 +37,6 @@ export default function GuestCartPage() {
   const cartTotal = cartSubtotal + nightSurchargeAmount;
 
   useEffect(() => {
-    // Load cart from localStorage
     const saved = localStorage.getItem('guest_cart');
     if (saved) {
       try {
@@ -52,11 +47,9 @@ export default function GuestCartPage() {
       }
     }
 
-    // Load outletId from localStorage (BUG-3 fix: not hardcoded)
     const savedOutlet = localStorage.getItem('guest_outlet_id');
     if (savedOutlet) setOutletId(savedOutlet);
 
-    // Night time detection — default to env vars, updated from DB after fetch
     const checkNight = (startHour: number, endHour: number) => {
       const h = new Date().getHours();
       return startHour < endHour
@@ -67,28 +60,21 @@ export default function GuestCartPage() {
     const defaultEnd = parseInt(process.env.NEXT_PUBLIC_NIGHT_END_HOUR || '6', 10);
     setIsNightTime(checkNight(defaultStart, defaultEnd));
 
-    // Load categories for night surcharge calculation
     fetch('/api/guest/categories')
       .then(r => r.json())
-      .then(data => {
-        if (Array.isArray(data)) setGuestCategories(data);
-      })
-      .catch(() => {}); // silent fail — night surcharge just won't apply
+      .then(data => { if (Array.isArray(data)) setGuestCategories(data); })
+      .catch(() => {});
 
-    // Fetch payment settings (includes night hours from DB)
     const settingsOutletId = savedOutlet || 'default';
     fetch(`/api/settings/payment?outletId=${settingsOutletId}`)
       .then(res => res.json())
       .then(data => {
-        if (data.razorpay_enabled) setRazorpayEnabled(true);
-        // Re-check night time using DB-configured hours
         const nightStart = data.night_start_hour ?? defaultStart;
         const nightEnd = data.night_end_hour ?? defaultEnd;
         setIsNightTime(checkNight(nightStart, nightEnd));
       })
       .catch(err => console.error('Failed to fetch payment settings', err));
 
-    // Fetch notification contacts from DB, env var as fallback
     fetch('/api/settings/notification-contacts')
       .then(r => r.json())
       .then(data => {
@@ -148,7 +134,15 @@ export default function GuestCartPage() {
     }
   };
 
-  const notifyAllContacts = (orderDetails: OrderDetails) => {
+  const sendOrderToWhatsApp = (orderId: string) => {
+    if (notifyContacts.length === 0) return;
+    const orderDetails: OrderDetails = {
+      orderId,
+      items: cart.map(i => ({ name: i.productName || i.name, quantity: i.quantity, price: i.unitPrice })),
+      total: cartTotal,
+      customer: details,
+      paymentMethod: 'Online (Razorpay)',
+    };
     notifyContacts.forEach((contact, idx) => {
       setTimeout(() => {
         try {
@@ -161,55 +155,47 @@ export default function GuestCartPage() {
     });
   };
 
-  const submitOrder = async (paymentStatus: 'pending' | 'completed', transactionId: string | undefined) => {
+  // Creates the order server-side via API route (bypasses RLS for unauthenticated guests)
+  const submitOrder = async (transactionId: string) => {
     setIsLoading(true);
     try {
-      const mappedItems = cart.map((item: any) => ({
-        productId: item.productId,
-        productName: item.productName || item.name,
-        unitPrice: item.unitPrice,
-        quantity: item.quantity,
-        saleUnit: item.variant || 'pack',
-      }));
+      const res = await fetch('/api/guest/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          outletId,
+          items: cart.map((item: any) => ({
+            productId: item.productId,
+            productName: item.productName || item.name,
+            unitPrice: item.unitPrice,
+            quantity: item.quantity,
+            saleUnit: item.variant || 'pack',
+          })),
+          total: cartTotal,
+          guestPhone: details.phone,
+          guestName: details.name,
+          guestAddress: details.address || null,
+          paymentMethod: 'razorpay',
+          paymentStatus: 'completed',
+          transactionId,
+          notes: details.address ? `Table/Notes: ${details.address}` : undefined,
+        }),
+      });
 
-      const orderRequest: CreateGuestOrderRequest = {
-        outletId: outletId,
-        staffId: null,
-        orderType: 'dine_in',
-        items: mappedItems,
-        total: cartTotal,
-        guestPhone: details.phone,
-        paymentStatus,
-        paymentMethod: paymentMethod.toLowerCase(),
-        transactionId,
-        notes: details.address ? `Table/Notes: ${details.address}` : undefined,
-      };
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to place order');
 
-      const profile: GuestProfile = {
-        phone: details.phone,
-        name: details.name,
-        address: details.address,
-      };
-
-      await createGuestOrder(orderRequest, profile);
+      // Clear cart
       localStorage.removeItem('guest_cart');
 
-      // Notify all contacts via WhatsApp with 800ms stagger
-      if (notifyContacts.length > 0) {
-        const orderDetails: OrderDetails = {
-          orderId: `GUEST-${Date.now().toString().slice(-6)}`,
-          items: cart.map(i => ({ name: i.productName || i.name, quantity: i.quantity, price: i.unitPrice })),
-          total: cartTotal,
-          customer: details,
-          paymentMethod: paymentMethod === 'Cash' ? 'Cash' : 'Online (Razorpay)',
-        };
-        notifyAllContacts(orderDetails);
-      }
+      // Auto-send order to restaurant WhatsApp
+      sendOrderToWhatsApp(data.orderId || `GUEST-${Date.now().toString().slice(-6)}`);
 
-      router.back();
-    } catch (err) {
-      console.error('Order failed', err);
-      setPaymentError('Failed to place order. Please try again.');
+      // Redirect to menu after a short delay so WhatsApp has time to open
+      setTimeout(() => router.push('/guest/menu'), 600);
+    } catch (err: any) {
+      console.error('Order submission failed', err);
+      setPaymentError('Your payment was received but we could not confirm the order. Please call us with your payment ID: ' + transactionId);
     } finally {
       setIsLoading(false);
     }
@@ -220,45 +206,25 @@ export default function GuestCartPage() {
     if (cart.length === 0) return;
     setPaymentError(null);
 
-    if (paymentMethod === 'Razorpay') {
-      // BUG-7 fix: delegate to Razorpay flow — do NOT navigate away, do NOT create order here
-      setIsRazorpayLoading(true);
-      openRazorpay({
-        amount: cartTotal,
-        guestName: details.name,
-        guestPhone: details.phone,
-        outletId: outletId,
-        description: `Order for ${details.name}`,
-        onSuccess: async (paymentData) => {
-          // BUG-5 fix: paymentStatus='completed' ONLY after verified payment
-          await submitOrder('completed', paymentData.razorpay_payment_id);
-          setIsRazorpayLoading(false);
-        },
-        onFailure: (err) => {
-          const msg = err instanceof Error ? err.message : 'Payment failed';
-          if (msg !== 'Payment cancelled') {
-            setPaymentError(msg);
-          }
-          setIsRazorpayLoading(false);
-        },
-      });
-      return;
-    }
-
-    // Cash payment — create order immediately with paymentStatus='pending'
-    await submitOrder('pending', undefined);
-  };
-
-  const handleSendToWhatsApp = () => {
-    if (notifyContacts.length === 0) return;
-    const orderDetails: OrderDetails = {
-      orderId: `GUEST-${Date.now().toString().slice(-6)}`,
-      items: cart.map(i => ({ name: i.productName || i.name, quantity: i.quantity, price: i.unitPrice })),
-      total: cartTotal,
-      customer: details,
-      paymentMethod: paymentMethod === 'Cash' ? 'Cash' : 'Online (Razorpay)',
-    };
-    notifyAllContacts(orderDetails);
+    setIsRazorpayLoading(true);
+    openRazorpay({
+      amount: cartTotal,
+      guestName: details.name,
+      guestPhone: details.phone,
+      outletId,
+      description: `Order for ${details.name}`,
+      onSuccess: async (paymentData) => {
+        await submitOrder(paymentData.razorpay_payment_id);
+        setIsRazorpayLoading(false);
+      },
+      onFailure: (err) => {
+        const msg = err instanceof Error ? err.message : 'Payment failed';
+        if (msg !== 'Payment cancelled') {
+          setPaymentError(msg);
+        }
+        setIsRazorpayLoading(false);
+      },
+    });
   };
 
   if (cart.length === 0) {
@@ -274,6 +240,8 @@ export default function GuestCartPage() {
       </div>
     );
   }
+
+  const isProcessing = isLoading || isRazorpayLoading || isOpening;
 
   return (
     <div className="p-4 pb-24 space-y-6">
@@ -327,6 +295,7 @@ export default function GuestCartPage() {
             </div>
           </div>
         ))}
+
         {nightSurchargeAmount > 0 && (
           <div className="flex justify-between items-center px-2 text-sm text-amber-400">
             <span>Night Surcharge</span>
@@ -363,7 +332,7 @@ export default function GuestCartPage() {
               Full Name
               {autoFilled && (
                 <span className="ml-2 text-emerald-400 inline-flex items-center gap-1">
-                  <UserCheck className="w-3 h-3" /> Auto-filled from your account
+                  <UserCheck className="w-3 h-3" /> Auto-filled
                 </span>
               )}
             </label>
@@ -378,7 +347,6 @@ export default function GuestCartPage() {
               placeholder="Your Name"
             />
           </div>
-          {/* BUG-9 fix: address field is optional — no required attribute */}
           <div>
             <label className="text-xs text-slate-500 block mb-1">Table Number / Notes (Optional)</label>
             <textarea
@@ -392,45 +360,6 @@ export default function GuestCartPage() {
         </form>
       </div>
 
-      {/* Payment Method Selection */}
-      <div className="bg-slate-900/50 p-4 rounded-xl border border-white/5 space-y-3">
-        <h3 className="font-bold text-sm text-slate-400 uppercase tracking-wider">Payment Method</h3>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => { setPaymentMethod('Cash'); setPaymentError(null); }}
-            className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-lg border font-medium text-sm transition-all ${
-              paymentMethod === 'Cash'
-                ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
-                : 'bg-slate-800 border-white/10 text-slate-400 hover:border-white/20'
-            }`}
-          >
-            <Banknote className="w-4 h-4" />
-            Cash
-          </button>
-          {/* Show Razorpay option only if enabled or script already loaded */}
-          {(razorpayEnabled || razorpayScriptLoaded) && (
-            <button
-              type="button"
-              onClick={() => { setPaymentMethod('Razorpay'); setPaymentError(null); }}
-              className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-lg border font-medium text-sm transition-all ${
-                paymentMethod === 'Razorpay'
-                  ? 'bg-indigo-600/20 border-indigo-500/50 text-indigo-300'
-                  : 'bg-slate-800 border-white/10 text-slate-400 hover:border-white/20'
-              }`}
-            >
-              <CreditCard className="w-4 h-4" />
-              Pay Online (Razorpay)
-            </button>
-          )}
-        </div>
-        {paymentMethod === 'Razorpay' && (
-          <p className="text-sm text-indigo-300 pt-1">
-            You'll complete payment via secure Razorpay checkout.
-          </p>
-        )}
-      </div>
-
       {/* Payment Error */}
       {paymentError && (
         <div className="flex items-start gap-2 bg-rose-900/20 border border-rose-500/30 rounded-lg p-3 text-rose-400 text-sm">
@@ -439,40 +368,28 @@ export default function GuestCartPage() {
         </div>
       )}
 
-      {/* WhatsApp button — only shown if at least one notification contact is configured */}
-      {notifyContacts.length > 0 && (
-        <button
-          type="button"
-          onClick={handleSendToWhatsApp}
-          className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-green-700/20 border border-green-500/30 text-green-400 font-medium text-sm hover:bg-green-700/30 transition-all"
-        >
-          <MessageCircle className="w-4 h-4" />
-          Send Order via WhatsApp
-        </button>
-      )}
-
-      {/* Submit Button */}
+      {/* Pay Now Button */}
       <button
         type="submit"
         form="order-form"
-        disabled={isLoading || isRazorpayLoading || isOpening}
+        disabled={isProcessing || !razorpayScriptLoaded}
         className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-bold py-4 rounded-xl shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 transition-all active:scale-95"
       >
-        {(isLoading || isRazorpayLoading || isOpening) ? (
+        {isProcessing ? (
           <Loader2 className="w-5 h-5 animate-spin" />
-        ) : paymentMethod === 'Razorpay' ? (
-          <CreditCard className="w-5 h-5" />
         ) : (
-          <Banknote className="w-5 h-5" />
+          <CreditCard className="w-5 h-5" />
         )}
         {isRazorpayLoading || isOpening
           ? 'Processing Payment...'
           : isLoading
-          ? 'Placing Order...'
-          : paymentMethod === 'Razorpay'
-          ? `Pay ₹${cartTotal} via Razorpay`
-          : `Place Order — ₹${cartTotal}`}
+          ? 'Confirming Order...'
+          : `Pay ₹${cartTotal} Online`}
       </button>
+
+      {!razorpayScriptLoaded && (
+        <p className="text-center text-xs text-slate-500">Loading payment gateway...</p>
+      )}
     </div>
   );
 }

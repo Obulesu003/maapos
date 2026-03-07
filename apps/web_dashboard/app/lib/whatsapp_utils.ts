@@ -11,7 +11,7 @@ export interface OrderDetails {
         phone: string;
         address?: string;
     };
-    paymentMethod: 'Cash' | 'Online (Paytm)';
+    paymentMethod: string;
 }
 
 export function generateWhatsAppMessage(order: OrderDetails): string {
