@@ -12,9 +12,7 @@ export default function GuestCartPage() {
   const router = useRouter();
 
   const [cart, setCart] = useState<any[]>([]);
-  const [outletId, setOutletId] = useState<string>(
-    process.env.NEXT_PUBLIC_OUTLET_ID || '11111111-1111-1111-1111-111111111111'
-  );
+  const [outletId, setOutletId] = useState<string>('');
   const [details, setDetails] = useState({ name: '', phone: '', address: '' });
   const [isLoading, setIsLoading] = useState(false);
   const [isRazorpayLoading, setIsRazorpayLoading] = useState(false);
@@ -50,7 +48,15 @@ export default function GuestCartPage() {
     }
 
     const savedOutlet = localStorage.getItem('guest_outlet_id');
-    if (savedOutlet) setOutletId(savedOutlet);
+    if (savedOutlet) {
+      setOutletId(savedOutlet);
+    } else {
+      // Fetch real outlet ID from DB (NEXT_PUBLIC_OUTLET_ID not set)
+      fetch('/api/guest/outlet')
+        .then(r => r.json())
+        .then(d => { if (d.outletId) { setOutletId(d.outletId); localStorage.setItem('guest_outlet_id', d.outletId); } })
+        .catch(() => {});
+    }
 
     const checkNight = (startHour: number, endHour: number) => {
       const h = new Date().getHours();
@@ -207,7 +213,7 @@ export default function GuestCartPage() {
       // Build WhatsApp URL synchronously here, before any awaits.
       // window.open() MUST be called within the synchronous user-gesture context —
       // calling it after an await causes mobile browsers to treat it as a pop-up and block it.
-      const rawPhone = process.env.NEXT_PUBLIC_RESTAURANT_PHONE || '';
+      const rawPhone = process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || process.env.NEXT_PUBLIC_RESTAURANT_PHONE || '';
       const phone = rawPhone.replace(/\D/g, '');
       const msg = encodeURIComponent(
         `Hi! I just placed an order.\nName: ${details.name}\nPhone: ${details.phone}\nTotal: ₹${cartTotal}\nTxnID: ${orderSuccess.transactionId}\n\nPlease find the invoice PDF downloaded on my device.`
@@ -344,7 +350,7 @@ export default function GuestCartPage() {
     );
   }
 
-  const isProcessing = isLoading || isRazorpayLoading || isOpening;
+  const isProcessing = isLoading || isRazorpayLoading || isOpening || !outletId;
 
   return (
     <div className="p-4 pb-24 space-y-6">
