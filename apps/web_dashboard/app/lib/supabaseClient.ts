@@ -15,14 +15,17 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 });
 
-// On page load — if session is expired, try to refresh; if that fails, redirect to login
+// On page load — if session is expired, try to refresh; if that fails, redirect to login.
+// Guest routes (/guest/*) are intentionally unauthenticated — skip redirect for them.
 if (typeof window !== 'undefined') {
   supabase.auth.getSession().then(async ({ data }) => {
     if (!data?.session) {
       const { error } = await supabase.auth.refreshSession();
       if (error) {
-        console.warn('[supabase] Session expired and refresh failed — redirecting to login');
-        if (!window.location.pathname.startsWith('/login')) {
+        const path = window.location.pathname;
+        const isPublic = path.startsWith('/login') || path.startsWith('/guest');
+        if (!isPublic) {
+          console.warn('[supabase] Session expired and refresh failed — redirecting to login');
           window.location.href = '/login';
         }
       }
