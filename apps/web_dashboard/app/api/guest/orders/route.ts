@@ -214,6 +214,85 @@ export const POST = async (request: NextRequest) => {
       }
     } else {
       orderId = rpcOrderId;
+
+      // RPC handles pack-level inventory deduction. For piece-level orders (loose cigarettes),
+      // the RPC doesn't deduct fractional packs — run explicit piece deduction here.
+      try {
+        for (const item of items) {
+          const saleUnit: string = item.saleUnit || item.variant || 'pack';
+          if (saleUnit !== 'piece') continue; // RPC already handled pack orders
+          if (!item.productId) continue;
+
+          const clientPiecesPerPack = Number(item.piecesPerPack) || 0;
+
+          // Path A: recipe-based
+          const { data: recipes } = await supabase
+            .from('recipes')
+            .select('ingredient_id, quantity')
+            .eq('product_id', item.productId);
+
+          if (recipes && recipes.length > 0) {
+            for (const recipe of recipes) {
+              const { data: si } = await supabase
+                .from('stock_items')
+                .select('current_stock, pieces_per_pack')
+                .eq('id', recipe.ingredient_id)
+                .maybeSingle();
+              if (!si) continue;
+              const ppp = clientPiecesPerPack > 0 ? clientPiecesPerPack : (Number(si.pieces_per_pack) || 1);
+              if (ppp <= 1) continue;
+              const deductQty = (item.quantity * recipe.quantity) / ppp;
+              await supabase.from('inventory_transactions').insert({
+                outlet_id: outletId,
+                stock_item_id: recipe.ingredient_id,
+                type: 'sale',
+                quantity: -deductQty,
+                order_id: orderId,
+                notes: `Guest order (piece-deduct) ${orderId}`,
+              });
+              await supabase
+                .from('stock_items')
+                .update({ current_stock: (si.current_stock ?? 0) - deductQty })
+                .eq('id', recipe.ingredient_id);
+            }
+            continue;
+          }
+
+          // Path B: direct stock_item_id
+          const { data: prod } = await supabase
+            .from('products')
+            .select('stock_item_id')
+            .eq('id', item.productId)
+            .maybeSingle();
+          if (!prod?.stock_item_id) continue;
+
+          const { data: si } = await supabase
+            .from('stock_items')
+            .select('current_stock, pieces_per_pack')
+            .eq('id', prod.stock_item_id)
+            .maybeSingle();
+          if (!si) continue;
+
+          const ppp = clientPiecesPerPack > 0 ? clientPiecesPerPack : (Number(si.pieces_per_pack) || 1);
+          if (ppp <= 1) continue;
+          const deductQty = item.quantity / ppp;
+
+          await supabase.from('inventory_transactions').insert({
+            outlet_id: outletId,
+            stock_item_id: prod.stock_item_id,
+            type: 'sale',
+            quantity: -deductQty,
+            order_id: orderId,
+            notes: `Guest order (piece-deduct) ${orderId}`,
+          });
+          await supabase
+            .from('stock_items')
+            .update({ current_stock: (si.current_stock ?? 0) - deductQty })
+            .eq('id', prod.stock_item_id);
+        }
+      } catch (pieceErr: unknown) {
+        console.warn('[guest/orders] Piece deduction after RPC failed:', pieceErr);
+      }
     }
 
     // Update payment info + guest_phone on the order (non-fatal — order already saved above)

@@ -210,28 +210,17 @@ export default function GuestCartPage() {
     if (!orderSuccess) return;
     setIsSharingPDF(true);
     try {
-      // Build WhatsApp URL synchronously here, before any awaits.
-      // window.open() MUST be called within the synchronous user-gesture context —
-      // calling it after an await causes mobile browsers to treat it as a pop-up and block it.
       const rawPhone = process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || process.env.NEXT_PUBLIC_RESTAURANT_PHONE || '';
       const phone = rawPhone.replace(/\D/g, '');
-      const msg = encodeURIComponent(
-        `Hi! I just placed an order.\nName: ${details.name}\nPhone: ${details.phone}\nTotal: ₹${cartTotal}\nTxnID: ${orderSuccess.transactionId}\n\nPlease find the invoice PDF downloaded on my device.`
-      );
+      const itemsList = cart
+        .map((i: any) => `• ${i.productName || i.name} ×${i.quantity} = ₹${i.unitPrice * i.quantity}`)
+        .join('\n');
+      const msgText = `Hi! I just placed an order.\nName: ${details.name}\nPhone: ${details.phone}\n\nItems:\n${itemsList}\n\nTotal: ₹${cartTotal}\nTxn ID: ${orderSuccess.transactionId}`;
       const waUrl = phone
-        ? `https://wa.me/${phone}?text=${msg}`
-        : `https://wa.me?text=${msg}`;
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(msgText)}`
+        : `https://wa.me?text=${encodeURIComponent(msgText)}`;
 
-      // Step 1: Open WhatsApp SYNCHRONOUSLY (before any await) so the browser
-      // treats it as a user-initiated navigation rather than a blocked pop-up.
-      const waWindow = window.open(waUrl, '_blank');
-      // If the browser still blocks it (very strict settings), fall back to same-tab navigation.
-      if (!waWindow) {
-        window.location.href = waUrl;
-        return;
-      }
-
-      // Step 2: Fetch and download the PDF (async — happens after WhatsApp is already open)
+      // Fetch PDF first
       const res = await fetch('/api/guest/invoice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -254,10 +243,20 @@ export default function GuestCartPage() {
       });
 
       if (!res.ok) throw new Error('Invoice generation failed');
-
       const blob = await res.blob();
       const fileName = `invoice-${orderSuccess.orderId.slice(-8).toUpperCase()}.pdf`;
 
+      // Try Web Share API with file — on mobile this opens the native share sheet
+      // where the user can pick WhatsApp and the PDF is auto-attached.
+      if (typeof navigator !== 'undefined' && navigator.canShare) {
+        const pdfFile = new File([blob], fileName, { type: 'application/pdf' });
+        if (navigator.canShare({ files: [pdfFile] })) {
+          await navigator.share({ files: [pdfFile], title: 'Order Invoice', text: msgText });
+          return;
+        }
+      }
+
+      // Fallback: download PDF to device, then open WhatsApp with text message.
       const dlUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = dlUrl;
@@ -266,7 +265,9 @@ export default function GuestCartPage() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(dlUrl);
+      window.open(waUrl, '_blank') || (window.location.href = waUrl);
     } catch (e) {
+      if (e instanceof Error && e.name === 'AbortError') return; // User cancelled share sheet
       console.error('[cart] Share invoice failed:', e);
     } finally {
       setIsSharingPDF(false);

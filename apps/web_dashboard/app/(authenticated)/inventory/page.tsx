@@ -1414,7 +1414,7 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
     sku: '',
     unit: 'pc',
     currentStock: '0',
-    piecesPerPack: '20', // For cigarettes: 10 or 20 pieces per pack
+    piecesPerPack: '', // Must be entered explicitly — 10 or 20 for cigarettes
     pricePerPiece: '', // Price per single piece (cigarettes only)
     sellPrice: '', // Sell price
     costPrice: '',
@@ -1814,14 +1814,15 @@ function AddStockItemModal({ onClose, onSuccess }: { onClose: () => void; onSucc
             </div>
             {isCigaretteCategory && (
               <div>
-                <label className="block text-sm text-slate-400 mb-1">Pieces Per Pack</label>
+                <label className="block text-sm text-slate-400 mb-1">Pieces Per Pack <span className="text-rose-400">*</span></label>
                 <input
                   type="number"
                   value={formData.piecesPerPack}
                   onChange={(e) => setFormData({ ...formData, piecesPerPack: e.target.value })}
                   className="w-full bg-slate-700 text-white rounded-lg px-3 py-2.5 border border-indigo-500/30"
-                  placeholder="20"
+                  placeholder="e.g. 10 or 20"
                   min="1"
+                  required
                 />
               </div>
             )}
@@ -2053,7 +2054,7 @@ function EditStockItemModal({ item, onClose, onSuccess }: { item: StockItem; onC
     itemType: extractedType,
     sku: item.sku || '',
     unit: item.unit || 'pc',
-    piecesPerPack: String(item.piecesPerPack || 20),
+    piecesPerPack: String(item.piecesPerPack || ''),
     pricePerPiece: String(item.pricePerPiece || ''),
     sellPrice: String(item.sellPrice),
     costPrice: String(item.costPrice),
