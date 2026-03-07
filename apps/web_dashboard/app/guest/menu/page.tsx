@@ -96,28 +96,16 @@ export default function GuestMenuPage() {
         localStorage.setItem('guest_cart', JSON.stringify(newCart));
     };
 
-    const handleAddToCart = (
-        product: Product,
-        variant: 'pack' | 'piece' = 'pack',
-        packVariation?: { name: string; price: number; piecesPerPack: number }
-    ) => {
+    const handleAddToCart = (product: Product, variant: 'pack' | 'piece' = 'pack') => {
         const minQty = product.guestMinQty || product.minOrderQty || 1;
         const maxQty = product.guestMaxQty ?? null;
         const currentCart = [...cart];
-
-        const piecesPerPack = packVariation?.piecesPerPack || product.piecesPerPack || 1;
-        // variantKey is the unique cart key: 'piece', 'pack', 'pack_10', 'pack_20', etc.
-        const variantKey = variant === 'piece' ? 'piece'
-            : packVariation ? `pack_${piecesPerPack}` : 'pack';
-
         const existingIndex = currentCart.findIndex((item: any) =>
-            item.productId === product.id && (item.variant || 'pack') === variantKey
+            item.productId === product.id && (item.variant || 'pack') === variant
         );
 
-        const price = variant === 'piece'
-            ? (product.pricePerPiece || product.price)
-            : (packVariation?.price ?? product.price);
-        const unitName = variant === 'piece' ? 'Loose' : (packVariation?.name || 'Pack');
+        const price = variant === 'piece' ? (product.pricePerPiece || product.price) : product.price;
+        const unitName = variant === 'piece' ? 'Loose' : 'Pack';
 
         if (existingIndex >= 0) {
             const newQty = Math.max(currentCart[existingIndex].quantity + 1, minQty);
@@ -130,9 +118,9 @@ export default function GuestMenuPage() {
                 baseName: product.name,
                 unitPrice: price,
                 quantity: effectiveQty,
-                variant: variantKey,   // unique cart key
-                saleUnit: variant,     // 'pack' or 'piece' — sent to the API
-                piecesPerPack: piecesPerPack,
+                variant: variant,          // 'pack' or 'piece' — also the cart key
+                saleUnit: variant,         // explicit sale unit for the API
+                piecesPerPack: product.piecesPerPack || 1,
                 isVeg: product.isVeg
             });
         }
