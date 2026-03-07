@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 
 declare global {
   interface Window {
@@ -21,26 +21,22 @@ interface OpenRazorpayOptions {
 export function useRazorpay() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
-  const scriptRef = useRef<HTMLScriptElement | null>(null);
 
   useEffect(() => {
-    // Avoid loading script multiple times
-    if (typeof window !== 'undefined' && window.Razorpay) {
+    // The Razorpay script is loaded by the guest layout via next/script (a real <script> tag
+    // so document.currentScript works and Razorpay can resolve its own chunk base URL).
+    // Poll until window.Razorpay is available.
+    if (window.Razorpay) {
       setIsLoaded(true);
       return;
     }
-
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => setIsLoaded(true);
-    script.onerror = () => console.error('[useRazorpay] Failed to load Razorpay script');
-    document.body.appendChild(script);
-    scriptRef.current = script;
-
-    return () => {
-      // Intentionally NOT removing the script on cleanup — Razorpay SDK must persist
-    };
+    const interval = setInterval(() => {
+      if (window.Razorpay) {
+        setIsLoaded(true);
+        clearInterval(interval);
+      }
+    }, 100);
+    return () => clearInterval(interval);
   }, []);
 
   const openRazorpay = useCallback(async (options: OpenRazorpayOptions) => {
