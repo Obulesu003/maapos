@@ -81,7 +81,7 @@ export const POST = async (request: NextRequest) => {
     let orderId: string;
 
     if (rpcError) {
-      console.warn('[guest/orders] RPC failed, using direct insert:', rpcError.message);
+      console.warn('[guest/orders] RPC failed, using direct insert:', rpcError.message, rpcError.code, rpcError.details);
 
       // Fallback: direct insert WITHOUT guest_phone (set it separately below to avoid
       // FK constraint failure when guest_profiles upsert also failed above)
@@ -121,6 +121,97 @@ export const POST = async (request: NextRequest) => {
       }));
 
       await supabase.from('order_items').insert(orderItems);
+
+      // Fallback inventory deduction — mirrors what the RPC does.
+      // Handles both recipe-linked products and direct stock_item_id products.
+      // Piece-level orders (e.g. 2 loose cigarettes from a 20-pack) deduct fractional packs.
+      try {
+        for (const item of items) {
+          if (!item.productId) continue;
+
+          const saleUnit: string = item.saleUnit || item.variant || 'pack';
+          const clientPiecesPerPack = Number(item.piecesPerPack) || 0;
+
+          // Path A: recipe-based deduction (mirrors RPC recipe loop)
+          const { data: recipes } = await supabase
+            .from('recipes')
+            .select('ingredient_id, quantity')
+            .eq('product_id', item.productId);
+
+          if (recipes && recipes.length > 0) {
+            for (const recipe of recipes) {
+              const { data: si } = await supabase
+                .from('stock_items')
+                .select('current_stock, pieces_per_pack')
+                .eq('id', recipe.ingredient_id)
+                .maybeSingle();
+
+              if (!si) continue;
+
+              const ppp = clientPiecesPerPack > 0 ? clientPiecesPerPack : (Number(si.pieces_per_pack) || 1);
+              const deductQty =
+                saleUnit === 'piece' && ppp > 1
+                  ? (item.quantity * recipe.quantity) / ppp
+                  : item.quantity * recipe.quantity;
+
+              await supabase.from('inventory_transactions').insert({
+                outlet_id: outletId,
+                stock_item_id: recipe.ingredient_id,
+                type: 'sale',
+                quantity: -deductQty,
+                order_id: orderId,
+                notes: `Guest order (rpc-fallback) ${orderId}`,
+              });
+
+              await supabase
+                .from('stock_items')
+                .update({ current_stock: (si.current_stock ?? 0) - deductQty })
+                .eq('id', recipe.ingredient_id);
+            }
+            continue; // recipe path handled this item — skip direct path
+          }
+
+          // Path B: direct stock_item_id deduction (no recipe)
+          const { data: prod } = await supabase
+            .from('products')
+            .select('stock_item_id')
+            .eq('id', item.productId)
+            .maybeSingle();
+
+          if (!prod?.stock_item_id) continue;
+
+          const { data: si } = await supabase
+            .from('stock_items')
+            .select('current_stock, pieces_per_pack')
+            .eq('id', prod.stock_item_id)
+            .maybeSingle();
+
+          if (!si) continue;
+
+          const ppp = clientPiecesPerPack > 0 ? clientPiecesPerPack : (Number(si.pieces_per_pack) || 1);
+          const deductQty =
+            saleUnit === 'piece' && ppp > 1
+              ? item.quantity / ppp
+              : item.quantity;
+
+          await supabase.from('inventory_transactions').insert({
+            outlet_id: outletId,
+            stock_item_id: prod.stock_item_id,
+            type: 'sale',
+            quantity: -deductQty,
+            order_id: orderId,
+            notes: `Guest order (rpc-fallback) ${orderId}`,
+          });
+
+          await supabase
+            .from('stock_items')
+            .update({ current_stock: (si.current_stock ?? 0) - deductQty })
+            .eq('id', prod.stock_item_id);
+        }
+      } catch (stockErr: unknown) {
+        console.warn('[guest/orders] Fallback inventory deduction failed:', stockErr);
+        // Non-fatal — order is already saved
+      }
     } else {
       orderId = rpcOrderId;
     }

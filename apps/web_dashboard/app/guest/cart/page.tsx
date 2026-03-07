@@ -204,6 +204,28 @@ export default function GuestCartPage() {
     if (!orderSuccess) return;
     setIsSharingPDF(true);
     try {
+      // Build WhatsApp URL synchronously here, before any awaits.
+      // window.open() MUST be called within the synchronous user-gesture context —
+      // calling it after an await causes mobile browsers to treat it as a pop-up and block it.
+      const rawPhone = process.env.NEXT_PUBLIC_RESTAURANT_PHONE || '';
+      const phone = rawPhone.replace(/\D/g, '');
+      const msg = encodeURIComponent(
+        `Hi! I just placed an order.\nName: ${details.name}\nPhone: ${details.phone}\nTotal: ₹${cartTotal}\nTxnID: ${orderSuccess.transactionId}\n\nPlease find the invoice PDF downloaded on my device.`
+      );
+      const waUrl = phone
+        ? `https://wa.me/${phone}?text=${msg}`
+        : `https://wa.me?text=${msg}`;
+
+      // Step 1: Open WhatsApp SYNCHRONOUSLY (before any await) so the browser
+      // treats it as a user-initiated navigation rather than a blocked pop-up.
+      const waWindow = window.open(waUrl, '_blank');
+      // If the browser still blocks it (very strict settings), fall back to same-tab navigation.
+      if (!waWindow) {
+        window.location.href = waUrl;
+        return;
+      }
+
+      // Step 2: Fetch and download the PDF (async — happens after WhatsApp is already open)
       const res = await fetch('/api/guest/invoice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -230,7 +252,6 @@ export default function GuestCartPage() {
       const blob = await res.blob();
       const fileName = `invoice-${orderSuccess.orderId.slice(-8).toUpperCase()}.pdf`;
 
-      // Step 1: Download the PDF to device
       const dlUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = dlUrl;
@@ -239,17 +260,6 @@ export default function GuestCartPage() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(dlUrl);
-
-      // Step 2: Open WhatsApp with restaurant number so customer can attach the downloaded PDF
-      const rawPhone = process.env.NEXT_PUBLIC_RESTAURANT_PHONE || '';
-      const phone = rawPhone.replace(/\D/g, '');
-      const msg = encodeURIComponent(
-        `Hi! I just placed an order.\nName: ${details.name}\nPhone: ${details.phone}\nTotal: ₹${cartTotal}\nTxnID: ${orderSuccess.transactionId}\n\nPlease find the invoice PDF downloaded on my device.`
-      );
-      const waUrl = phone
-        ? `https://wa.me/${phone}?text=${msg}`
-        : `https://wa.me?text=${msg}`;
-      window.open(waUrl, '_blank');
     } catch (e) {
       console.error('[cart] Share invoice failed:', e);
     } finally {
