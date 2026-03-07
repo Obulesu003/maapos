@@ -228,23 +228,28 @@ export default function GuestCartPage() {
       if (!res.ok) throw new Error('Invoice generation failed');
 
       const blob = await res.blob();
-      const pdfFile = new File([blob], `invoice-${orderSuccess.orderId.slice(-8).toUpperCase()}.pdf`, { type: 'application/pdf' });
+      const fileName = `invoice-${orderSuccess.orderId.slice(-8).toUpperCase()}.pdf`;
 
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-        await navigator.share({
-          title: 'Order Invoice',
-          text: `Hi! Here is my order invoice. Payment done via Razorpay. TxnID: ${orderSuccess.transactionId}`,
-          files: [pdfFile],
-        });
-      } else {
-        // Fallback: download the PDF
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = pdfFile.name;
-        a.click();
-        URL.revokeObjectURL(url);
-      }
+      // Step 1: Download the PDF to device
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(dlUrl);
+
+      // Step 2: Open WhatsApp with restaurant number so customer can attach the downloaded PDF
+      const rawPhone = process.env.NEXT_PUBLIC_RESTAURANT_PHONE || '';
+      const phone = rawPhone.replace(/\D/g, '');
+      const msg = encodeURIComponent(
+        `Hi! I just placed an order.\nName: ${details.name}\nPhone: ${details.phone}\nTotal: ₹${cartTotal}\nTxnID: ${orderSuccess.transactionId}\n\nPlease find the invoice PDF downloaded on my device.`
+      );
+      const waUrl = phone
+        ? `https://wa.me/${phone}?text=${msg}`
+        : `https://wa.me?text=${msg}`;
+      window.open(waUrl, '_blank');
     } catch (e) {
       console.error('[cart] Share invoice failed:', e);
     } finally {
@@ -301,7 +306,7 @@ export default function GuestCartPage() {
             ) : (
               <Share2 className="w-5 h-5" />
             )}
-            {isSharingPDF ? 'Generating Invoice...' : 'Share Invoice via WhatsApp'}
+            {isSharingPDF ? 'Downloading Invoice...' : 'Download Invoice & Open WhatsApp'}
           </button>
 
           <button
