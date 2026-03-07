@@ -11,6 +11,7 @@ const PAGE_SIZE = 30;
 export default function OrderHistoryPage() {
   const [ordersPage, setOrdersPage] = useState<Page<Order> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -20,68 +21,17 @@ export default function OrderHistoryPage() {
   const loadOrders = useCallback(async () => {
     try {
       setIsLoading(true);
+      setLoadError(null);
       const result = await getOrdersPaged({
         status: filterStatus ?? undefined,
         page,
         pageSize: PAGE_SIZE,
       });
       setOrdersPage(result);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to load orders:', error);
-      // Mock data fallback
-      setOrdersPage({
-        items: [
-          {
-            id: '1',
-            orderNumber: 1001,
-            tableId: 't1',
-            orderType: 'dine_in',
-            status: 'completed',
-            items: [
-              { productId: 'p1', productName: 'Butter Chicken', quantity: 2, unitPrice: 320 },
-              { productId: 'p2', productName: 'Naan', quantity: 4, unitPrice: 40 },
-            ],
-            subtotal: 800,
-            tax: 40,
-            discount: 50,
-            total: 790,
-            createdAt: new Date().toISOString()
-          },
-          {
-            id: '2',
-            orderNumber: 1002,
-            orderType: 'takeaway',
-            status: 'completed',
-            items: [
-              { productId: 'p3', productName: 'Biryani', quantity: 1, unitPrice: 280 },
-            ],
-            subtotal: 280,
-            tax: 14,
-            discount: 0,
-            total: 294,
-            createdAt: new Date(Date.now() - 3600000).toISOString()
-          },
-          {
-            id: '3',
-            orderNumber: 1003,
-            orderType: 'dine_in',
-            status: 'pending',
-            items: [
-              { productId: 'p4', productName: 'Paneer Tikka', quantity: 1, unitPrice: 220 },
-              { productId: 'p5', productName: 'Dal Makhani', quantity: 1, unitPrice: 180 },
-            ],
-            subtotal: 400,
-            tax: 20,
-            discount: 0,
-            total: 420,
-            createdAt: new Date(Date.now() - 1800000).toISOString()
-          },
-        ],
-        page: 1,
-        pageSize: PAGE_SIZE,
-        total: 3,
-        totalPages: 1,
-      });
+      setLoadError(error?.message || 'Failed to load orders');
+      setOrdersPage({ items: [], page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 });
     } finally {
       setIsLoading(false);
     }
@@ -182,6 +132,13 @@ export default function OrderHistoryPage() {
           ))}
         </div>
       </div>
+
+      {/* Error banner */}
+      {loadError && (
+        <div className="mb-4 p-3 bg-rose-900/30 border border-rose-500/40 rounded-lg text-rose-400 text-sm">
+          Failed to load orders: {loadError}
+        </div>
+      )}
 
       {/* Orders Table */}
       <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
