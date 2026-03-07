@@ -59,7 +59,17 @@ export default function GuestMenuPage() {
 
                 if (isMounted) {
                     setProducts(prods || []);
-                    setCategories((cats || []).filter((c: Category) => c.isActive));
+                    setCategories(
+                        (cats || [])
+                            .filter((c: Category) => c.isActive)
+                            .sort((a, b) => {
+                                const aIsCig = a.name.toLowerCase().includes('cigarette');
+                                const bIsCig = b.name.toLowerCase().includes('cigarette');
+                                if (aIsCig && !bIsCig) return -1;
+                                if (bIsCig && !aIsCig) return 1;
+                                return 0;
+                            })
+                    );
                 }
             } catch (err: any) {
                 console.error('Failed to load menu:', err);

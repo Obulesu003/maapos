@@ -461,22 +461,9 @@ export default function InventoryPage() {
                           </td>
                           <td className="px-4 py-3">
                             {(() => {
-                              // Calculate pieces from MAIN STOCK (which sales deduct from)
-                              // Use weighted average piecesPerPack if variants exist
-                              if (item.variants && item.variants.length > 0) {
-                                // GLOBAL FIX: Use Exact Sum of Variant Pieces
-                                // Do not use weighted average (it causes confusing decimals like 118 pieces)
-                                const totalVariantPieces = item.variants.reduce((sum, v) => {
-                                  return sum + ((Number(v.currentStock) || 0) * (Number(v.piecesPerPack) || 1));
-                                }, 0);
-
-                                return (
-                                  <span className="text-cyan-400 font-medium">
-                                    {Math.floor(totalVariantPieces)} pc
-                                  </span>
-                                );
-                              }
-                              // Fallback: no variants, use main stock × piecesPerPack
+                              // Always use main current_stock × piecesPerPack.
+                              // Variant-based calculation was stale — orders deduct from main stock,
+                              // not variant stock, so variant piece counts don't reflect real inventory.
                               const ppp = Number(item.piecesPerPack) || 1;
                               if (ppp > 1) {
                                 return (

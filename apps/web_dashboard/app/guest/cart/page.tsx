@@ -220,7 +220,12 @@ export default function GuestCartPage() {
         ? `https://wa.me/${phone}?text=${encodeURIComponent(msgText)}`
         : `https://wa.me?text=${encodeURIComponent(msgText)}`;
 
-      // Fetch PDF first
+      // Step 1: Open WhatsApp BEFORE the await so mobile browsers treat it
+      // as user-initiated (not a blocked popup).
+      const waWindow = window.open(waUrl, '_blank');
+      if (!waWindow) window.location.href = waUrl;
+
+      // Step 2: Fetch and auto-download the PDF (async, after WhatsApp is already open).
       const res = await fetch('/api/guest/invoice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -246,17 +251,6 @@ export default function GuestCartPage() {
       const blob = await res.blob();
       const fileName = `invoice-${orderSuccess.orderId.slice(-8).toUpperCase()}.pdf`;
 
-      // Try Web Share API with file — on mobile this opens the native share sheet
-      // where the user can pick WhatsApp and the PDF is auto-attached.
-      if (typeof navigator !== 'undefined' && navigator.canShare) {
-        const pdfFile = new File([blob], fileName, { type: 'application/pdf' });
-        if (navigator.canShare({ files: [pdfFile] })) {
-          await navigator.share({ files: [pdfFile], title: 'Order Invoice', text: msgText });
-          return;
-        }
-      }
-
-      // Fallback: download PDF to device, then open WhatsApp with text message.
       const dlUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = dlUrl;
@@ -265,9 +259,7 @@ export default function GuestCartPage() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(dlUrl);
-      window.open(waUrl, '_blank') || (window.location.href = waUrl);
     } catch (e) {
-      if (e instanceof Error && e.name === 'AbortError') return; // User cancelled share sheet
       console.error('[cart] Share invoice failed:', e);
     } finally {
       setIsSharingPDF(false);
