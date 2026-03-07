@@ -144,6 +144,34 @@ export default function GuestCartPage() {
     }
   };
 
+  const sendInvoiceEmail = async (orderId: string, transactionId: string) => {
+    try {
+      await fetch('/api/guest/invoice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId,
+          customerName: details.name,
+          customerPhone: details.phone,
+          deliveryAddress: details.address || null,
+          items: cart.map((i: any) => ({
+            productName: i.productName || i.name,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+            saleUnit: i.saleUnit || i.variant || 'pack',
+          })),
+          subtotal: cartSubtotal,
+          total: cartTotal,
+          paymentMethod: 'Online (Razorpay)',
+          transactionId,
+        }),
+      });
+    } catch (e) {
+      console.warn('[cart] Invoice email failed:', e);
+      // Non-fatal — order is already saved
+    }
+  };
+
   // Creates the order server-side via API route (bypasses RLS for unauthenticated guests)
   const submitOrder = async (transactionId: string) => {
     setIsLoading(true);
@@ -179,8 +207,11 @@ export default function GuestCartPage() {
       // Clear cart
       localStorage.removeItem('guest_cart');
 
-      // Notify restaurant via AiSensy (fire-and-forget — don't block redirect)
-      sendOrderToWhatsApp(data.orderId || `GUEST-${Date.now().toString().slice(-6)}`);
+      const orderId = data.orderId || `GUEST-${Date.now().toString().slice(-6)}`;
+
+      // Fire-and-forget — neither blocks the redirect
+      sendOrderToWhatsApp(orderId);
+      sendInvoiceEmail(orderId, transactionId);
 
       // Redirect to menu
       router.push('/guest/menu');
