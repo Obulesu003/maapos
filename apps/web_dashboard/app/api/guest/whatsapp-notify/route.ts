@@ -40,14 +40,14 @@ export const POST = async (request: NextRequest) => {
 
     // Template parameters — must match your AiSensy template EXACTLY (4 variables):
     // {{1}} = Customer name + phone
-    // {{2}} = Items
-    // {{3}} = Total
-    // {{4}} = Notes / table number
+    // {{2}} = Delivery address
+    // {{3}} = Items
+    // {{4}} = Total
     const templateParams = [
       `${customerName} (${customerPhone})`,
+      notes || 'Address not provided',
       itemsList,
       `Rs.${total}`,
-      notes || 'None',
     ];
 
     const payload = {

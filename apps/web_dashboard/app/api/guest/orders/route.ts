@@ -66,7 +66,7 @@ export const POST = async (request: NextRequest) => {
         p_outlet_id: outletId,
         p_table_id: null,
         p_staff_id: null,
-        p_order_type: 'dine_in',
+        p_order_type: 'delivery',
         p_subtotal: total,
         p_tax: 0,
         p_total: total,
@@ -87,7 +87,7 @@ export const POST = async (request: NextRequest) => {
         .insert({
           outlet_id: outletId,
           staff_id: null,
-          order_type: 'dine_in',
+          order_type: 'delivery',
           status: 'pending',
           subtotal: total,
           tax_amount: 0,

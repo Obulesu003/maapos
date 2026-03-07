@@ -165,7 +165,7 @@ export default function GuestCartPage() {
           paymentMethod: 'razorpay',
           paymentStatus: 'completed',
           transactionId,
-          notes: details.address ? `Table/Notes: ${details.address}` : undefined,
+          notes: details.address ? `Delivery Address: ${details.address}` : undefined,
         }),
       });
 
@@ -335,13 +335,14 @@ export default function GuestCartPage() {
             />
           </div>
           <div>
-            <label className="text-xs text-slate-500 block mb-1">Table Number / Notes (Optional)</label>
+            <label className="text-xs text-slate-500 block mb-1">Delivery Address <span className="text-rose-400">*</span></label>
             <textarea
-              rows={2}
+              rows={3}
+              required
               value={details.address}
               onChange={e => setDetails({ ...details, address: e.target.value })}
               className="w-full bg-slate-800 border border-white/10 rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none"
-              placeholder="Table Number / Notes (Optional)"
+              placeholder="House no., Street, Area, Landmark..."
             />
           </div>
         </form>
