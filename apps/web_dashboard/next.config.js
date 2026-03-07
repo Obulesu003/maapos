@@ -5,11 +5,11 @@ const isCapacitorBuild = process.env.CAPACITOR_BUILD === '1';
 const nextConfig = {
     // Enable static export only for Capacitor builds
     ...(isCapacitorBuild && { output: 'export' }),
-    // Don't bundle pdfjs-dist — it's ESM-only and is used server-side in API routes
+    // Don't bundle these packages — they use native Node.js modules incompatible with webpack bundling.
     // Note: Next.js 14.x uses experimental.serverComponentsExternalPackages;
     //       Next.js 15+ moved it to the top-level serverExternalPackages.
     experimental: {
-        serverComponentsExternalPackages: ['pdfjs-dist'],
+        serverComponentsExternalPackages: ['pdfjs-dist', '@react-pdf/renderer'],
     },
     eslint: {
         // Warning: This allows production builds to successfully complete even if

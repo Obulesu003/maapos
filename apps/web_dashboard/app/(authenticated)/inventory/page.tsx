@@ -488,7 +488,16 @@ export default function InventoryPage() {
                               return <span className="text-slate-500">-</span>;
                             })()}
                           </td>
-                          <td className="px-4 py-3 text-white">₹{Number(item.sellPrice).toFixed(0)}</td>
+                          <td className="px-4 py-3 text-white">
+                            {item.pricePerPiece ? (
+                              <div>
+                                <div>₹{Number(item.pricePerPiece).toFixed(0)}<span className="text-xs text-slate-400">/pc</span></div>
+                                <div className="text-xs text-slate-400">₹{Number(item.sellPrice).toFixed(0)}/pack</div>
+                              </div>
+                            ) : (
+                              `₹${Number(item.sellPrice).toFixed(0)}`
+                            )}
+                          </td>
                           <td className="px-4 py-3">
                             <span className={`text-sm ${margin >= 30 ? 'text-green-400' : margin >= 15 ? 'text-amber-400' : 'text-red-400'}`}>
                               {margin}%
