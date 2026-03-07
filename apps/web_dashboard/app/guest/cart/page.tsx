@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ShoppingBag, ChevronLeft, Loader2, CreditCard, UserCheck, AlertCircle,
-  Minus, Plus, Trash2
+  Minus, Plus, Trash2, CheckCircle2, Share2, Download
 } from 'lucide-react';
 import { useRazorpay } from '../hooks/useRazorpay';
 
@@ -23,6 +23,8 @@ export default function GuestCartPage() {
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [isNightTime, setIsNightTime] = useState(false);
   const [guestCategories, setGuestCategories] = useState<any[]>([]);
+  const [orderSuccess, setOrderSuccess] = useState<{ orderId: string; transactionId: string } | null>(null);
+  const [isSharingPDF, setIsSharingPDF] = useState(false);
 
   const { isLoaded: razorpayScriptLoaded, isOpening, openRazorpay } = useRazorpay();
 
@@ -120,30 +122,6 @@ export default function GuestCartPage() {
     }
   };
 
-  const sendOrderToWhatsApp = async (orderId: string) => {
-    try {
-      await fetch('/api/guest/whatsapp-notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orderId,
-          customerName: details.name,
-          customerPhone: details.phone,
-          items: cart.map(i => ({
-            name: i.productName || i.name,
-            quantity: i.quantity,
-            price: i.unitPrice,
-          })),
-          total: cartTotal,
-          notes: details.address || null,
-        }),
-      });
-    } catch (e) {
-      console.warn('[cart] WhatsApp notify failed:', e);
-      // Non-fatal — order is already saved
-    }
-  };
-
   const sendInvoiceEmail = async (orderId: string, transactionId: string) => {
     try {
       await fetch('/api/guest/invoice', {
@@ -209,17 +187,68 @@ export default function GuestCartPage() {
 
       const orderId = data.orderId || `GUEST-${Date.now().toString().slice(-6)}`;
 
-      // Fire-and-forget — neither blocks the redirect
-      sendOrderToWhatsApp(orderId);
+      // Fire-and-forget email copy (non-fatal)
       sendInvoiceEmail(orderId, transactionId);
 
-      // Redirect to menu
-      router.push('/guest/menu');
+      // Show success screen with share option
+      setOrderSuccess({ orderId, transactionId });
     } catch (err: any) {
       console.error('Order submission failed', err);
       setPaymentError('Your payment was received but we could not confirm the order. Please call us with your payment ID: ' + transactionId);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const shareInvoice = async () => {
+    if (!orderSuccess) return;
+    setIsSharingPDF(true);
+    try {
+      const res = await fetch('/api/guest/invoice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: orderSuccess.orderId,
+          customerName: details.name,
+          customerPhone: details.phone,
+          deliveryAddress: details.address || null,
+          items: cart.map((i: any) => ({
+            productName: i.productName || i.name,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+            saleUnit: i.saleUnit || i.variant || 'pack',
+          })),
+          subtotal: cartSubtotal,
+          total: cartTotal,
+          paymentMethod: 'Online (Razorpay)',
+          transactionId: orderSuccess.transactionId,
+        }),
+      });
+
+      if (!res.ok) throw new Error('Invoice generation failed');
+
+      const blob = await res.blob();
+      const pdfFile = new File([blob], `invoice-${orderSuccess.orderId.slice(-8).toUpperCase()}.pdf`, { type: 'application/pdf' });
+
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+        await navigator.share({
+          title: 'Order Invoice',
+          text: `Hi! Here is my order invoice. Payment done via Razorpay. TxnID: ${orderSuccess.transactionId}`,
+          files: [pdfFile],
+        });
+      } else {
+        // Fallback: download the PDF
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = pdfFile.name;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch (e) {
+      console.error('[cart] Share invoice failed:', e);
+    } finally {
+      setIsSharingPDF(false);
     }
   };
 
@@ -248,6 +277,43 @@ export default function GuestCartPage() {
       },
     });
   };
+
+  if (orderSuccess) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center p-8 text-center space-y-6">
+        <div className="w-20 h-20 bg-emerald-500/10 rounded-full flex items-center justify-center">
+          <CheckCircle2 className="w-10 h-10 text-emerald-400" />
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-2xl font-bold text-emerald-400">Order Confirmed!</h2>
+          <p className="text-slate-400 text-sm">Thank you, {details.name}. Your order is being prepared.</p>
+          <p className="text-xs text-slate-500 mt-1">Txn ID: {orderSuccess.transactionId}</p>
+        </div>
+
+        <div className="w-full max-w-xs space-y-3">
+          <button
+            onClick={shareInvoice}
+            disabled={isSharingPDF}
+            className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-bold py-4 rounded-xl flex items-center justify-center gap-2 transition-all active:scale-95"
+          >
+            {isSharingPDF ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <Share2 className="w-5 h-5" />
+            )}
+            {isSharingPDF ? 'Generating Invoice...' : 'Share Invoice via WhatsApp'}
+          </button>
+
+          <button
+            onClick={() => router.push('/guest/menu')}
+            className="w-full text-slate-400 hover:text-white py-3 text-sm font-medium transition-colors"
+          >
+            Back to Menu
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (cart.length === 0) {
     return (
