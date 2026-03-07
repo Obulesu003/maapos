@@ -34,23 +34,19 @@ export const POST = async (request: NextRequest) => {
     // Format items into a readable string
     const itemsList = items
       .map((i: { name: string; quantity: number; price: number }) =>
-        `${i.quantity}x ${i.name} (₹${i.price * i.quantity})`
+        `${i.quantity}x ${i.name} - Rs.${i.price * i.quantity}`
       )
-      .join('\n');
+      .join(', ');
 
-    // Template parameters (match your AiSensy template variable order)
-    // {{1}} = Order ID
-    // {{2}} = Customer name
-    // {{3}} = Customer phone
-    // {{4}} = Items list
-    // {{5}} = Total
-    // {{6}} = Notes / table number
+    // Template parameters — must match your AiSensy template EXACTLY (4 variables):
+    // {{1}} = Customer name + phone
+    // {{2}} = Items
+    // {{3}} = Total
+    // {{4}} = Notes / table number
     const templateParams = [
-      orderId || `#${Date.now().toString().slice(-6)}`,
-      customerName,
-      customerPhone,
+      `${customerName} (${customerPhone})`,
       itemsList,
-      `₹${total}`,
+      `Rs.${total}`,
       notes || 'None',
     ];
 
