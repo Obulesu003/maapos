@@ -120,6 +120,7 @@ export default function GuestMenuPage() {
                 unitPrice: price,
                 quantity: effectiveQty,
                 variant: variant,
+                piecesPerPack: product.piecesPerPack || 1,
                 isVeg: product.isVeg
             });
         }

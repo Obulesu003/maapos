@@ -56,7 +56,9 @@ export const POST = async (request: NextRequest) => {
       unit_price: item.unitPrice,
       total_price: item.unitPrice * item.quantity,
       sale_unit: item.saleUnit || item.variant || 'pack',
-      pieces_per_pack: null,
+      // Pass pieces_per_pack so the RPC can correctly calculate piece-level deductions
+      // (e.g. ordering 5 loose cigarettes from a 20-pack deducts 5/20 = 0.25 packs)
+      pieces_per_pack: item.piecesPerPack || null,
     }));
 
     // 3. Create order via RPC (handles stock decrement)
