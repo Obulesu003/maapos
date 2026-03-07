@@ -969,13 +969,22 @@ export async function getOrdersPaged(filters?: {
     items: (data ?? []).map((o: any) => ({
       id: o.id,
       orderNumber: o.order_number,
+      orderType: o.order_type || 'delivery',
       status: o.status,
-      total: parseFloat(o.total_amount),
+      subtotal: parseFloat(o.subtotal || o.total_amount || 0),
+      tax: parseFloat(o.tax_amount || 0),
+      discount: parseFloat(o.discount_amount || 0),
+      total: parseFloat(o.total_amount || 0),
       createdAt: o.created_at,
-      items: o.order_items.map((i: any) => ({
+      guestPhone: o.guest_phone || null,
+      notes: o.notes || null,
+      paymentMethod: o.payment_method || null,
+      paymentStatus: o.payment_status || null,
+      items: (o.order_items ?? []).map((i: any) => ({
         productName: i.product_name,
         quantity: i.quantity,
-        unitPrice: i.unit_price
+        unitPrice: i.unit_price,
+        saleUnit: i.sale_unit,
       }))
     })) as Order[],
     total,
@@ -983,6 +992,11 @@ export async function getOrdersPaged(filters?: {
     pageSize,
     totalPages: Math.ceil(total / pageSize),
   };
+}
+
+export async function updateOrderStatus(orderId: string, status: string): Promise<void> {
+  const { error } = await supabase.from('orders').update({ status }).eq('id', orderId);
+  if (error) throw error;
 }
 
 // KDS - Stubbed for now
@@ -2703,7 +2717,7 @@ export interface Table { id: string; number: string; capacity: number; status: T
 export interface OrderItem { productId: string; productName: string; quantity: number; unitPrice: number; saleUnit?: 'pack' | 'piece'; piecesPerPack?: number; variantId?: string; modifiers?: Modifier[]; notes?: string; status?: 'pending' | 'preparing' | 'ready' | 'served'; }
 export interface CreateOrderRequest { outletId: string; tableId?: string; customerId?: string; staffId: string; orderType: 'dine_in' | 'takeaway' | 'delivery' | 'aggregator'; items: OrderItem[]; notes?: string; discountAmount?: number; discountType?: 'percentage' | 'fixed'; subtotal?: number; tax?: number; total?: number; guestPhone?: string; paymentMethod?: string; paymentStatus?: string; }
 export interface CreateOrderResponse { success: boolean; orderId: string; orderNumber: number; total: number; }
-export interface Order { id: string; orderNumber: number; tableId?: string; customerId?: string; orderType: string; status: string; items: OrderItem[]; subtotal: number; tax: number; discount: number; total: number; createdAt: string; }
+export interface Order { id: string; orderNumber: number; tableId?: string; customerId?: string; orderType: string; status: string; items: OrderItem[]; subtotal: number; tax: number; discount: number; total: number; createdAt: string; guestPhone?: string; notes?: string; paymentMethod?: string; paymentStatus?: string; }
 export interface KdsOrder { id: string; orderNumber: number; tableNumber?: string; items: KdsOrderItem[]; createdAt: string; priority: 'normal' | 'rush'; }
 export interface KdsOrderItem { id: string; productName: string; quantity: number; modifiers?: string[]; notes?: string; station: string; status: 'pending' | 'preparing' | 'ready'; }
 export interface Discount { id: string; name: string; type: 'percentage' | 'fixed'; value: number; isActive: boolean; }
