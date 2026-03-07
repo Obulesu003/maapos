@@ -12,7 +12,9 @@ export default function GuestCartPage() {
   const router = useRouter();
 
   const [cart, setCart] = useState<any[]>([]);
-  const [outletId, setOutletId] = useState<string>('default');
+  const [outletId, setOutletId] = useState<string>(
+    process.env.NEXT_PUBLIC_OUTLET_ID || '11111111-1111-1111-1111-111111111111'
+  );
   const [details, setDetails] = useState({ name: '', phone: '', address: '' });
   const [isLoading, setIsLoading] = useState(false);
   const [isRazorpayLoading, setIsRazorpayLoading] = useState(false);
@@ -156,7 +158,9 @@ export default function GuestCartPage() {
             productName: item.productName || item.name,
             unitPrice: item.unitPrice,
             quantity: item.quantity,
-            saleUnit: item.variant || 'pack',
+            // item.saleUnit is explicit ('pack'/'piece'); fall back to deriving from variant key
+            saleUnit: item.saleUnit || (String(item.variant || '').startsWith('pack') ? 'pack' : item.variant) || 'pack',
+            piecesPerPack: item.piecesPerPack || null,
           })),
           total: cartTotal,
           guestPhone: details.phone,

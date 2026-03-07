@@ -100,15 +100,18 @@ export function useRazorpay() {
             const verifyData = await verifyRes.json();
 
             if (verifyData.verified) {
+              setIsOpening(false);
               options.onSuccess({
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_signature: response.razorpay_signature,
               });
             } else {
+              setIsOpening(false);
               options.onFailure(new Error('Payment verification failed. Please contact support.'));
             }
           } catch (verifyErr) {
+            setIsOpening(false);
             options.onFailure(verifyErr);
           }
         },

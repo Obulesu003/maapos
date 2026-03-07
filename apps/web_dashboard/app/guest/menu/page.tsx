@@ -96,17 +96,28 @@ export default function GuestMenuPage() {
         localStorage.setItem('guest_cart', JSON.stringify(newCart));
     };
 
-    const handleAddToCart = (product: Product, variant: 'pack' | 'piece' = 'pack') => {
+    const handleAddToCart = (
+        product: Product,
+        variant: 'pack' | 'piece' = 'pack',
+        packVariation?: { name: string; price: number; piecesPerPack: number }
+    ) => {
         const minQty = product.guestMinQty || product.minOrderQty || 1;
         const maxQty = product.guestMaxQty ?? null;
         const currentCart = [...cart];
-        // Unique key: ProductID + Variant
+
+        const piecesPerPack = packVariation?.piecesPerPack || product.piecesPerPack || 1;
+        // variantKey is the unique cart key: 'piece', 'pack', 'pack_10', 'pack_20', etc.
+        const variantKey = variant === 'piece' ? 'piece'
+            : packVariation ? `pack_${piecesPerPack}` : 'pack';
+
         const existingIndex = currentCart.findIndex((item: any) =>
-            item.productId === product.id && (item.variant || 'pack') === variant
+            item.productId === product.id && (item.variant || 'pack') === variantKey
         );
 
-        const price = variant === 'piece' ? (product.pricePerPiece || product.price) : product.price;
-        const unitName = variant === 'piece' ? 'Piece' : 'Pack';
+        const price = variant === 'piece'
+            ? (product.pricePerPiece || product.price)
+            : (packVariation?.price ?? product.price);
+        const unitName = variant === 'piece' ? 'Loose' : (packVariation?.name || 'Pack');
 
         if (existingIndex >= 0) {
             const newQty = Math.max(currentCart[existingIndex].quantity + 1, minQty);
@@ -119,8 +130,9 @@ export default function GuestMenuPage() {
                 baseName: product.name,
                 unitPrice: price,
                 quantity: effectiveQty,
-                variant: variant,
-                piecesPerPack: product.piecesPerPack || 1,
+                variant: variantKey,   // unique cart key
+                saleUnit: variant,     // 'pack' or 'piece' — sent to the API
+                piecesPerPack: piecesPerPack,
                 isVeg: product.isVeg
             });
         }
