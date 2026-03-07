@@ -6,7 +6,6 @@ import {
   ShoppingBag, ChevronLeft, Loader2, CreditCard, UserCheck, AlertCircle,
   Minus, Plus, Trash2
 } from 'lucide-react';
-import { generateWhatsAppMessage, openWhatsApp, OrderDetails } from '../../lib/whatsapp_utils';
 import { useRazorpay } from '../hooks/useRazorpay';
 
 export default function GuestCartPage() {
@@ -20,7 +19,6 @@ export default function GuestCartPage() {
   const [isFetchingGuest, setIsFetchingGuest] = useState(false);
   const [autoFilled, setAutoFilled] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [notifyContacts, setNotifyContacts] = useState<{ name: string; phone: string }[]>([]);
   const [isNightTime, setIsNightTime] = useState(false);
   const [guestCategories, setGuestCategories] = useState<any[]>([]);
 
@@ -75,20 +73,6 @@ export default function GuestCartPage() {
       })
       .catch(err => console.error('Failed to fetch payment settings', err));
 
-    fetch('/api/settings/notification-contacts')
-      .then(r => r.json())
-      .then(data => {
-        if (Array.isArray(data.contacts) && data.contacts.length > 0) {
-          setNotifyContacts(data.contacts);
-        } else {
-          const envNumber = process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP;
-          if (envNumber) setNotifyContacts([{ name: 'Restaurant', phone: envNumber }]);
-        }
-      })
-      .catch(() => {
-        const envNumber = process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP;
-        if (envNumber) setNotifyContacts([{ name: 'Restaurant', phone: envNumber }]);
-      });
   }, []);
 
   const updateCart = (newCart: any[]) => {
@@ -134,25 +118,28 @@ export default function GuestCartPage() {
     }
   };
 
-  const sendOrderToWhatsApp = (orderId: string) => {
-    if (notifyContacts.length === 0) return;
-    const orderDetails: OrderDetails = {
-      orderId,
-      items: cart.map(i => ({ name: i.productName || i.name, quantity: i.quantity, price: i.unitPrice })),
-      total: cartTotal,
-      customer: details,
-      paymentMethod: 'Online (Razorpay)',
-    };
-    notifyContacts.forEach((contact, idx) => {
-      setTimeout(() => {
-        try {
-          const msg = generateWhatsAppMessage(orderDetails);
-          openWhatsApp(contact.phone, msg);
-        } catch (e) {
-          console.warn(`WhatsApp notify failed for ${contact.name}`, e);
-        }
-      }, idx * 800);
-    });
+  const sendOrderToWhatsApp = async (orderId: string) => {
+    try {
+      await fetch('/api/guest/whatsapp-notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId,
+          customerName: details.name,
+          customerPhone: details.phone,
+          items: cart.map(i => ({
+            name: i.productName || i.name,
+            quantity: i.quantity,
+            price: i.unitPrice,
+          })),
+          total: cartTotal,
+          notes: details.address || null,
+        }),
+      });
+    } catch (e) {
+      console.warn('[cart] WhatsApp notify failed:', e);
+      // Non-fatal — order is already saved
+    }
   };
 
   // Creates the order server-side via API route (bypasses RLS for unauthenticated guests)
@@ -188,11 +175,11 @@ export default function GuestCartPage() {
       // Clear cart
       localStorage.removeItem('guest_cart');
 
-      // Auto-send order to restaurant WhatsApp
+      // Notify restaurant via AiSensy (fire-and-forget — don't block redirect)
       sendOrderToWhatsApp(data.orderId || `GUEST-${Date.now().toString().slice(-6)}`);
 
-      // Redirect to menu after a short delay so WhatsApp has time to open
-      setTimeout(() => router.push('/guest/menu'), 600);
+      // Redirect to menu
+      router.push('/guest/menu');
     } catch (err: any) {
       console.error('Order submission failed', err);
       setPaymentError('Your payment was received but we could not confirm the order. Please call us with your payment ID: ' + transactionId);
