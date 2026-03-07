@@ -83,7 +83,8 @@ export const POST = async (request: NextRequest) => {
     if (rpcError) {
       console.warn('[guest/orders] RPC failed, using direct insert:', rpcError.message);
 
-      // Fallback: direct insert
+      // Fallback: direct insert WITHOUT guest_phone (set it separately below to avoid
+      // FK constraint failure when guest_profiles upsert also failed above)
       const { data: orderData, error: orderError } = await supabase
         .from('orders')
         .insert({
@@ -94,7 +95,6 @@ export const POST = async (request: NextRequest) => {
           subtotal: total,
           tax_amount: 0,
           total_amount: total,
-          guest_phone: guestPhone,
           payment_status: paymentStatus || 'completed',
           payment_method: paymentMethod || 'razorpay',
           notes: notes || null,
@@ -107,8 +107,10 @@ export const POST = async (request: NextRequest) => {
         return errorResponse('Failed to create order', 500);
       }
 
+      orderId = orderData.id;
+
       const orderItems = items.map((item: any) => ({
-        order_id: orderData.id,
+        order_id: orderId,
         product_id: item.productId || null,
         product_name: item.productName || item.name,
         quantity: item.quantity,
@@ -119,22 +121,21 @@ export const POST = async (request: NextRequest) => {
       }));
 
       await supabase.from('order_items').insert(orderItems);
-      orderId = orderData.id;
     } else {
       orderId = rpcOrderId;
-
-      // Update payment info — RPC defaults to 'completed'
-      await supabase
-        .from('orders')
-        .update({
-          payment_status: paymentStatus || 'completed',
-          payment_method: paymentMethod || 'razorpay',
-          ...(transactionId ? { transaction_id: transactionId } : {}),
-          ...(notes ? { notes } : {}),
-          ...(guestPhone ? { guest_phone: guestPhone } : {}),
-        })
-        .eq('id', orderId);
     }
+
+    // Update payment info + guest_phone on the order (non-fatal — order already saved above)
+    await supabase
+      .from('orders')
+      .update({
+        payment_status: paymentStatus || 'completed',
+        payment_method: paymentMethod || 'razorpay',
+        ...(transactionId ? { transaction_id: transactionId } : {}),
+        ...(notes ? { notes } : {}),
+        ...(guestPhone ? { guest_phone: guestPhone } : {}),
+      })
+      .eq('id', orderId);
 
     return jsonResponse({ success: true, orderId });
   } catch (err: unknown) {
