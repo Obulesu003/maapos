@@ -6,16 +6,44 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-export async function GET() {
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const debug = searchParams.get('debug') === '1';
+
   try {
-    const { data, error } = await supabase
+    let query = supabase
       .from('products')
-      .select('*, categories(name)')
-      .eq('is_available', true)
-      .not('is_archived', 'eq', true)
+      .select('*, categories(name, is_active)')
       .order('sort_order', { ascending: true });
 
-    if (error) throw error;
+    // Only filter available products in non-debug mode
+    if (!debug) {
+      query = query.eq('is_available', true);
+    }
+
+    const { data, error } = await query;
+
+    if (error) {
+      console.error('[guest/products] DB error:', error);
+      throw error;
+    }
+
+    if (debug) {
+      // Return raw data for debugging
+      return NextResponse.json({
+        total: data?.length ?? 0,
+        products: (data || []).map((p: any) => ({
+          id: p.id,
+          name: p.name,
+          category_id: p.category_id,
+          category_name: p.categories?.name,
+          category_active: p.categories?.is_active,
+          is_available: p.is_available,
+          is_archived: p.is_archived,
+          stock_item_id: p.stock_item_id,
+        })),
+      });
+    }
 
     const products = (data || []).map((p: any) => ({
       id: p.id,
