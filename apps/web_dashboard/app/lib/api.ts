@@ -1749,10 +1749,11 @@ export async function syncCigarettesToMenu(item: any, variants: any[]) {
   try {
     // 1. Get/Create "Cigarettes" Menu Category
     // 1. Get/Create "Cigarettes" Menu Category (Case Insensitive)
-    let { data: cat } = await supabase.from('categories')
+    const { data: catRows } = await supabase.from('categories')
       .select('id')
       .ilike('name', 'cigarette%')
-      .maybeSingle();
+      .limit(1);
+    let cat = catRows?.[0] ?? null;
 
     if (!cat) {
       console.log('Category not found, creating Cigarettes...');
@@ -1793,7 +1794,8 @@ export async function syncCigarettesToMenu(item: any, variants: any[]) {
     };
 
     // Find if a consolidated product already exists (matching cleanName)
-    const { data: existing } = await supabase.from('products').select('id').eq('name', cleanName).maybeSingle();
+    const { data: existingRows } = await supabase.from('products').select('id').eq('name', cleanName).limit(1);
+    const existing = existingRows?.[0] ?? null;
 
     let prodId;
     if (existing) {
@@ -1829,6 +1831,7 @@ export async function syncCigarettesToMenu(item: any, variants: any[]) {
 
   } catch (err) {
     console.error('Failed to sync consolidated cigarettes:', err);
+    throw err; // Re-throw so callers can show user-visible error
   }
 }
 
@@ -1840,10 +1843,11 @@ export async function syncCigarettesToMenu(item: any, variants: any[]) {
 export async function syncSimpleItemToMenu(item: any) {
   try {
     // Get or create a menu category matching the stock category
-    let { data: cat } = await supabase.from('categories')
+    const { data: catRows2 } = await supabase.from('categories')
       .select('id')
       .ilike('name', item.category)
-      .maybeSingle();
+      .limit(1);
+    let cat = catRows2?.[0] ?? null;
 
     if (!cat) {
       const { data: newCat, error: catError } = await supabase
@@ -1869,11 +1873,12 @@ export async function syncSimpleItemToMenu(item: any) {
     };
 
     // Upsert by name — preserve existing product if already there
-    const { data: existing } = await supabase
+    const { data: existingRows2 } = await supabase
       .from('products')
       .select('id')
       .eq('name', item.name)
-      .maybeSingle();
+      .limit(1);
+    const existing = existingRows2?.[0] ?? null;
 
     if (existing) {
       await supabase.from('products')
