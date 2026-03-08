@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { getCategories, Product, Category } from '../../lib/api';
+import { Product, Category } from '../../lib/api';
 import MenuGrid from '../../(authenticated)/pos/components/MenuGrid';
 import CategoryPills from './components/CategoryPills';
 import SearchBar from './components/SearchBar';
@@ -51,11 +51,11 @@ export default function GuestMenuPage() {
                     setTimeout(() => reject(new Error('Request timed out')), 10000)
                 );
 
-                // Fetch data via server-side API routes (service role key bypasses RLS)
+                // Both via server-side routes — service role key, no RLS issues
                 const [prods, cats] = await Promise.race([
                     Promise.all([
                         fetch('/api/guest/products').then(r => r.json()),
-                        getCategories(),
+                        fetch('/api/guest/categories').then(r => r.json()),
                     ]),
                     timeoutPromise
                 ]) as [Product[], Category[]];

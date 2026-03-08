@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-// Use service role key to bypass RLS — guest menu must see all active products
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
@@ -12,8 +11,8 @@ export async function GET() {
     const { data, error } = await supabase
       .from('products')
       .select('*, categories(name)')
-      .or('is_archived.is.null,is_archived.eq.false')
       .eq('is_available', true)
+      .not('is_archived', 'eq', true)
       .order('sort_order', { ascending: true });
 
     if (error) throw error;
@@ -49,6 +48,6 @@ export async function GET() {
     return NextResponse.json(unique);
   } catch (err: any) {
     console.error('[guest/products] Failed:', err);
-    return NextResponse.json([], { status: 200 }); // graceful degradation
+    return NextResponse.json([], { status: 200 });
   }
 }

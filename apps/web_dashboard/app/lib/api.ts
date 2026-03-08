@@ -1731,13 +1731,17 @@ export async function createStockItem(data: CreateStockItemRequest) {
     else createdVariants = variants;
   }
 
-  // Auto-sync for Cigarettes (case-insensitive check for common typos)
-  const isCigaretteCat = ['cigarettes', 'cigerretes', 'cigarretes', 'cigarette'].includes(data.category?.toLowerCase() || '');
-  if (isCigaretteCat) {
-    await syncCigarettesToMenu(item, createdVariants);
-  } else if (data.type !== 'ingredient' && data.sellPrice && data.sellPrice > 0) {
-    // Non-cigarette sellable items: sync to menu with direct stock link (no recipe)
-    await syncSimpleItemToMenu(item);
+  // Sync to menu via server-side API (service role key — bypasses RLS)
+  if (data.type !== 'ingredient') {
+    try {
+      await fetch('/api/admin/sync-item', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item: { ...item, category: data.category }, variants: createdVariants }),
+      });
+    } catch (syncErr) {
+      console.warn('[createStockItem] Sync-to-menu failed:', syncErr);
+    }
   }
 
   return { success: true, item: item as any, variants: createdVariants };
@@ -2071,33 +2075,29 @@ export async function updateStockItem(id: string, data: any) {
     }
   }
 
-  // Re-sync to menu (same logic as addStockItem)
-  const isCigaretteCat = ['cigarettes', 'cigerretes', 'cigarretes', 'cigarette'].includes(data.category?.toLowerCase() || '');
-  if (isCigaretteCat) {
-    // Fetch updated variants to pass to sync
-    const { data: updatedVariants } = await supabase
-      .from('stock_variants')
-      .select('*')
-      .eq('stock_item_id', id);
-    const itemForSync = {
-      id,
-      name: data.name,
-      sell_price: data.sellPrice,
-      price_per_piece: data.pricePerPiece,
-      pieces_per_pack: data.piecesPerPack,
-      night_surcharge_rs: data.nightSurchargePct || 0,
-      outlet_id: data.outlet_id || null,
-      image_url: data.imageUrl || null,
-    };
-    await syncCigarettesToMenu(itemForSync, updatedVariants || []);
-  } else if (data.type !== 'ingredient' && data.sellPrice && data.sellPrice > 0) {
-    // Non-cigarette: update directly-linked product
+  // Sync to menu via server-side API (service role key — bypasses RLS)
+  if (data.type !== 'ingredient') {
     try {
-      await supabase.from('products')
-        .update({ name: data.name, price: data.sellPrice, is_available: true })
-        .eq('stock_item_id', id);
-    } catch (err) {
-      console.error('Failed to sync non-cigarette price update to menu:', err);
+      const { data: updatedVariants } = await supabase
+        .from('stock_variants').select('*').eq('stock_item_id', id);
+      await fetch('/api/admin/sync-item', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          item: {
+            id,
+            name: data.name,
+            category: data.category,
+            sell_price: data.sellPrice,
+            price_per_piece: data.pricePerPiece,
+            pieces_per_pack: data.piecesPerPack,
+            night_surcharge_rs: data.nightSurchargePct || 0,
+          },
+          variants: updatedVariants || [],
+        }),
+      });
+    } catch (syncErr) {
+      console.warn('[updateStockItem] Sync-to-menu failed:', syncErr);
     }
   }
 
