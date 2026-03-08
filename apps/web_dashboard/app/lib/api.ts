@@ -1749,23 +1749,42 @@ export async function syncCigarettesToMenu(item: any, variants: any[]) {
   try {
     // 1. Get/Create "Cigarettes" Menu Category
     // 1. Get/Create "Cigarettes" Menu Category (Case Insensitive)
-    const { data: catRows } = await supabase.from('categories')
-      .select('id')
-      .ilike('name', 'cigarette%')
-      .limit(1);
-    let cat = catRows?.[0] ?? null;
+    // Fetch ALL categories matching 'cigarette%' to detect and merge duplicates
+    const { data: allCatRows } = await supabase.from('categories')
+      .select('id, is_active')
+      .ilike('name', 'cigarette%');
 
-    if (!cat) {
-      console.log('Category not found, creating Cigarettes...');
-      const { data: newCat, error: catError } = await supabase.from('categories').insert({ name: 'Cigarettes', sort_order: 1, is_active: true }).select('id').single();
-      if (catError) {
-        console.error('Error creating category:', catError);
-        throw new Error('Could not find or create Cigarettes category');
-      }
+    let cat: { id: string } | null = null;
+
+    if (!allCatRows || allCatRows.length === 0) {
+      // No category exists — create one
+      const { data: newCat, error: catError } = await supabase
+        .from('categories')
+        .insert({ name: 'Cigarettes', sort_order: 1, is_active: true })
+        .select('id')
+        .single();
+      if (catError) throw new Error('Could not create Cigarettes category');
       cat = newCat;
+    } else if (allCatRows.length === 1) {
+      // Exactly one — just ensure it's active
+      cat = allCatRows[0];
+      await supabase.from('categories').update({ is_active: true, sort_order: 1 }).eq('id', cat.id);
     } else {
-      // Ensure existing category is active (it may have been created without is_active)
-      await supabase.from('categories').update({ is_active: true }).eq('id', cat.id);
+      // Duplicates exist — pick the active one (or first), migrate products, delete the rest
+      const canonical = allCatRows.find(c => c.is_active) ?? allCatRows[0];
+      const duplicateIds = allCatRows.filter(c => c.id !== canonical.id).map(c => c.id);
+
+      // Move all products from duplicate categories to the canonical one
+      await supabase.from('products')
+        .update({ category_id: canonical.id })
+        .in('category_id', duplicateIds);
+
+      // Delete duplicate categories
+      await supabase.from('categories').delete().in('id', duplicateIds);
+
+      // Ensure canonical is active
+      await supabase.from('categories').update({ is_active: true, sort_order: 1 }).eq('id', canonical.id);
+      cat = canonical;
     }
 
     // 2. Prepare Consolidated Data
