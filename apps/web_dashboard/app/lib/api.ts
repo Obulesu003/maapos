@@ -78,7 +78,7 @@ export async function getProducts() {
   const { data, error } = await supabase
     .from('products')
     .select('*, categories(name)')
-    .neq('is_archived', true) // Filter out archived products
+    .or('is_archived.is.null,is_archived.eq.false') // Include unset (NULL) and explicitly false
     .order('sort_order', { ascending: true });
 
   if (error) throw error;
@@ -1802,8 +1802,9 @@ export async function syncCigarettesToMenu(item: any, variants: any[]) {
       price: item.sell_price,
       category_id: cat.id,
       is_available: true,
-      outlet_id: item.outlet_id, // Ensure it belongs to the same outlet
-      kitchen_station: null, // Don't hardcode 'bar', let it be generic to show in all views
+      is_archived: false,
+      outlet_id: item.outlet_id,
+      kitchen_station: null,
       is_veg: true,
       price_per_piece: item.price_per_piece,
       pieces_per_pack: item.pieces_per_pack || 20,
@@ -1886,6 +1887,7 @@ export async function syncSimpleItemToMenu(item: any) {
       price: item.sell_price || 0,
       category_id: cat.id,
       is_available: true,
+      is_archived: false,
       outlet_id: item.outlet_id || null,
       is_veg: true,
       stock_item_id: item.id,
@@ -1901,7 +1903,7 @@ export async function syncSimpleItemToMenu(item: any) {
 
     if (existing) {
       await supabase.from('products')
-        .update({ price: productData.price, stock_item_id: item.id, is_available: true })
+        .update({ price: productData.price, stock_item_id: item.id, is_available: true, is_archived: false })
         .eq('id', existing.id);
     } else {
       await supabase.from('products').insert(productData);
