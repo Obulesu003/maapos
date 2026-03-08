@@ -95,8 +95,14 @@ export default function KdsOrderCard({
       </div>
 
       {/* Customer Details (Guest / Delivery orders) */}
-      {(order.guestPhone || order.deliveryAddress || order.paymentMethod) && (
+      {(order.guestName || order.guestPhone || order.deliveryAddress || order.paymentMethod) && (
         <div className="bg-slate-800/60 rounded-lg px-3 py-2 mb-3 space-y-1 text-sm">
+          {order.guestName && (
+            <div className="flex items-center gap-2 text-white">
+              <span className="text-slate-500">👤</span>
+              <span className="font-bold">{order.guestName}</span>
+            </div>
+          )}
           {order.guestPhone && (
             <div className="flex items-center gap-2 text-slate-300">
               <span className="text-slate-500">📞</span>

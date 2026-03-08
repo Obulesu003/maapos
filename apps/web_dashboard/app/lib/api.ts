@@ -1996,46 +1996,19 @@ export async function createStockCategory(data: CreateStockCategoryRequest) {
   };
 }
 export async function restockItem(data: { stockItemId: string, variantId?: string, quantity: number, notes?: string }) {
-  // 1. Log the transaction
-  const { error: txError } = await supabase.from('inventory_transactions').insert({
-    stock_item_id: data.stockItemId,
-    variant_id: data.variantId,
-    type: 'purchase', // Restock counts as purchase/inward
-    quantity: data.quantity,
-    notes: data.notes
+  // Use server-side route to bypass RLS
+  const res = await fetch('/api/admin/restock', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      stockItemId: data.stockItemId,
+      variantId: data.variantId,
+      quantity: data.quantity,
+      notes: data.notes,
+    }),
   });
-  if (txError) throw txError;
-
-  // 2. Update the stock count
-  if (data.variantId) {
-    // Update variant stock
-    const { error } = await supabase.rpc('increment_variant_stock', {
-      p_variant_id: data.variantId,
-      p_qty: data.quantity
-    });
-    // Fallback if RPC missing: fetch, add, update (less safe but works for MVP)
-    if (error) {
-      // Manual update
-      const { data: v } = await supabase.from('stock_variants').select('current_stock').eq('id', data.variantId).single();
-      if (v) {
-        await supabase.from('stock_variants').update({ current_stock: (v.current_stock || 0) + data.quantity }).eq('id', data.variantId);
-      }
-    }
-  } else {
-    // Update main item stock
-    const { error: rpcError } = await supabase.rpc('increment_stock', {
-      p_item_id: data.stockItemId,
-      p_qty: data.quantity
-    });
-    if (rpcError) {
-      // Manual fallback
-      const { data: i } = await supabase.from('stock_items').select('current_stock').eq('id', data.stockItemId).single();
-      if (i) {
-        await supabase.from('stock_items').update({ current_stock: (i.current_stock || 0) + data.quantity }).eq('id', data.stockItemId);
-      }
-    }
-  }
-
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || 'Failed to restock');
   return { success: true };
 }
 
@@ -2747,6 +2720,9 @@ export interface InventoryTransaction {
   id: string;
   type: 'sale' | 'purchase' | 'wastage' | 'adjustment';
   quantity: number;
+  previousStock?: number | null;
+  newStock?: number | null;
+  unit?: string;
   notes?: string;
   createdAt: string;
   itemName?: string;
@@ -2809,23 +2785,34 @@ export async function getInventoryReport(date: string): Promise<InventoryReport>
   const startIso = startDate.toISOString();
   const endIso = endDate.toISOString();
 
-  // 1. Fetch Transactions for the Date
-  const { data: history, error: historyError } = await supabase
-    .from('stock_history')
+  // 1. Fetch Transactions for the Date from inventory_transactions (has previous/new stock)
+  const { data: txHistory, error: txError } = await supabase
+    .from('inventory_transactions')
     .select(`
       id,
-      action_type,
-      quantity_change,
+      type,
+      quantity,
+      previous_stock,
+      new_stock,
       notes,
       created_at,
       stock_item_id,
-      stock_items (name)
+      stock_items (name, unit)
     `)
     .gte('created_at', startIso)
     .lte('created_at', endIso)
     .order('created_at', { ascending: false });
 
-  if (historyError) throw historyError;
+  // Fallback: also read stock_history for older records not in inventory_transactions
+  const { data: legacyHistory } = await supabase
+    .from('stock_history')
+    .select(`id, action_type, quantity_change, notes, created_at, stock_item_id, stock_items (name)`)
+    .gte('created_at', startIso)
+    .lte('created_at', endIso)
+    .order('created_at', { ascending: false });
+
+  const history = txError ? (legacyHistory || []) : (txHistory || []);
+  const isLegacy = !!txError;
 
   // 2. Fetch Current Stock Status (Snapshot)
   const { data: stockItems, error: stockError } = await supabase
@@ -2837,11 +2824,14 @@ export async function getInventoryReport(date: string): Promise<InventoryReport>
   // 3. Process Transactions
   const transactions: InventoryTransaction[] = history.map((h: any) => ({
     id: h.id,
-    type: h.action_type as any, // 'sale' | 'purchase' | 'wastage' | 'adjustment'
-    quantity: h.quantity_change,
+    type: (isLegacy ? h.action_type : h.type) as any,
+    quantity: isLegacy ? h.quantity_change : h.quantity,
+    previousStock: h.previous_stock ?? null,
+    newStock: h.new_stock ?? null,
+    unit: h.stock_items?.unit || 'pc',
     notes: h.notes,
     createdAt: h.created_at,
-    itemName: h.stock_items?.name || 'Unknown Item'
+    itemName: h.stock_items?.name || 'Unknown Item',
   }));
 
   // Summary from Transactions

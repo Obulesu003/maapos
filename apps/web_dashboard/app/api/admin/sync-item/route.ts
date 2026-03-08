@@ -99,12 +99,20 @@ async function syncCigarette(item: any, variants: any[]) {
     stock_item_id: item.id,
   };
 
-  // Upsert by name
-  const { data: existing } = await supabase
+  // Upsert: try stock_item_id first (most reliable), then name
+  const { data: byId } = await supabase
+    .from('products').select('id').eq('stock_item_id', item.id).limit(1);
+  const { data: byName } = await supabase
     .from('products').select('id').eq('name', cleanName).limit(1);
 
-  if (existing && existing.length > 0) {
-    await supabase.from('products').update(productData).eq('id', existing[0].id);
+  const existingId = byId?.[0]?.id ?? byName?.[0]?.id ?? null;
+
+  if (existingId) {
+    await supabase.from('products').update(productData).eq('id', existingId);
+    // Also un-archive any OTHER products sharing this stock_item_id or name
+    await supabase.from('products')
+      .update({ is_archived: false, is_available: true, stock_item_id: item.id })
+      .eq('stock_item_id', item.id);
   } else {
     await supabase.from('products').insert(productData);
   }

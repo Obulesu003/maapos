@@ -30,25 +30,54 @@ export const POST = async (request: NextRequest) => {
 
     const supabase = getSupabase();
 
-    // 1. Upsert guest profile
-    const { error: profileError } = await supabase
-      .from('guest_profiles')
-      .upsert(
-        {
+    // 1. Upsert into customers table (create if new, update visit stats if existing)
+    let customerId: string | null = null;
+    try {
+      const now = new Date().toISOString();
+      const pointsEarned = Math.floor(total / 100); // 1 point per ₹100
+
+      // Find existing customer by phone
+      const { data: existing } = await supabase
+        .from('customers')
+        .select('id, loyalty_points, total_visits, total_spent')
+        .eq('phone', guestPhone)
+        .maybeSingle();
+
+      if (existing) {
+        // Update existing customer
+        customerId = existing.id;
+        await supabase.from('customers').update({
+          name: guestName || existing.name || 'Guest',
+          loyalty_points: (existing.loyalty_points || 0) + pointsEarned,
+          total_visits: (existing.total_visits || 0) + 1,
+          total_spent: parseFloat(existing.total_spent || '0') + total,
+          last_visit: now,
+        }).eq('id', existing.id);
+      } else {
+        // Create new customer
+        const { data: newCust } = await supabase.from('customers').insert({
           phone: guestPhone,
           name: guestName || 'Guest',
-          address: guestAddress || null,
-          last_visit: new Date().toISOString(),
-        },
-        { onConflict: 'phone' }
-      );
-
-    if (profileError) {
-      console.error('[guest/orders] Profile upsert failed:', profileError);
-      // Non-fatal — proceed without profile if it fails
+          outlet_id: outletId,
+          loyalty_points: pointsEarned,
+          total_visits: 1,
+          total_spent: total,
+          last_visit: now,
+          tier: 'Bronze',
+        }).select('id').single();
+        customerId = newCust?.id || null;
+      }
+    } catch (custErr) {
+      console.warn('[guest/orders] Customer upsert failed (non-fatal):', custErr);
     }
 
-    // 2. Build items payload for RPC
+    // 2. Upsert guest profile (separate lightweight table)
+    await supabase.from('guest_profiles').upsert(
+      { phone: guestPhone, name: guestName || 'Guest', address: guestAddress || null, last_visit: new Date().toISOString() },
+      { onConflict: 'phone' }
+    ).then(({ error }) => { if (error) console.warn('[guest/orders] guest_profiles upsert failed:', error.message); });
+
+    // 3. Build items payload for RPC
     const itemsJson = items.map((item: any) => ({
       product_id: item.productId || null,
       product_name: item.productName || item.name,
@@ -74,7 +103,7 @@ export const POST = async (request: NextRequest) => {
         p_total: total,
         p_payment_method: paymentMethod || 'razorpay',
         p_items: itemsJson,
-        p_customer_id: null,
+        p_customer_id: customerId,
       }
     );
 
@@ -90,6 +119,7 @@ export const POST = async (request: NextRequest) => {
         .insert({
           outlet_id: outletId,
           staff_id: null,
+          customer_id: customerId,
           order_type: 'delivery',
           status: 'pending',
           subtotal: total,
@@ -304,10 +334,13 @@ export const POST = async (request: NextRequest) => {
         ...(transactionId ? { transaction_id: transactionId } : {}),
         ...(notes ? { notes } : {}),
         ...(guestPhone ? { guest_phone: guestPhone } : {}),
+        ...(guestName ? { guest_name: guestName } : {}),
+        ...(customerId ? { customer_id: customerId } : {}),
       })
       .eq('id', orderId);
 
-    return jsonResponse({ success: true, orderId });
+    const pointsEarned = Math.floor(total / 100);
+    return jsonResponse({ success: true, orderId, customerId, pointsEarned, isNewCustomer: !customerId });
   } catch (err: unknown) {
     console.error('[guest/orders] Unexpected error:', err);
     return errorResponse('Internal server error', 500);

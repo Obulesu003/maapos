@@ -19,6 +19,7 @@ export interface KdsOrder {
   status: string;
   priority: 'normal' | 'medium' | 'high';
   // Guest / customer details
+  guestName?: string;
   guestPhone?: string;
   orderType?: string;
   paymentMethod?: string;

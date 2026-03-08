@@ -15,7 +15,7 @@ interface KdsSocketContextValue {
 
 const KdsSocketContext = createContext<KdsSocketContextValue | null>(null);
 
-const POLL_INTERVAL = 10000; // 10s
+const POLL_INTERVAL = 4000; // 4s
 const CLOCK_INTERVAL = 1000;
 const SUPPRESS_DURATION = 8000; // 8s — longer to handle slow networks
 
@@ -47,6 +47,7 @@ function mapOrder(raw: any): KdsOrder | null {
     createdAt: raw.created_at || raw.createdAt || new Date().toISOString(),
     status: raw.status || 'active',
     priority: raw.priority || 'normal',
+    guestName: raw.guest_name || raw.guestName || undefined,
     guestPhone: raw.guest_phone || raw.guestPhone || undefined,
     orderType: raw.order_type || raw.orderType || undefined,
     paymentMethod: raw.payment_method || raw.paymentMethod || undefined,

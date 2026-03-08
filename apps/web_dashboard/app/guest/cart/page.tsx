@@ -21,7 +21,7 @@ export default function GuestCartPage() {
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [isNightTime, setIsNightTime] = useState(false);
   const [guestCategories, setGuestCategories] = useState<any[]>([]);
-  const [orderSuccess, setOrderSuccess] = useState<{ orderId: string; transactionId: string } | null>(null);
+  const [orderSuccess, setOrderSuccess] = useState<{ orderId: string; transactionId: string; pointsEarned?: number } | null>(null);
   const [isSharingPDF, setIsSharingPDF] = useState(false);
 
   const { isLoaded: razorpayScriptLoaded, isOpening, openRazorpay } = useRazorpay();
@@ -197,7 +197,7 @@ export default function GuestCartPage() {
       sendInvoiceEmail(orderId, transactionId);
 
       // Show success screen with share option
-      setOrderSuccess({ orderId, transactionId });
+      setOrderSuccess({ orderId, transactionId, pointsEarned: data.pointsEarned || 0 });
     } catch (err: any) {
       console.error('Order submission failed', err);
       setPaymentError('Your payment was received but we could not confirm the order. Please call us with your payment ID: ' + transactionId);
@@ -303,6 +303,13 @@ export default function GuestCartPage() {
           <p className="text-slate-400 text-sm">Thank you, {details.name}. Your order is being prepared.</p>
           <p className="text-xs text-slate-500 mt-1">Txn ID: {orderSuccess.transactionId}</p>
         </div>
+
+        {orderSuccess.pointsEarned > 0 && (
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-5 py-3 text-center">
+            <p className="text-amber-400 font-bold text-lg">+{orderSuccess.pointsEarned} Points Earned! 🌟</p>
+            <p className="text-slate-400 text-xs mt-0.5">Added to your loyalty account</p>
+          </div>
+        )}
 
         <div className="w-full max-w-xs space-y-3">
           <button

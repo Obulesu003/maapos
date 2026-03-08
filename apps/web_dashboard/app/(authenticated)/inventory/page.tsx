@@ -2837,15 +2837,16 @@ function WasteTab({ stockItems, onLogWaste }: { stockItems: StockItem[]; onLogWa
 function StockHistoryTab() {
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
 
   useEffect(() => {
-    loadHistory();
-  }, []);
+    loadHistory(selectedDate);
+  }, [selectedDate]);
 
-  const loadHistory = async () => {
+  const loadHistory = async (date: string) => {
+    setLoading(true);
     try {
-      const today = new Date().toISOString().split('T')[0];
-      const report = await api.getInventoryReport(today);
+      const report = await api.getInventoryReport(date);
       setTransactions(report.transactions || []);
     } catch (err) {
       console.error('Failed to load history');
@@ -2863,6 +2864,18 @@ function StockHistoryTab() {
 
   return (
     <div className="bg-slate-800 rounded-xl overflow-hidden">
+      {/* Date picker */}
+      <div className="p-4 border-b border-slate-700 flex items-center gap-3">
+        <label className="text-slate-400 text-sm font-medium">Date</label>
+        <input
+          type="date"
+          value={selectedDate}
+          max={new Date().toISOString().split('T')[0]}
+          onChange={e => setSelectedDate(e.target.value)}
+          className="bg-slate-700 text-white rounded-lg px-3 py-1.5 text-sm border border-slate-600 focus:outline-none focus:border-indigo-500"
+        />
+        <span className="text-slate-500 text-sm">{transactions.length} record{transactions.length !== 1 ? 's' : ''}</span>
+      </div>
       {loading ? (
         <div className="p-12 text-center text-slate-400">Loading history...</div>
       ) : transactions.length === 0 ? (
@@ -2873,25 +2886,44 @@ function StockHistoryTab() {
         </div>
       ) : (
         <div className="divide-y divide-slate-700">
-          {transactions.map((t, i) => (
-            <div key={i} className="flex items-center justify-between p-4 hover:bg-slate-750">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">{typeIcons[t.type] || '📝'}</span>
-                <div>
-                  <p className="text-white font-medium">{t.itemName || 'Unknown Item'}</p>
-                  <p className="text-sm text-slate-400 capitalize">{t.type}{t.notes ? ` — ${t.notes}` : ''}</p>
+          {transactions.map((t, i) => {
+            const dt = new Date(t.createdAt);
+            const dateStr = dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+            const timeStr = dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+            const hasStockDetail = t.previousStock != null && t.newStock != null;
+            return (
+              <div key={i} className="p-4 hover:bg-slate-750">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 flex-1 min-w-0">
+                    <span className="text-2xl mt-0.5 shrink-0">{typeIcons[t.type] || '📝'}</span>
+                    <div className="min-w-0">
+                      <p className="text-white font-semibold truncate">{t.itemName || 'Unknown Item'}</p>
+                      <p className="text-xs text-slate-400 capitalize mt-0.5">{t.type}{t.notes ? ` — ${t.notes}` : ''}</p>
+                      {hasStockDetail && (
+                        <div className="mt-1.5 flex items-center gap-2 text-sm">
+                          <span className="text-slate-400 font-mono">{t.previousStock} {t.unit || 'pc'}</span>
+                          <span className="text-slate-500">→</span>
+                          <span className="text-white font-mono font-bold">{t.newStock} {t.unit || 'pc'}</span>
+                          <span className={`ml-1 font-bold ${t.quantity > 0 ? 'text-green-400' : 'text-red-400'}`}>
+                            ({t.quantity > 0 ? '+' : ''}{t.quantity})
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    {!hasStockDetail && (
+                      <p className={`font-bold text-sm ${t.quantity > 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        {t.quantity > 0 ? '+' : ''}{t.quantity}
+                      </p>
+                    )}
+                    <p className="text-xs text-slate-400 font-medium">{timeStr}</p>
+                    <p className="text-xs text-slate-500">{dateStr}</p>
+                  </div>
                 </div>
               </div>
-              <div className="text-right">
-                <p className={`font-bold ${t.quantity > 0 ? 'text-green-400' : 'text-red-400'}`}>
-                  {t.quantity > 0 ? '+' : ''}{t.quantity}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {new Date(t.createdAt).toLocaleDateString()}
-                </p>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
