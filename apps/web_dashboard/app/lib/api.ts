@@ -2786,7 +2786,7 @@ export async function getInventoryReport(date: string): Promise<InventoryReport>
   const endIso = endDate.toISOString();
 
   // 1. Fetch Transactions for the Date from inventory_transactions (has previous/new stock)
-  const { data: txHistory, error: txError } = await supabase
+  const { data: txHistory } = await supabase
     .from('inventory_transactions')
     .select(`
       id,
@@ -2803,16 +2803,8 @@ export async function getInventoryReport(date: string): Promise<InventoryReport>
     .lte('created_at', endIso)
     .order('created_at', { ascending: false });
 
-  // Fallback: also read stock_history for older records not in inventory_transactions
-  const { data: legacyHistory } = await supabase
-    .from('stock_history')
-    .select(`id, action_type, quantity_change, notes, created_at, stock_item_id, stock_items (name)`)
-    .gte('created_at', startIso)
-    .lte('created_at', endIso)
-    .order('created_at', { ascending: false });
-
-  const history = txError ? (legacyHistory || []) : (txHistory || []);
-  const isLegacy = !!txError;
+  const history = txHistory || [];
+  const isLegacy = false;
 
   // 2. Fetch Current Stock Status (Snapshot)
   const { data: stockItems, error: stockError } = await supabase
@@ -3093,12 +3085,11 @@ export interface StockHistoryFilters {
 
 export async function getStockHistory(filters: StockHistoryFilters = {}): Promise<StockHistoryEntry[]> {
   let query = supabase
-    .from('stock_history')
+    .from('inventory_transactions')
     .select(`
       *,
       stock_items!inner(name, category),
-      stock_variants(name),
-      staff(name)
+      stock_variants(name)
     `)
     .order('created_at', { ascending: false });
 
@@ -3106,7 +3097,7 @@ export async function getStockHistory(filters: StockHistoryFilters = {}): Promis
     query = query.eq('stock_item_id', filters.stockItemId);
   }
   if (filters.actionType) {
-    query = query.eq('action_type', filters.actionType);
+    query = query.eq('type', filters.actionType);
   }
   if (filters.staffId) {
     query = query.eq('staff_id', filters.staffId);
@@ -3131,19 +3122,19 @@ export async function getStockHistory(filters: StockHistoryFilters = {}): Promis
     id: h.id,
     stockItemId: h.stock_item_id,
     itemName: h.stock_items?.name || 'Unknown',
-    variantId: h.variant_id,
+    variantId: h.variant_id || null,
     variantName: h.stock_variants?.name || null,
-    actionType: h.action_type,
-    quantityBefore: h.quantity_before,
-    quantityAfter: h.quantity_after,
-    quantityChange: h.quantity_change,
-    unitCost: h.unit_cost,
-    unitPrice: h.unit_price,
-    staffId: h.staff_id,
-    staffName: h.staff?.name || null,
-    orderId: h.order_id,
+    actionType: h.type,
+    quantityBefore: h.previous_stock ?? null,
+    quantityAfter: h.new_stock ?? null,
+    quantityChange: h.quantity,
+    unitCost: h.unit_cost || null,
+    unitPrice: h.unit_price || null,
+    staffId: h.staff_id || null,
+    staffName: null,
+    orderId: h.order_id || null,
     notes: h.notes,
-    createdAt: h.created_at
+    createdAt: h.created_at,
   }));
 }
 
@@ -3177,9 +3168,9 @@ export async function getStockInsights(): Promise<StockInsights> {
 
   // Top sellers (last 30 days)
   const { data: salesData } = await supabase
-    .from('stock_history')
-    .select('stock_item_id, quantity_change, stock_items(name)')
-    .eq('action_type', 'sale')
+    .from('inventory_transactions')
+    .select('stock_item_id, quantity, stock_items(name)')
+    .eq('type', 'sale')
     .gte('created_at', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
 
   const salesByItem: Record<string, { name: string; total: number }> = {};
@@ -3188,7 +3179,7 @@ export async function getStockInsights(): Promise<StockInsights> {
     if (!salesByItem[id]) {
       salesByItem[id] = { name: s.stock_items?.name || 'Unknown', total: 0 };
     }
-    salesByItem[id].total += Math.abs(s.quantity_change);
+    salesByItem[id].total += Math.abs(s.quantity);
   });
 
   const topSellers = Object.values(salesByItem)
@@ -3198,7 +3189,7 @@ export async function getStockInsights(): Promise<StockInsights> {
 
   // Slow movers (no movement in 7+ days)
   const { data: lastMovements } = await supabase
-    .from('stock_history')
+    .from('inventory_transactions')
     .select('stock_item_id, created_at, stock_items(name)')
     .order('created_at', { ascending: false });
 
@@ -3229,13 +3220,13 @@ export async function getStockInsights(): Promise<StockInsights> {
     const nextDate = new Date(date.getTime() + 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
     const { data: dayData } = await supabase
-      .from('stock_history')
-      .select('quantity_change')
-      .eq('action_type', 'sale')
+      .from('inventory_transactions')
+      .select('quantity')
+      .eq('type', 'sale')
       .gte('created_at', dateStr)
       .lt('created_at', nextDate);
 
-    const total = (dayData || []).reduce((sum: number, d: any) => sum + Math.abs(d.quantity_change), 0);
+    const total = (dayData || []).reduce((sum: number, d: any) => sum + Math.abs(d.quantity), 0);
     consumptionByDay.push({ date: dateStr, quantity: total });
   }
 
