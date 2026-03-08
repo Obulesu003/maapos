@@ -2045,42 +2045,30 @@ export async function updateStockItem(id: string, data: any) {
     }
   }
 
-  // Handle auto-sync for name/price updates if it's a cigarette
-  const isCigaretteCat = ['Cigarettes', 'Cigerretes', 'Cigarretes', 'Cigarette'].includes(data.category);
+  // Re-sync to menu (same logic as addStockItem)
+  const isCigaretteCat = ['cigarettes', 'cigerretes', 'cigarretes', 'cigarette'].includes(data.category?.toLowerCase() || '');
   if (isCigaretteCat) {
-    try {
-      // Find linked products via recipes
-      const { data: linkedProducts } = await supabase
-        .from('recipes')
-        .select('product_id, quantity')
-        .eq('ingredient_id', id);
-
-      if (linkedProducts && linkedProducts.length > 0) {
-        for (const lp of linkedProducts) {
-          // Calculate new product price based on recipe quantity (ratio)
-          let newPrice = data.sellPrice;
-          let newProdName = data.name;
-
-          if (lp.quantity < 1) {
-            // It's a "Loose" or partial item
-            newPrice = data.pricePerPiece || (data.sellPrice / (data.piecesPerPack || 20));
-            newProdName = `${data.name} (Loose)`;
-          }
-
-          await supabase.from('products').update({
-            name: newProdName,
-            price: newPrice
-          }).eq('id', lp.product_id);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to sync stock update to menu:', err);
-    }
-  } else {
-    // Non-cigarette: update price on any directly-linked product (stock_item_id match)
+    // Fetch updated variants to pass to sync
+    const { data: updatedVariants } = await supabase
+      .from('stock_variants')
+      .select('*')
+      .eq('stock_item_id', id);
+    const itemForSync = {
+      id,
+      name: data.name,
+      sell_price: data.sellPrice,
+      price_per_piece: data.pricePerPiece,
+      pieces_per_pack: data.piecesPerPack,
+      night_surcharge_rs: data.nightSurchargePct || 0,
+      outlet_id: data.outlet_id || null,
+      image_url: data.imageUrl || null,
+    };
+    await syncCigarettesToMenu(itemForSync, updatedVariants || []);
+  } else if (data.type !== 'ingredient' && data.sellPrice && data.sellPrice > 0) {
+    // Non-cigarette: update directly-linked product
     try {
       await supabase.from('products')
-        .update({ name: data.name, price: data.sellPrice })
+        .update({ name: data.name, price: data.sellPrice, is_available: true })
         .eq('stock_item_id', id);
     } catch (err) {
       console.error('Failed to sync non-cigarette price update to menu:', err);
