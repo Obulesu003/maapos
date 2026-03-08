@@ -47,6 +47,13 @@ function mapOrder(raw: any): KdsOrder | null {
     createdAt: raw.created_at || raw.createdAt || new Date().toISOString(),
     status: raw.status || 'active',
     priority: raw.priority || 'normal',
+    guestPhone: raw.guest_phone || raw.guestPhone || undefined,
+    orderType: raw.order_type || raw.orderType || undefined,
+    paymentMethod: raw.payment_method || raw.paymentMethod || undefined,
+    paymentStatus: raw.payment_status || raw.paymentStatus || undefined,
+    totalAmount: raw.total_amount ?? raw.totalAmount ?? undefined,
+    notes: raw.notes || undefined,
+    deliveryAddress: raw.delivery_address || raw.deliveryAddress || undefined,
   };
 }
 

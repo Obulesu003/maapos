@@ -60,6 +60,15 @@ export default function KdsOrderCard({
           {order.tableNumber && (
             <p className="text-sm text-slate-400">Table {order.tableNumber}</p>
           )}
+          {order.orderType && (
+            <span className={`text-xs font-bold px-2 py-0.5 rounded mt-1 inline-block ${
+              order.orderType === 'delivery' ? 'bg-amber-500/20 text-amber-400' :
+              order.orderType === 'guest' || order.orderType === 'takeaway' ? 'bg-cyan-500/20 text-cyan-400' :
+              'bg-slate-700 text-slate-300'
+            }`}>
+              {order.orderType.toUpperCase()}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -84,6 +93,44 @@ export default function KdsOrderCard({
           </div>
         </div>
       </div>
+
+      {/* Customer Details (Guest / Delivery orders) */}
+      {(order.guestPhone || order.deliveryAddress || order.paymentMethod) && (
+        <div className="bg-slate-800/60 rounded-lg px-3 py-2 mb-3 space-y-1 text-sm">
+          {order.guestPhone && (
+            <div className="flex items-center gap-2 text-slate-300">
+              <span className="text-slate-500">📞</span>
+              <span className="font-medium">{order.guestPhone}</span>
+            </div>
+          )}
+          {order.deliveryAddress && (
+            <div className="flex items-start gap-2 text-slate-300">
+              <span className="text-slate-500 mt-0.5">📍</span>
+              <span className="leading-tight">{order.deliveryAddress}</span>
+            </div>
+          )}
+          {order.paymentMethod && (
+            <div className="flex items-center gap-2">
+              <span className="text-slate-500">💳</span>
+              <span className={`font-bold ${
+                order.paymentStatus === 'paid' ? 'text-green-400' : 'text-amber-400'
+              }`}>
+                {order.paymentMethod.toUpperCase()}
+                {order.paymentStatus === 'paid' ? ' ✓ PAID' : ' (PENDING)'}
+              </span>
+              {order.totalAmount != null && (
+                <span className="text-white font-bold ml-auto">₹{order.totalAmount}</span>
+              )}
+            </div>
+          )}
+          {order.notes && (
+            <div className="flex items-start gap-2 text-amber-300">
+              <span className="text-amber-500">📝</span>
+              <span className="italic text-xs">{order.notes}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Items */}
       <div className="space-y-2 mb-3">

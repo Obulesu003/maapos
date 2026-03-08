@@ -18,6 +18,14 @@ export interface KdsOrder {
   createdAt: string;
   status: string;
   priority: 'normal' | 'medium' | 'high';
+  // Guest / customer details
+  guestPhone?: string;
+  orderType?: string;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  totalAmount?: number;
+  notes?: string;
+  deliveryAddress?: string;
 }
 
 export interface KdsState {
