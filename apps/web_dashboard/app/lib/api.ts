@@ -1756,12 +1756,15 @@ export async function syncCigarettesToMenu(item: any, variants: any[]) {
 
     if (!cat) {
       console.log('Category not found, creating Cigarettes...');
-      const { data: newCat, error: catError } = await supabase.from('categories').insert({ name: 'Cigarettes', sort_order: 99 }).select('id').single();
+      const { data: newCat, error: catError } = await supabase.from('categories').insert({ name: 'Cigarettes', sort_order: 1, is_active: true }).select('id').single();
       if (catError) {
         console.error('Error creating category:', catError);
         throw new Error('Could not find or create Cigarettes category');
       }
       cat = newCat;
+    } else {
+      // Ensure existing category is active (it may have been created without is_active)
+      await supabase.from('categories').update({ is_active: true }).eq('id', cat.id);
     }
 
     // 2. Prepare Consolidated Data
@@ -1845,11 +1848,14 @@ export async function syncSimpleItemToMenu(item: any) {
     if (!cat) {
       const { data: newCat, error: catError } = await supabase
         .from('categories')
-        .insert({ name: item.category, sort_order: 90 })
+        .insert({ name: item.category, sort_order: 90, is_active: true })
         .select('id')
         .single();
       if (catError || !newCat) return; // Non-fatal: category creation failed
       cat = newCat;
+    } else {
+      // Ensure existing category is active
+      await supabase.from('categories').update({ is_active: true }).eq('id', cat.id);
     }
 
     const productData = {
