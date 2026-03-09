@@ -100,9 +100,11 @@ export function KdsSocketProvider({ station = 'all', children }: KdsSocketProvid
     suppressUntilRef.current = Date.now() + SUPPRESS_DURATION;
   }, []);
 
-  // Build a snapshot string of order IDs + statuses for diff-checking
+  // Build a snapshot string — includes customer fields so updates to those trigger re-render
   const buildSnapshot = useCallback((orders: KdsOrder[]) => {
-    return orders.map(o => `${o.id}:${o.status}:${o.items.map(i => `${i.id}:${i.status}`).join(',')}`).sort().join('|');
+    return orders.map(o =>
+      `${o.id}:${o.status}:${o.guestName || ''}:${o.guestPhone || ''}:${o.items.map(i => `${i.id}:${i.status}`).join(',')}`
+    ).sort().join('|');
   }, []);
 
   // Safe fetch that prevents concurrent calls and respects suppress window

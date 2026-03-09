@@ -127,6 +127,8 @@ export const POST = async (request: NextRequest) => {
           total_amount: total,
           payment_status: paymentStatus || 'completed',
           payment_method: paymentMethod || 'razorpay',
+          guest_phone: guestPhone || null,
+          guest_name: guestName || null,
           notes: notes || null,
         })
         .select('id, order_number')
