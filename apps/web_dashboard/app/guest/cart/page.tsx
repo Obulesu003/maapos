@@ -30,7 +30,7 @@ export default function GuestCartPage() {
   const nightSurchargeAmount = isNightTime
     ? cart.reduce((sum, item) => {
         const cat = guestCategories.find((c: any) => c.id === item.categoryId);
-        const pct = cat?.night_surcharge_pct ? parseFloat(cat.night_surcharge_pct) : 0;
+        const pct = cat?.nightSurchargePct || 0;
         return pct > 0 ? sum + (item.unitPrice * item.quantity * pct / 100) : sum;
       }, 0)
     : 0;

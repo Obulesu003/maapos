@@ -250,6 +250,7 @@ export default function POSPage() {
       piecesPerPack: piecesPerPack || product.piecesPerPack,
       modifiers: selectedModifiers,
       notes,
+      categoryId: product.categoryId,
       categoryName,
       nightSurcharge: product.nightSurcharge || 0,
     });

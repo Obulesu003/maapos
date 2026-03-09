@@ -136,6 +136,7 @@ export default function GuestMenuPage() {
                 variant: variant,          // 'pack' or 'piece' — also the cart key
                 saleUnit: variant,         // explicit sale unit for the API
                 piecesPerPack: product.piecesPerPack || 1,
+                categoryId: product.categoryId,
                 isVeg: product.isVeg
             });
         }
