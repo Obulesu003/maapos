@@ -137,6 +137,7 @@ export default function GuestMenuPage() {
                 saleUnit: variant,         // explicit sale unit for the API
                 piecesPerPack: product.piecesPerPack || 1,
                 categoryId: product.categoryId,
+                nightSurcharge: product.nightSurcharge || 0,
                 isVeg: product.isVeg
             });
         }

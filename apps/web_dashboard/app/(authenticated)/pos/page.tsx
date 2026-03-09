@@ -317,12 +317,13 @@ export default function POSPage() {
     let nightSurge = 0;
     if (isNightTime) {
       nightSurge = cart.reduce((sum, item) => {
+        // Use flat Rs surcharge per piece (night_surcharge_rs set in inventory)
+        const rsPerPiece = (item as any).nightSurcharge || 0;
+        if (rsPerPiece > 0) return sum + rsPerPiece * item.quantity;
+        // Fallback: category % surcharge
         const cat = categories.find((c: any) => c.id === (item as any).categoryId);
         const pct = cat?.nightSurchargePct || 0;
-        if (pct > 0) {
-          return sum + (item.unitPrice * item.quantity * pct / 100);
-        }
-        return sum;
+        return pct > 0 ? sum + (item.unitPrice * item.quantity * pct / 100) : sum;
       }, 0);
     }
 

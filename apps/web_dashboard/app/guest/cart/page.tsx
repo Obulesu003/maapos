@@ -29,6 +29,10 @@ export default function GuestCartPage() {
   const cartSubtotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
   const nightSurchargeAmount = isNightTime
     ? cart.reduce((sum, item) => {
+        // Use flat Rs surcharge per piece (night_surcharge_rs set in inventory)
+        const rsPerPiece = item.nightSurcharge || 0;
+        if (rsPerPiece > 0) return sum + rsPerPiece * item.quantity;
+        // Fallback: category % surcharge
         const cat = guestCategories.find((c: any) => c.id === item.categoryId);
         const pct = cat?.nightSurchargePct || 0;
         return pct > 0 ? sum + (item.unitPrice * item.quantity * pct / 100) : sum;
