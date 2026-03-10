@@ -94,7 +94,7 @@ export const POST = async (request: NextRequest) => {
         customerId = newCust?.id || null;
       }
     } catch (custErr) {
-      console.error('[guest/orders] Customer upsert failed — loyalty points lost for order:', orderId, custErr);
+      console.error('[guest/orders] Customer upsert failed — loyalty points lost for phone:', guestPhone, custErr);
     }
 
     // 2. Upsert guest profile (separate lightweight table)
