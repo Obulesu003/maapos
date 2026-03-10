@@ -58,9 +58,9 @@ export const POST = async (request: NextRequest) => {
 
     // 1. Upsert into customers table (create if new, update visit stats if existing)
     let customerId: string | null = null;
+    const pointsEarned = Math.floor(verifiedTotal / 100); // 1 point per ₹100 — declared once here
     try {
       const now = new Date().toISOString();
-      const pointsEarned = Math.floor(verifiedTotal / 100); // 1 point per ₹100
 
       // Find existing customer by phone
       const { data: existing } = await supabase
@@ -94,14 +94,14 @@ export const POST = async (request: NextRequest) => {
         customerId = newCust?.id || null;
       }
     } catch (custErr) {
-      console.warn('[guest/orders] Customer upsert failed (non-fatal):', custErr);
+      console.error('[guest/orders] Customer upsert failed — loyalty points lost for order:', orderId, custErr);
     }
 
     // 2. Upsert guest profile (separate lightweight table)
     await supabase.from('guest_profiles').upsert(
       { phone: guestPhone, name: guestName || 'Guest', address: guestAddress || null, last_visit: new Date().toISOString() },
       { onConflict: 'phone' }
-    ).then(({ error }) => { if (error) console.warn('[guest/orders] guest_profiles upsert failed:', error.message); });
+    ).then(({ error }) => { if (error) console.error('[guest/orders] guest_profiles upsert failed:', error.message, error.code); });
 
     // 3. Build items payload for RPC
     // Bug #8 fix: piece-unit items must NOT be sent to the RPC because the RPC deducts
@@ -157,8 +157,8 @@ export const POST = async (request: NextRequest) => {
           payment_status: paymentStatus || 'completed',
           payment_method: paymentMethod || 'razorpay',
           transaction_id: transactionId || null,
-          guest_phone: guestPhone || null,
-          guest_name: guestName || null,
+          guest_phone: guestPhone,
+          guest_name: guestName || 'Guest',
           notes: notes || null,
         })
         .select('id, order_number')
@@ -229,10 +229,12 @@ export const POST = async (request: NextRequest) => {
                 notes: `Guest order (rpc-fallback) ${orderId}`,
               });
 
-              await supabase
+              const { error: updateErrA } = await supabase
                 .from('stock_items')
                 .update({ current_stock: newStock })
-                .eq('id', recipe.ingredient_id);
+                .eq('id', recipe.ingredient_id)
+                .gte('current_stock', deductQty); // atomic guard: only update if enough stock still exists
+              if (updateErrA) console.warn('[guest/orders] Fallback stock update (recipe) failed atomically:', updateErrA);
             }
             continue; // recipe path handled this item — skip direct path
           }
@@ -273,10 +275,12 @@ export const POST = async (request: NextRequest) => {
             notes: `Guest order (rpc-fallback) ${orderId}`,
           });
 
-          await supabase
+          const { error: updateErrB } = await supabase
             .from('stock_items')
             .update({ current_stock: newStockB })
-            .eq('id', prod.stock_item_id);
+            .eq('id', prod.stock_item_id)
+            .gte('current_stock', deductQty); // atomic guard: only update if enough stock still exists
+          if (updateErrB) console.warn('[guest/orders] Fallback stock update (direct) failed atomically:', updateErrB);
         }
       } catch (stockErr: unknown) {
         console.warn('[guest/orders] Fallback inventory deduction failed:', stockErr);
@@ -391,7 +395,6 @@ export const POST = async (request: NextRequest) => {
       })
       .eq('id', orderId);
 
-    const pointsEarned = Math.floor(verifiedTotal / 100);
     return jsonResponse({ success: true, orderId, customerId, pointsEarned, isNewCustomer: !customerId });
   } catch (err: unknown) {
     console.error('[guest/orders] Unexpected error:', err);

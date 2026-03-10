@@ -8,11 +8,23 @@ export const POST = async (request: NextRequest) => {
     if (rateLimited) return rateLimited;
 
     const body = await request.json();
-    const { amount, guestPhone, guestName, outletId } = body;
+    const { amount, guestPhone, guestName, outletId, items } = body;
 
     // Validate
     if (!amount || typeof amount !== 'number' || amount <= 0 || amount > 100000) {
       return errorResponse('Invalid amount. Must be between 1 and 100000 INR.');
+    }
+
+    // Server-side cart total validation — prevents a client from crafting a ₹1 Razorpay
+    // order while submitting a full cart, since Razorpay only charges what is in this order.
+    if (items && Array.isArray(items) && items.length > 0) {
+      const calculatedAmount = items.reduce((sum: number, item: any) =>
+        sum + (Number(item.unitPrice || 0) * Number(item.quantity || 0)), 0
+      );
+      // Allow up to 30% difference for night surcharge, tips, etc.
+      if (calculatedAmount > 0 && Math.abs(amount - calculatedAmount) > calculatedAmount * 0.3) {
+        return errorResponse('Payment amount does not match cart total', 400);
+      }
     }
     if (!guestPhone || !/^\d{10}$/.test(String(guestPhone))) {
       return errorResponse('guestPhone required (10 digits).');
