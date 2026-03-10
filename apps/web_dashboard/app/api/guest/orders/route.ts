@@ -156,6 +156,7 @@ export const POST = async (request: NextRequest) => {
           total_amount: verifiedTotal,
           payment_status: paymentStatus || 'completed',
           payment_method: paymentMethod || 'razorpay',
+          transaction_id: transactionId || null,
           guest_phone: guestPhone || null,
           guest_name: guestName || null,
           notes: notes || null,
@@ -283,6 +284,12 @@ export const POST = async (request: NextRequest) => {
       }
     } else {
       orderId = rpcOrderId;
+
+      // Set transaction_id immediately on the RPC-created order so idempotency check works
+      // even if the final UPDATE at the end of the handler fails
+      if (transactionId) {
+        await supabase.from('orders').update({ transaction_id: transactionId }).eq('id', orderId);
+      }
 
       // RPC handles pack-level inventory deduction. For piece-level orders (loose cigarettes),
       // the RPC doesn't deduct fractional packs — run explicit piece deduction here.
