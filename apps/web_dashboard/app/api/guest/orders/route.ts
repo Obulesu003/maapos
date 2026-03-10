@@ -28,13 +28,39 @@ export const POST = async (request: NextRequest) => {
       return errorResponse('Missing required fields: outletId, items, total, guestPhone');
     }
 
+    // Bug #3 fix: Recalculate total server-side to prevent client from sending manipulated totals.
+    // Night surcharge and rounding may cause small differences — reject only if > 20% off.
+    const calculatedTotal: number = items.reduce(
+      (sum: number, item: any) => sum + Number(item.unitPrice) * Number(item.quantity),
+      0
+    );
+    if (Math.abs(calculatedTotal - Number(total)) > Number(total) * 0.2) {
+      return errorResponse('Order total does not match items', 400);
+    }
+    // Use the server-recalculated total for all DB writes; client total may include surcharges
+    // so take the higher value as a safety measure.
+    const verifiedTotal: number = Math.max(calculatedTotal, Number(total));
+
     const supabase = getSupabase();
+
+    // Bug #4 fix: Idempotency check — if this transactionId was already processed (e.g. payment
+    // verification retry on network error), return the existing orderId without re-creating anything.
+    if (transactionId) {
+      const { data: existingOrder } = await supabase
+        .from('orders')
+        .select('id')
+        .eq('transaction_id', transactionId)
+        .maybeSingle();
+      if (existingOrder) {
+        return jsonResponse({ success: true, orderId: existingOrder.id, duplicate: true });
+      }
+    }
 
     // 1. Upsert into customers table (create if new, update visit stats if existing)
     let customerId: string | null = null;
     try {
       const now = new Date().toISOString();
-      const pointsEarned = Math.floor(total / 100); // 1 point per ₹100
+      const pointsEarned = Math.floor(verifiedTotal / 100); // 1 point per ₹100
 
       // Find existing customer by phone
       const { data: existing } = await supabase
@@ -50,7 +76,7 @@ export const POST = async (request: NextRequest) => {
           name: guestName || existing.name || 'Guest',
           loyalty_points: (existing.loyalty_points || 0) + pointsEarned,
           total_visits: (existing.total_visits || 0) + 1,
-          total_spent: parseFloat(existing.total_spent || '0') + total,
+          total_spent: parseFloat(existing.total_spent || '0') + verifiedTotal,
           last_visit: now,
         }).eq('id', existing.id);
       } else {
@@ -61,7 +87,7 @@ export const POST = async (request: NextRequest) => {
           outlet_id: outletId,
           loyalty_points: pointsEarned,
           total_visits: 1,
-          total_spent: total,
+          total_spent: verifiedTotal,
           last_visit: now,
           tier: 'Bronze',
         }).select('id').single();
@@ -78,6 +104,10 @@ export const POST = async (request: NextRequest) => {
     ).then(({ error }) => { if (error) console.warn('[guest/orders] guest_profiles upsert failed:', error.message); });
 
     // 3. Build items payload for RPC
+    // Bug #8 fix: piece-unit items must NOT be sent to the RPC because the RPC deducts
+    // them as whole packs. The post-RPC piece-deduction block below handles them correctly
+    // as fractional packs. Sending them to the RPC AND then running the fractional deduction
+    // would double-deduct stock.
     const itemsJson = items.map((item: any) => ({
       product_id: item.productId || null,
       product_name: item.productName || item.name,
@@ -85,12 +115,12 @@ export const POST = async (request: NextRequest) => {
       unit_price: item.unitPrice,
       total_price: item.unitPrice * item.quantity,
       sale_unit: item.saleUnit || item.variant || 'pack',
-      // Pass pieces_per_pack so the RPC can correctly calculate piece-level deductions
-      // (e.g. ordering 5 loose cigarettes from a 20-pack deducts 5/20 = 0.25 packs)
       pieces_per_pack: item.piecesPerPack || null,
     }));
+    const rpcItems = itemsJson.filter((i: any) => (i.sale_unit || 'pack') !== 'piece');
 
-    // 3. Create order via RPC (handles stock decrement)
+    // 3. Create order via RPC (handles stock decrement for pack-level items only)
+    // Note: p_customer_id is set via post-RPC update to avoid breaking older DB function signatures
     const { data: rpcOrderId, error: rpcError } = await supabase.rpc(
       'create_order_with_inventory',
       {
@@ -98,12 +128,11 @@ export const POST = async (request: NextRequest) => {
         p_table_id: null,
         p_staff_id: null,
         p_order_type: 'delivery',
-        p_subtotal: total,
+        p_subtotal: verifiedTotal,
         p_tax: 0,
-        p_total: total,
+        p_total: verifiedTotal,
         p_payment_method: paymentMethod || 'razorpay',
-        p_items: itemsJson,
-        p_customer_id: customerId,
+        p_items: rpcItems,
       }
     );
 
@@ -122,9 +151,9 @@ export const POST = async (request: NextRequest) => {
           customer_id: customerId,
           order_type: 'delivery',
           status: 'pending',
-          subtotal: total,
+          subtotal: verifiedTotal,
           tax_amount: 0,
-          total_amount: total,
+          total_amount: verifiedTotal,
           payment_status: paymentStatus || 'completed',
           payment_method: paymentMethod || 'razorpay',
           guest_phone: guestPhone || null,
@@ -186,18 +215,22 @@ export const POST = async (request: NextRequest) => {
                   ? (item.quantity * recipe.quantity) / ppp
                   : item.quantity * recipe.quantity;
 
+              const prevStock = si.current_stock ?? 0;
+              const newStock = prevStock - deductQty;
               await supabase.from('inventory_transactions').insert({
                 outlet_id: outletId,
                 stock_item_id: recipe.ingredient_id,
                 type: 'sale',
                 quantity: -deductQty,
+                previous_stock: prevStock,
+                new_stock: newStock,
                 order_id: orderId,
                 notes: `Guest order (rpc-fallback) ${orderId}`,
               });
 
               await supabase
                 .from('stock_items')
-                .update({ current_stock: (si.current_stock ?? 0) - deductQty })
+                .update({ current_stock: newStock })
                 .eq('id', recipe.ingredient_id);
             }
             continue; // recipe path handled this item — skip direct path
@@ -226,18 +259,22 @@ export const POST = async (request: NextRequest) => {
               ? item.quantity / ppp
               : item.quantity;
 
+          const prevStockB = si.current_stock ?? 0;
+          const newStockB = prevStockB - deductQty;
           await supabase.from('inventory_transactions').insert({
             outlet_id: outletId,
             stock_item_id: prod.stock_item_id,
             type: 'sale',
             quantity: -deductQty,
+            previous_stock: prevStockB,
+            new_stock: newStockB,
             order_id: orderId,
             notes: `Guest order (rpc-fallback) ${orderId}`,
           });
 
           await supabase
             .from('stock_items')
-            .update({ current_stock: (si.current_stock ?? 0) - deductQty })
+            .update({ current_stock: newStockB })
             .eq('id', prod.stock_item_id);
         }
       } catch (stockErr: unknown) {
@@ -274,17 +311,20 @@ export const POST = async (request: NextRequest) => {
               const ppp = clientPiecesPerPack > 0 ? clientPiecesPerPack : (Number(si.pieces_per_pack) || 1);
               if (ppp <= 1) continue;
               const deductQty = (item.quantity * recipe.quantity) / ppp;
+              const prevPR = si.current_stock ?? 0;
               await supabase.from('inventory_transactions').insert({
                 outlet_id: outletId,
                 stock_item_id: recipe.ingredient_id,
                 type: 'sale',
                 quantity: -deductQty,
+                previous_stock: prevPR,
+                new_stock: prevPR - deductQty,
                 order_id: orderId,
                 notes: `Guest order (piece-deduct) ${orderId}`,
               });
               await supabase
                 .from('stock_items')
-                .update({ current_stock: (si.current_stock ?? 0) - deductQty })
+                .update({ current_stock: prevPR - deductQty })
                 .eq('id', recipe.ingredient_id);
             }
             continue;
@@ -308,18 +348,21 @@ export const POST = async (request: NextRequest) => {
           const ppp = clientPiecesPerPack > 0 ? clientPiecesPerPack : (Number(si.pieces_per_pack) || 1);
           if (ppp <= 1) continue;
           const deductQty = item.quantity / ppp;
+          const prevPD = si.current_stock ?? 0;
 
           await supabase.from('inventory_transactions').insert({
             outlet_id: outletId,
             stock_item_id: prod.stock_item_id,
             type: 'sale',
             quantity: -deductQty,
+            previous_stock: prevPD,
+            new_stock: prevPD - deductQty,
             order_id: orderId,
             notes: `Guest order (piece-deduct) ${orderId}`,
           });
           await supabase
             .from('stock_items')
-            .update({ current_stock: (si.current_stock ?? 0) - deductQty })
+            .update({ current_stock: prevPD - deductQty })
             .eq('id', prod.stock_item_id);
         }
       } catch (pieceErr: unknown) {
@@ -341,7 +384,7 @@ export const POST = async (request: NextRequest) => {
       })
       .eq('id', orderId);
 
-    const pointsEarned = Math.floor(total / 100);
+    const pointsEarned = Math.floor(verifiedTotal / 100);
     return jsonResponse({ success: true, orderId, customerId, pointsEarned, isNewCustomer: !customerId });
   } catch (err: unknown) {
     console.error('[guest/orders] Unexpected error:', err);

@@ -335,10 +335,11 @@ export default function POSPage() {
         : discount.value;
     }
 
+    // GST 5% is INCLUDED in menu prices — extract it from the subtotal (pre-discount).
+    // Discount reduces what the customer pays, not the tax base.
+    // Formula: tax = subtotal * 5/105 (reverse-calculate inclusive GST on goods sold)
+    const tax = Math.round((subtotal * 5 / 105) * 100) / 100;
     const total = subtotal + nightSurge - discountAmount;
-    // GST 5% is INCLUDED in menu prices — extract it from the total
-    // Formula: tax = total * 5/105 (reverse-calculate inclusive GST)
-    const tax = Math.round((total * 5 / 105) * 100) / 100;
     return { subtotal, nightSurge, discountAmount, tax, total };
   }
 

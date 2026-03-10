@@ -27,7 +27,7 @@ export default function GuestCartPage() {
   const { isLoaded: razorpayScriptLoaded, isOpening, openRazorpay } = useRazorpay();
 
   const cartSubtotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
-  const nightSurchargeAmount = isNightTime
+  const rawNightSurcharge = isNightTime
     ? cart.reduce((sum, item) => {
         // Use flat Rs surcharge per piece (night_surcharge_rs set in inventory)
         const rsPerPiece = item.nightSurcharge || 0;
@@ -38,7 +38,8 @@ export default function GuestCartPage() {
         return pct > 0 ? sum + (item.unitPrice * item.quantity * pct / 100) : sum;
       }, 0)
     : 0;
-  const cartTotal = cartSubtotal + nightSurchargeAmount;
+  const nightSurchargeAmount = Math.round(rawNightSurcharge * 100) / 100;
+  const cartTotal = Math.round((cartSubtotal + nightSurchargeAmount) * 100) / 100;
 
   useEffect(() => {
     const saved = localStorage.getItem('guest_cart');
@@ -412,7 +413,7 @@ export default function GuestCartPage() {
         {nightSurchargeAmount > 0 && (
           <div className="flex justify-between items-center px-2 text-sm text-amber-400">
             <span>Night Surcharge</span>
-            <span>+₹{Math.round(nightSurchargeAmount)}</span>
+            <span>+₹{nightSurchargeAmount}</span>
           </div>
         )}
         <div className="flex justify-between items-center pt-2 px-2">
