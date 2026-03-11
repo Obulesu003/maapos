@@ -64,6 +64,8 @@ export default function GuestCartPage() {
     }
 
     const checkNight = (startHour: number, endHour: number) => {
+      // If both are 0 or equal, night surcharge is not configured — never apply
+      if (startHour === endHour) return false;
       const h = new Date().getHours();
       return startHour < endHour
         ? h >= startHour && h < endHour
@@ -82,8 +84,8 @@ export default function GuestCartPage() {
     fetch(`/api/settings/payment?outletId=${settingsOutletId}`)
       .then(res => res.json())
       .then(data => {
-        const nightStart = data.night_start_hour ?? defaultStart;
-        const nightEnd = data.night_end_hour ?? defaultEnd;
+        const nightStart = data.night_start_hour || defaultStart;
+        const nightEnd = data.night_end_hour || defaultEnd;
         setIsNightTime(checkNight(nightStart, nightEnd));
       })
       .catch(err => console.error('Failed to fetch payment settings', err));

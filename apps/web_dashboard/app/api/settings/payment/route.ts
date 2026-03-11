@@ -78,7 +78,7 @@ export async function GET(request: Request) {
     razorpay_key_id: sanitize(effectiveRazorpayKeyId, 100),
     razorpay_enabled: effectiveRazorpayEnabled,
     whatsapp_number: process.env.NEXT_PUBLIC_RESTAURANT_WHATSAPP || '',
-    night_start_hour: data.night_start_hour ?? 22,
-    night_end_hour: data.night_end_hour ?? 6,
+    night_start_hour: data.night_start_hour || null,
+    night_end_hour: data.night_end_hour || null,
   });
 }
