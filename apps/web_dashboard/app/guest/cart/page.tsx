@@ -71,7 +71,7 @@ export default function GuestCartPage() {
         ? h >= startHour && h < endHour
         : h >= startHour || h < endHour;
     };
-    const defaultStart = parseInt(process.env.NEXT_PUBLIC_NIGHT_START_HOUR || '22', 10);
+    const defaultStart = parseInt(process.env.NEXT_PUBLIC_NIGHT_START_HOUR || '0', 10);
     const defaultEnd = parseInt(process.env.NEXT_PUBLIC_NIGHT_END_HOUR || '6', 10);
     setIsNightTime(checkNight(defaultStart, defaultEnd));
 
