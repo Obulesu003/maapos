@@ -29,12 +29,15 @@ export const POST = async (request: NextRequest) => {
     }
 
     // Bug #3 fix: Recalculate total server-side to prevent client from sending manipulated totals.
-    // Night surcharge and rounding may cause small differences — reject only if > 20% off.
+    // Night surcharge is applied client-side and is NOT included in calculatedTotal (item prices only).
+    // Use calculatedTotal as the reference base, not the client total, to avoid false rejections
+    // when a large night surcharge inflates cartTotal beyond 20% above the bare item sum.
+    // Tolerance is 50% to cover extreme night surcharges and any future service fees.
     const calculatedTotal: number = items.reduce(
       (sum: number, item: any) => sum + Number(item.unitPrice) * Number(item.quantity),
       0
     );
-    if (Math.abs(calculatedTotal - Number(total)) > Number(total) * 0.2) {
+    if (calculatedTotal > 0 && Math.abs(calculatedTotal - Number(total)) > calculatedTotal * 0.5) {
       return errorResponse('Order total does not match items', 400);
     }
     // Use the server-recalculated total for all DB writes; client total may include surcharges
@@ -120,21 +123,28 @@ export const POST = async (request: NextRequest) => {
     const rpcItems = itemsJson.filter((i: any) => (i.sale_unit || 'pack') !== 'piece');
 
     // 3. Create order via RPC (handles stock decrement for pack-level items only)
-    // Note: p_customer_id is set via post-RPC update to avoid breaking older DB function signatures
-    const { data: rpcOrderId, error: rpcError } = await supabase.rpc(
-      'create_order_with_inventory',
-      {
-        p_outlet_id: outletId,
-        p_table_id: null,
-        p_staff_id: null,
-        p_order_type: 'delivery',
-        p_subtotal: verifiedTotal,
-        p_tax: 0,
-        p_total: verifiedTotal,
-        p_payment_method: paymentMethod || 'razorpay',
-        p_items: rpcItems,
-      }
-    );
+    // Note: p_customer_id is set via post-RPC update to avoid breaking older DB function signatures.
+    // If ALL items are piece-unit, rpcItems is empty. Passing an empty p_items array to the RPC
+    // either fails or creates a ₹0 order — skip the RPC in that case and use the direct-insert
+    // fallback which correctly handles piece-level inventory deduction.
+    const skipRpc = rpcItems.length === 0;
+    const rpcResult = skipRpc
+      ? { data: null, error: new Error('all-items-are-pieces: skipping RPC, using direct insert') as any }
+      : await supabase.rpc(
+          'create_order_with_inventory',
+          {
+            p_outlet_id: outletId,
+            p_table_id: null,
+            p_staff_id: null,
+            p_order_type: 'delivery',
+            p_subtotal: verifiedTotal,
+            p_tax: 0,
+            p_total: verifiedTotal,
+            p_payment_method: paymentMethod || 'razorpay',
+            p_items: rpcItems,
+          }
+        );
+    const { data: rpcOrderId, error: rpcError } = rpcResult;
 
     let orderId: string;
 
