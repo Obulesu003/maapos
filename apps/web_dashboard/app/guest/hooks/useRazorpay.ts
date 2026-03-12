@@ -1,12 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-
-declare global {
-  interface Window {
-    Razorpay: any;
-  }
-}
+import { useState, useCallback } from 'react';
 
 interface OpenRazorpayOptions {
   amount: number;         // INR (not paisa)
@@ -18,37 +12,30 @@ interface OpenRazorpayOptions {
   onFailure: (error: any) => void;
 }
 
+/**
+ * Uses Razorpay's embedded (redirect) checkout instead of the JS modal.
+ * The payment page is fully hosted on Razorpay's servers, so it works in
+ * every browser including WebViews, Samsung Internet, UC Browser, etc.
+ *
+ * Flow:
+ *  1. Create a Razorpay order via our server route.
+ *  2. POST a hidden HTML form to https://api.razorpay.com/v1/checkout/embedded
+ *     → Browser navigates to Razorpay's hosted checkout page.
+ *  3. After payment, Razorpay POSTs result to /api/guest/payments/callback.
+ *  4. Callback verifies signature and redirects to /guest/cart?payment_done=1&...
+ *  5. Cart page detects those params and calls submitOrder().
+ *
+ * Note: onSuccess is NOT called here because the page navigates away.
+ * It is the cart page's responsibility to detect the redirect params.
+ */
 export function useRazorpay() {
-  const [isLoaded, setIsLoaded] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
 
-  useEffect(() => {
-    // The Razorpay script is loaded by the guest layout via next/script (a real <script> tag
-    // so document.currentScript works and Razorpay can resolve its own chunk base URL).
-    // Poll until window.Razorpay is available.
-    if (window.Razorpay) {
-      setIsLoaded(true);
-      return;
-    }
-    const interval = setInterval(() => {
-      if (window.Razorpay) {
-        setIsLoaded(true);
-        clearInterval(interval);
-      }
-    }, 100);
-    return () => clearInterval(interval);
-  }, []);
-
   const openRazorpay = useCallback(async (options: OpenRazorpayOptions) => {
-    if (!isLoaded || !window.Razorpay) {
-      options.onFailure(new Error('Razorpay is not loaded yet. Please try again.'));
-      return;
-    }
-
     setIsOpening(true);
 
     try {
-      // Step 1: Create Razorpay order on server
+      // Step 1: Create Razorpay order server-side
       const createRes = await fetch('/api/guest/payments/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -67,69 +54,43 @@ export function useRazorpay() {
 
       const { razorpayOrderId, keyId } = await createRes.json();
 
-      // Step 2: Open Razorpay modal
-      const rzp = new window.Razorpay({
-        key: keyId,
-        amount: Math.round(options.amount * 100), // paisa
-        currency: 'INR',
-        order_id: razorpayOrderId,
-        name: 'MaaPOS',
-        description: options.description || 'Guest Order Payment',
-        prefill: {
-          name: options.guestName,
-          contact: options.guestPhone,
-        },
-        theme: { color: '#6366f1' },
-        handler: async (response: any) => {
-          // Step 3: Verify signature server-side
-          try {
-            const verifyRes = await fetch('/api/guest/payments/verify', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_signature: response.razorpay_signature,
-              }),
-            });
+      // Step 2: Build and submit a hidden form to Razorpay's embedded checkout.
+      // This is a full-page redirect — onSuccess is never called directly.
+      const callbackBase = `${window.location.origin}/api/guest/payments/callback`;
+      const cancelUrl   = `${window.location.origin}/guest/cart?payment_cancelled=1`;
 
-            const verifyData = await verifyRes.json();
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = 'https://api.razorpay.com/v1/checkout/embedded';
 
-            if (verifyData.verified) {
-              setIsOpening(false);
-              options.onSuccess({
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_signature: response.razorpay_signature,
-              });
-            } else {
-              setIsOpening(false);
-              options.onFailure(new Error('Payment verification failed. Please contact support.'));
-            }
-          } catch (verifyErr) {
-            setIsOpening(false);
-            options.onFailure(verifyErr);
-          }
-        },
-        modal: {
-          ondismiss: () => {
-            setIsOpening(false);
-            options.onFailure(new Error('Payment cancelled'));
-          },
-        },
-      });
+      const fields: Record<string, string> = {
+        key_id:             keyId,
+        order_id:           razorpayOrderId,
+        name:               'MaaPOS',
+        description:        options.description || 'Guest Order Payment',
+        'prefill[name]':    options.guestName,
+        'prefill[contact]': options.guestPhone,
+        callback_url:       callbackBase,
+        cancel_url:         cancelUrl,
+      };
 
-      rzp.on('payment.failed', (response: any) => {
-        setIsOpening(false);
-        options.onFailure(new Error(response.error?.description || 'Payment failed'));
-      });
+      for (const [name, value] of Object.entries(fields)) {
+        const input = document.createElement('input');
+        input.type  = 'hidden';
+        input.name  = name;
+        input.value = value;
+        form.appendChild(input);
+      }
 
-      rzp.open();
+      document.body.appendChild(form);
+      form.submit(); // navigates away — setIsOpening(false) never needed
+
     } catch (err) {
       setIsOpening(false);
       options.onFailure(err);
     }
-  }, [isLoaded]);
+  }, []);
 
-  return { isLoaded, isOpening, openRazorpay };
+  // isLoaded is always true — no external script dependency anymore
+  return { isLoaded: true, isOpening, openRazorpay };
 }

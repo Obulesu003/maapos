@@ -52,6 +52,37 @@ export default function GuestCartPage() {
       }
     }
 
+    // Restore guest details saved before the Razorpay redirect
+    const savedDetails = localStorage.getItem('guest_payment_details');
+    if (savedDetails) {
+      try {
+        const d = JSON.parse(savedDetails);
+        if (d.name || d.phone) setDetails(d);
+      } catch { /* ignore */ }
+    }
+
+    // Handle return from Razorpay's embedded (redirect) checkout.
+    // Callback route verifies the signature and appends payment_done + payment params.
+    const urlParams = new URLSearchParams(window.location.search);
+    const paymentDone = urlParams.get('payment_done');
+    const rzpPaymentId = urlParams.get('razorpay_payment_id');
+    if (paymentDone === '1' && rzpPaymentId) {
+      // Remove params from URL without triggering a reload
+      window.history.replaceState({}, '', window.location.pathname);
+      // Defer so state updates from localStorage restore complete first
+      setTimeout(() => submitOrder(rzpPaymentId), 50);
+    }
+
+    if (urlParams.get('payment_cancelled') === '1') {
+      setPaymentError('Payment was cancelled. Your cart is intact — try again when ready.');
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    if (urlParams.get('payment_failed')) {
+      setPaymentError('Payment could not be verified. Please contact us if any amount was charged.');
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
     const savedOutlet = localStorage.getItem('guest_outlet_id');
     if (savedOutlet) {
       setOutletId(savedOutlet);
@@ -277,6 +308,9 @@ export default function GuestCartPage() {
     e.preventDefault();
     if (cart.length === 0) return;
     setPaymentError(null);
+
+    // Persist details so they survive the Razorpay redirect round-trip
+    localStorage.setItem('guest_payment_details', JSON.stringify(details));
 
     setIsRazorpayLoading(true);
     openRazorpay({
