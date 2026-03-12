@@ -148,14 +148,15 @@ export const POST = async (request: NextRequest) => {
     if (rpcError) {
       console.warn('[guest/orders] RPC failed, using direct insert:', rpcError.message, rpcError.code, rpcError.details);
 
-      // Fallback: direct insert WITHOUT guest_phone (set it separately below to avoid
-      // FK constraint failure when guest_profiles upsert also failed above)
+      // Fallback direct insert — uses ONLY columns that always exist in the orders table.
+      // guest_name, transaction_id, guest_phone are set via the follow-up UPDATE below
+      // (which is already non-fatal) to avoid failing on missing columns.
       const { data: orderData, error: orderError } = await supabase
         .from('orders')
         .insert({
           outlet_id: outletId,
           staff_id: null,
-          customer_id: customerId,
+          customer_id: customerId || null,
           order_type: 'delivery',
           status: 'pending',
           subtotal: verifiedTotal,
@@ -163,47 +164,16 @@ export const POST = async (request: NextRequest) => {
           total_amount: verifiedTotal,
           payment_status: paymentStatus || 'completed',
           payment_method: paymentMethod || 'razorpay',
-          transaction_id: transactionId || null,
-          guest_phone: guestPhone,
-          guest_name: guestName || 'Guest',
-          notes: notes || null,
         })
-        .select('id, order_number')
+        .select('id')
         .single();
 
       if (orderError) {
         console.error('[guest/orders] Direct insert failed:', orderError);
-        // Retry without potentially missing columns (guest_name, transaction_id may not exist in DB yet)
-        if (orderError.code === '42703') {
-          const { data: retryData, error: retryError } = await supabase
-            .from('orders')
-            .insert({
-              outlet_id: outletId,
-              staff_id: null,
-              customer_id: customerId,
-              order_type: 'delivery',
-              status: 'pending',
-              subtotal: verifiedTotal,
-              tax_amount: 0,
-              total_amount: verifiedTotal,
-              payment_status: paymentStatus || 'completed',
-              payment_method: paymentMethod || 'razorpay',
-              guest_phone: guestPhone,
-              notes: notes || null,
-            })
-            .select('id, order_number')
-            .single();
-          if (retryError) {
-            console.error('[guest/orders] Retry insert also failed:', retryError);
-            return errorResponse(`Order failed: ${retryError.message} (${retryError.code})`, 500);
-          }
-          orderId = retryData.id;
-        } else {
-          return errorResponse(`Order failed: ${orderError.message} (${orderError.code})`, 500);
-        }
-      } else {
-        orderId = orderData.id;
+        return errorResponse(`Order failed: ${orderError.message} (${orderError.code})`, 500);
       }
+
+      orderId = orderData.id;
 
       const orderItems = items.map((item: any) => ({
         order_id: orderId,

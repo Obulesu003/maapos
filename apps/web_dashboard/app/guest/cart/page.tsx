@@ -207,7 +207,7 @@ export default function GuestCartPage() {
       setOrderSuccess({ orderId, transactionId, pointsEarned: data.pointsEarned || 0 });
     } catch (err: any) {
       console.error('Order submission failed', err);
-      setPaymentError('Your payment was received but we could not confirm the order. Please call us with your payment ID: ' + transactionId);
+      setPaymentError(`Your payment was received but we could not confirm the order. Please call us with your payment ID: ${transactionId} | Error: ${err?.message || 'unknown'}`);
     } finally {
       setIsLoading(false);
     }
