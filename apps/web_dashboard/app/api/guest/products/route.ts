@@ -14,11 +14,13 @@ export async function GET(req: Request) {
     let query = supabase
       .from('products')
       .select('*, categories(name, is_active)')
+      .or('is_archived.is.null,is_archived.eq.false') // exclude explicitly archived products
       .order('sort_order', { ascending: true });
 
-    // Only filter available products in non-debug mode
+    // Only filter available products in non-debug mode.
+    // Use OR with NULL so products where is_available was never set still appear.
     if (!debug) {
-      query = query.eq('is_available', true);
+      query = query.or('is_available.is.null,is_available.eq.true');
     }
 
     const { data, error } = await query;
@@ -65,15 +67,7 @@ export async function GET(req: Request) {
       packVariations: p.pack_variations || [],
     }));
 
-    // Deduplicate by name (keep first)
-    const seen = new Set<string>();
-    const unique = products.filter((p: any) => {
-      if (seen.has(p.name)) return false;
-      seen.add(p.name);
-      return true;
-    });
-
-    return NextResponse.json(unique);
+    return NextResponse.json(products);
   } catch (err: any) {
     console.error('[guest/products] Failed:', err);
     return NextResponse.json([], { status: 200 });
