@@ -28,20 +28,17 @@ export const POST = async (request: NextRequest) => {
       return errorResponse('Missing required fields: outletId, items, total, guestPhone');
     }
 
-    // Bug #3 fix: Recalculate total server-side to prevent client from sending manipulated totals.
-    // Night surcharge is applied client-side and is NOT included in calculatedTotal (item prices only).
-    // Use calculatedTotal as the reference base, not the client total, to avoid false rejections
-    // when a large night surcharge inflates cartTotal beyond 20% above the bare item sum.
-    // Tolerance is 50% to cover extreme night surcharges and any future service fees.
+    // Recalculate base item total server-side (unitPrice × quantity, no surcharges).
+    // We always use Math.max(calculatedTotal, clientTotal) as the final stored total so that
+    // night surcharges and other client-side additions are preserved.  A manipulation-check
+    // that compares the two would produce false-positive rejections whenever the night surcharge
+    // is large (e.g. ₹60 surcharge on ₹100 items = 160% of base → previously rejected as
+    // "mismatch").  The empty-items guard above already prevents a ₹0/garbage order.
     const calculatedTotal: number = items.reduce(
       (sum: number, item: any) => sum + Number(item.unitPrice) * Number(item.quantity),
       0
     );
-    if (calculatedTotal > 0 && Math.abs(calculatedTotal - Number(total)) > calculatedTotal * 0.5) {
-      return errorResponse('Order total does not match items', 400);
-    }
-    // Use the server-recalculated total for all DB writes; client total may include surcharges
-    // so take the higher value as a safety measure.
+    // Use the higher of the two values so surcharges are always honoured.
     const verifiedTotal: number = Math.max(calculatedTotal, Number(total));
 
     const supabase = getSupabase();
